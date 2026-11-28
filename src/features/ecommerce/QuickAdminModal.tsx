@@ -44,19 +44,19 @@ export const QuickAdminModal: React.FC<QuickAdminModalProps> = ({ isOpen, onClos
 
   const mockUsersList = [
     { id: 'u-1', name: 'Lê Văn Thắng', email: 'thang.le@fitvision3d.com', role: 'Khách hàng', status: 'Hoạt động', joinDate: '10/11/2026' },
-    { id: 'u-2', name: 'Nguyễn Văn Long (Tailor Bespoke)', email: 'long.tailor@sartoria.vn', role: 'Chủ shop may đo', status: 'Hoạt động', joinDate: '08/11/2026' },
+    { id: 'u-2', name: 'Nguyễn Văn Long (Sartoria Shop)', email: 'long.owner@sartoria.vn', role: 'Chủ shop B2B', status: 'Hoạt động', joinDate: '08/11/2026' },
     { id: 'u-3', name: 'TS. Lê Minh Thái', email: 'admin@fitvision3d.com', role: 'Quản trị viên sàn', status: 'Hoạt động', joinDate: '01/10/2026' },
     { id: 'u-4', name: 'Trần Thị Mai', email: 'mai.tran@gmail.com', role: 'Khách hàng', status: 'Hoạt động', joinDate: '11/11/2026' },
-    { id: 'u-5', name: 'Hoàng Minh Quân (Sartoria Hà Nội)', email: 'quan.hm@sartoriahanoi.vn', role: 'Chủ shop may đo', status: 'Chờ duyệt', joinDate: '12/11/2026' },
+    { id: 'u-5', name: 'Hoàng Minh Quân (Sartoria Hà Nội)', email: 'quan.hm@sartoriahanoi.vn', role: 'Chủ shop B2B', status: 'Chờ duyệt', joinDate: '12/11/2026' },
   ];
 
   const pendingStoresList = [
     {
       id: 'store-101',
-      brandName: 'Nhà May Sartoria Ý Hà Nội',
+      brandName: 'Sartoria Hà Nội',
       owner: 'Hoàng Minh Quân',
       phone: '0988 123 456',
-      specialty: 'Vest & Blazer May Đo Chuẩn Phom Ý',
+      specialty: 'Vest & Blazer Phom Ý Chuẩn Size 3D',
       status: 'PENDING',
       date: 'Hôm nay, 14:20',
     },
@@ -98,7 +98,7 @@ export const QuickAdminModal: React.FC<QuickAdminModalProps> = ({ isOpen, onClos
                 </span>
               </div>
               <p className="text-xs text-indigo-200">
-                Quản lý tài khoản người dùng, phê duyệt đối tác may đo và giám sát hệ thống
+                Quản lý tài khoản người dùng, phê duyệt đối tác gian hàng và giám sát hệ thống
               </p>
             </div>
           </div>
@@ -231,7 +231,7 @@ export const QuickAdminModal: React.FC<QuickAdminModalProps> = ({ isOpen, onClos
                           <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
                             u.role === 'Quản trị viên sàn'
                               ? 'bg-indigo-100 text-indigo-900 border border-indigo-300'
-                              : u.role === 'Chủ shop may đo'
+                              : u.role === 'Chủ shop B2B'
                               ? 'bg-amber-100 text-amber-900 border border-amber-300'
                               : 'bg-blue-100 text-blue-900 border border-blue-300'
                           }`}>
@@ -274,8 +274,8 @@ export const QuickAdminModal: React.FC<QuickAdminModalProps> = ({ isOpen, onClos
           {activeTab === 'stores' && (
             <div className="space-y-4">
               <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-center justify-between">
-                <span>Hiện có <strong>2 nhà may</strong> đang nộp hồ sơ xin mở gian hàng B2B trên FitVision 3D.</span>
-                <span className="font-bold text-[11px] text-amber-700">Yêu cầu kiểm tra rập may và thông số đo</span>
+                <span>Hiện có <strong>2 gian hàng</strong> đang nộp hồ sơ xin mở shop B2B trên FitVision 3D.</span>
+                <span className="font-bold text-[11px] text-amber-700">Yêu cầu kiểm tra bảng size và hồ sơ đối tác</span>
               </div>
 
               <div className="space-y-3">
@@ -351,9 +351,9 @@ export const QuickAdminModal: React.FC<QuickAdminModalProps> = ({ isOpen, onClos
                   </span>
                 </div>
                 <div className="p-3 rounded-xl bg-indigo-50 border border-indigo-200">
-                  <span className="text-[10px] font-bold text-indigo-700 uppercase block">ĐANG MAY & GIAO</span>
+                  <span className="text-[10px] font-bold text-indigo-700 uppercase block">ĐANG GIAO</span>
                   <span className="text-xl font-black text-indigo-950 mt-0.5 block">
-                    {orders.filter((o) => o.status === 'tailoring' || o.status === 'shipping').length} đơn
+                    {orders.filter((o) => o.status === 'shipping').length} đơn
                   </span>
                 </div>
               </div>
@@ -364,7 +364,6 @@ export const QuickAdminModal: React.FC<QuickAdminModalProps> = ({ isOpen, onClos
                   { id: 'all', label: 'Tất cả' },
                   { id: 'pending', label: 'Chờ duyệt' },
                   { id: 'confirmed', label: 'Đã xác nhận' },
-                  { id: 'tailoring', label: 'Đang may' },
                   { id: 'shipping', label: 'Đang giao' },
                   { id: 'completed', label: 'Hoàn thành' },
                   { id: 'cancelled', label: 'Đã hủy' },
@@ -395,8 +394,6 @@ export const QuickAdminModal: React.FC<QuickAdminModalProps> = ({ isOpen, onClos
                           return { label: '⏳ Chờ duyệt', cls: 'bg-amber-100 text-amber-900 border-amber-300' };
                         case 'confirmed':
                           return { label: '✓ Đã xác nhận', cls: 'bg-blue-100 text-blue-900 border-blue-300' };
-                        case 'tailoring':
-                          return { label: '✂️ Đang may', cls: 'bg-indigo-100 text-indigo-900 border-indigo-300' };
                         case 'shipping':
                           return { label: '🚚 Đang giao', cls: 'bg-purple-100 text-purple-900 border-purple-300' };
                         case 'completed':
@@ -432,10 +429,10 @@ export const QuickAdminModal: React.FC<QuickAdminModalProps> = ({ isOpen, onClos
                           </div>
                         </div>
 
-                        {/* Order Items & Tailor Store */}
+                        {/* Order Items & Shop */}
                         <div className="text-[11px] text-stone-600 flex flex-wrap items-center justify-between gap-2 bg-white p-2 rounded-xl border border-stone-200">
                           <div>
-                            <span className="text-stone-400">Nhà may:</span>{' '}
+                            <span className="text-stone-400">Gian hàng:</span>{' '}
                             <strong className="text-amber-800">{order.store_name}</strong>
                             {' · '}
                             <span className="text-stone-400">Sản phẩm:</span>{' '}
@@ -464,19 +461,6 @@ export const QuickAdminModal: React.FC<QuickAdminModalProps> = ({ isOpen, onClos
                           )}
 
                           {order.status === 'confirmed' && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                updateOrderStatus(order.id, 'tailoring');
-                                showNotification(`Đã chuyển đơn ${order.id} sang cắt may`);
-                              }}
-                              className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[11px] cursor-pointer"
-                            >
-                              Bắt Đầu May Đo
-                            </button>
-                          )}
-
-                          {order.status === 'tailoring' && (
                             <button
                               type="button"
                               onClick={() => {
@@ -542,7 +526,7 @@ export const QuickAdminModal: React.FC<QuickAdminModalProps> = ({ isOpen, onClos
                 </div>
 
                 <div className="p-3.5 rounded-xl bg-purple-50 border border-purple-200">
-                  <span className="text-[10px] font-bold text-purple-700 uppercase block">ĐƠN HÀNG MAY ĐO</span>
+                  <span className="text-[10px] font-bold text-purple-700 uppercase block">ĐƠN HÀNG CHUẨN 3D</span>
                   <span className="text-xl font-black text-purple-950 mt-1 block">342 đơn</span>
                   <span className="text-[10px] text-purple-600 mt-0.5 block">Tỷ lệ vừa vặn 98.4%</span>
                 </div>

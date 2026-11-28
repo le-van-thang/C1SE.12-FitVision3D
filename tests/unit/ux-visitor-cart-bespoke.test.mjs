@@ -36,7 +36,7 @@ test('TC-UX-02: Sample photo / demo buttons and noisy DB toast jargon are remove
   assert.doesNotMatch(drawerSrc, /đã được lưu vào PostgreSQL/);
 });
 
-test('TC-UX-03: Visitor role gating, Free Size Picker + AI suggestion, Cart vs Quick Buy, and Bespoke labels work cleanly', () => {
+test('TC-UX-03: Visitor role gating, Free Size Picker + AI suggestion, Cart vs Quick Buy, and Ready-to-Wear 3D fit labels work cleanly', () => {
   const storeSrc = readRepoFile('src/features/ecommerce/FashionStoreHome.tsx');
   const drawerSrc = readRepoFile('src/features/ecommerce/FitAnalysisDrawer.tsx');
   const cartSrc = readRepoFile('src/features/ecommerce/SmartCartDrawer.tsx');
@@ -50,8 +50,8 @@ test('TC-UX-03: Visitor role gating, Free Size Picker + AI suggestion, Cart vs Q
   assert.match(drawerSrc, /\(spec\.chest_cm - userBody\.chest_cm\)\.toFixed\(1\)/);
   assert.match(drawerSrc, /\(spec\.waist_cm - userBody\.waist_cm\)\.toFixed\(1\)/);
   assert.match(drawerSrc, /onQuickBuy/);
-  assert.match(cartSrc, /May Đo Bespoke/);
-  assert.match(shopSrc, /newIsBespoke/);
-  assert.match(repoSrc, /const isBespoke = Boolean\(payload\.isBespoke/);
+  assert.doesNotMatch(cartSrc, /May Đo Bespoke/);
+  assert.doesNotMatch(shopSrc, /newIsBespoke/);
+  assert.match(repoSrc, /const isBespoke = false/);
 });
 

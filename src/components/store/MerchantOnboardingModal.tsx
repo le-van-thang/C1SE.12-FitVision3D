@@ -339,7 +339,7 @@ export const MerchantOnboardingModal: React.FC = () => {
                     type="text"
                     value={tagline}
                     onChange={(e) => setTagline(e.target.value)}
-                    placeholder="Chuyên vest & sơ mi may đo chuẩn 3D ISO 8559"
+                    placeholder="Chuyên vest, blazer & sơ mi chuẩn size 3D ISO 8559"
                     className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:border-blue-600 outline-none"
                   />
                 </div>

@@ -217,6 +217,7 @@ export const ShopPortal: React.FC = () => {
   const [profileAddress, setProfileAddress] = useState('');
   const [profileTagline, setProfileTagline] = useState('');
   const [profilePaypalEmail, setProfilePaypalEmail] = useState('');
+  const [paypalCurrentPassword, setPaypalCurrentPassword] = useState('');
   const [operationalMode, setOperationalMode] = useState<'ACTIVE' | 'VACATION'>('ACTIVE');
   const [vacationNote, setVacationNote] = useState('');
   const [isSavingProfile, setIsSavingProfile] = useState(false);
@@ -227,14 +228,13 @@ export const ShopPortal: React.FC = () => {
 
   // Product creation form + Multi-Color & Size Variants + Anti-Spam guard
   const [newName, setNewName] = useState('');
-  const [newCategory, setNewCategory] = useState<'shirt' | 'polo' | 'pants' | 'dress' | 'tailored'>('shirt');
+  const [newCategory, setNewCategory] = useState<'shirt' | 'polo' | 'pants' | 'dress' | 'blazer'>('shirt');
   const [newGender, setNewGender] = useState<'male' | 'female' | 'unisex'>('male');
   const [newPrice, setNewPrice] = useState('');
   const [newSalePrice, setNewSalePrice] = useState('');
   const [discountMode, setDiscountMode] = useState<'discount_amount' | 'final_price'>('discount_amount');
   const [newFabric, setNewFabric] = useState('100% Cotton Cao Cấp');
   const [newStretch, setNewStretch] = useState('Co giãn nhẹ (2-3%)');
-  const [newIsBespoke, setNewIsBespoke] = useState(false);
   const [colorVariants, setColorVariants] = useState<{ colorName: string; colorHex: string; imageUrl: string }[]>([
     { colorName: 'Trắng Kem', colorHex: '#F3F4F6', imageUrl: DEFAULT_SAMPLE_IMG },
   ]);
@@ -286,10 +286,9 @@ export const ShopPortal: React.FC = () => {
       return;
     }
     setIsLoading(true);
-    const [res, payoutRes] = await Promise.all([
-      commerceApi.getShopDashboard(),
-      commerceApi.getShopPayouts(),
-    ]);
+    const res = await commerceApi.getShopDashboard();
+    const isApprovedShop = res.success && res.data?.shop?.status === 'APPROVED';
+    const payoutRes = isApprovedShop ? await commerceApi.getShopPayouts() : null;
     if (res.success && res.data) {
       setAuthNeedsRelogin(false);
       setShop(res.data.shop);
@@ -310,7 +309,7 @@ export const ShopPortal: React.FC = () => {
     } else if (res.error?.code === 'AUTH_UNAUTHORIZED') {
       setAuthNeedsRelogin(true);
     }
-    if (payoutRes.success && payoutRes.data) {
+    if (payoutRes?.success && payoutRes.data) {
       setPayoutData(payoutRes.data);
       if (payoutRes.data.shop?.paypalPayoutEmail) {
         setProfilePaypalEmail(payoutRes.data.shop.paypalPayoutEmail);
@@ -330,15 +329,18 @@ export const ShopPortal: React.FC = () => {
   }, [isAuthModalOpen, authNeedsRelogin, loadShopData]);
 
   useEffect(() => {
-    if (activeTab === 'PAYOUTS' && isAuthenticated && (userRole === 'store' || userRole === 'admin')) {
+    if (activeTab === 'PAYOUTS' && isAuthenticated && (userRole === 'store' || userRole === 'admin') && shop?.status === 'APPROVED') {
       void commerceApi.getShopPayouts().then((r) => {
         if (r.success && r.data) setPayoutData(r.data);
       });
     }
-  }, [activeTab, isAuthenticated, userRole]);
+  }, [activeTab, isAuthenticated, userRole, shop?.status]);
 
   const totalRevenue = useMemo(
-    () => orders.filter((o) => o.status !== 'cancelled').reduce((s, o) => s + Number(o.total_amount || 0), 0),
+    () =>
+      orders
+        .filter((o) => o.status !== 'cancelled' && o.payment_status === 'paid')
+        .reduce((s, o) => s + Number(o.total_amount || 0), 0),
     [orders]
   );
 
@@ -416,10 +418,19 @@ export const ShopPortal: React.FC = () => {
       });
       return;
     }
+    if (!paypalCurrentPassword) {
+      showGlobalToast({
+        type: 'warning',
+        title: 'Cần xác thực mật khẩu',
+        message: 'Vui lòng nhập mật khẩu đăng nhập hiện tại của Shop để bảo vệ ví nhận tiền.',
+      });
+      return;
+    }
     setIsSavingPaypalEmail(true);
-    const res = await commerceApi.updateShopPayPalAccount(cleaned);
+    const res = await commerceApi.updateShopPayPalAccount(cleaned, paypalCurrentPassword);
     setIsSavingPaypalEmail(false);
     if (res.success && res.data) {
+      setPaypalCurrentPassword('');
       setProfilePaypalEmail(res.data.paypal_payout_email);
       setShop((prev) => (prev ? { ...prev, paypal_payout_email: res.data!.paypal_payout_email } : prev));
       showGlobalToast({
@@ -693,7 +704,6 @@ export const ShopPortal: React.FC = () => {
       genderTarget: newGender,
       price: numericPrice,
       salePrice: resolvedSalePrice,
-      isBespoke: newIsBespoke || newCategory === 'tailored',
       fabricMaterial: newFabric.trim() || 'Cotton Cao Cấp',
       stretchType: newStretch,
       imageUrl: cleanColors[0].imageUrl,
@@ -718,7 +728,6 @@ export const ShopPortal: React.FC = () => {
       setNewDescription('');
       setNewVideoUrl('');
       setNewVideoFileName('');
-      setNewIsBespoke(false);
       setColorVariants([{ colorName: 'Trắng Kem', colorHex: '#F3F4F6', imageUrl: DEFAULT_SAMPLE_IMG }]);
       setSelectedSizes(['S', 'M', 'L', 'XL']);
       showGlobalToast({
@@ -1323,7 +1332,7 @@ export const ShopPortal: React.FC = () => {
                         <input
                           value={profileTagline}
                           onChange={(e) => setProfileTagline(e.target.value)}
-                          placeholder="VD: May đo Vest & Sơ mi AI 3D chuẩn số đo"
+                          placeholder="VD: Thời trang công sở & Sơ mi chuẩn size 3D"
                           className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs outline-none"
                         />
                       </div>
@@ -1459,7 +1468,7 @@ export const ShopPortal: React.FC = () => {
                             <option value="polo">Áo Polo &amp; Thun</option>
                             <option value="pants">Quần Tây &amp; Jeans</option>
                             <option value="dress">Đầm / Váy</option>
-                            <option value="tailored">Vest &amp; Blazer</option>
+                            <option value="blazer">Vest &amp; Blazer</option>
                           </select>
                         </div>
                       </div>
@@ -1580,23 +1589,6 @@ export const ShopPortal: React.FC = () => {
                           </select>
                         </div>
                       </div>
-
-                      <label className="flex items-center gap-2.5 p-3 rounded-xl border border-amber-300 bg-amber-50/70 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={newIsBespoke || newCategory === 'tailored'}
-                          onChange={(e) => setNewIsBespoke(e.target.checked)}
-                          className="w-4 h-4 accent-amber-700 cursor-pointer"
-                        />
-                        <div className="text-xs">
-                          <span className="font-bold text-amber-950 block">
-                            Cho phép May Đo Bespoke (May theo 13 số đo 3D cá nhân)
-                          </span>
-                          <span className="text-[11px] text-amber-800">
-                            Khách có thể đặt may đo riêng 1-1 kèm hồ sơ 13 số đo 3D gửi về Xưởng May của bạn.
-                          </span>
-                        </div>
-                      </label>
 
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div>
@@ -2021,7 +2013,6 @@ export const ShopPortal: React.FC = () => {
                                 >
                                   <option value="pending">Chờ duyệt (pending)</option>
                                   <option value="confirmed">Đã xác nhận (confirmed)</option>
-                                  <option value="tailoring">Đang cắt may (tailoring)</option>
                                   <option value="shipping">Đang giao (shipping)</option>
                                   <option value="completed">Hoàn tất (completed)</option>
                                   <option value="cancelled">Đã hủy (cancelled)</option>
@@ -2069,26 +2060,6 @@ export const ShopPortal: React.FC = () => {
                                     <span>Inseam: <b>{order.measurement_snapshot.inseam_cm}</b></span>
                                   )}
                                 </div>
-                                <div className="pt-2 border-t border-blue-200/70 flex justify-end">
-                                  <Link
-                                    to={`/tailor?orderId=${encodeURIComponent(order.id)}`}
-                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#14171C] hover:bg-blue-700 text-white text-[11px] font-extrabold transition-colors"
-                                  >
-                                    <Scissors size={12} />
-                                    <span>Mở Xưởng May 3D</span>
-                                  </Link>
-                                </div>
-                              </div>
-                            )}
-                            {!order.measurement_snapshot && order.has_bespoke_items && (
-                              <div className="pt-1 flex justify-end">
-                                <Link
-                                  to={`/tailor?orderId=${encodeURIComponent(order.id)}`}
-                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-[#14171C] text-[11px] font-extrabold transition-colors"
-                                >
-                                  <Scissors size={12} />
-                                  <span>Mở Xưởng May 3D</span>
-                                </Link>
                               </div>
                             )}
                           </div>
@@ -2224,19 +2195,27 @@ export const ShopPortal: React.FC = () => {
                       </span>
                     </div>
 
-                    <div className="flex flex-col sm:flex-row gap-2.5">
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
                       <input
                         type="email"
                         required
                         value={profilePaypalEmail}
                         onChange={(e) => setProfilePaypalEmail(e.target.value)}
                         placeholder="Nhập Email PayPal nhận tiền (VD: sb-shop1@personal.example.com)"
-                        className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-mono outline-none focus:border-blue-600"
+                        className="md:col-span-6 px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-mono outline-none focus:border-blue-600"
+                      />
+                      <input
+                        type="password"
+                        required
+                        value={paypalCurrentPassword}
+                        onChange={(e) => setPaypalCurrentPassword(e.target.value)}
+                        placeholder="Mật khẩu đăng nhập hiện tại để xác thực *"
+                        className="md:col-span-4 px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs outline-none focus:border-blue-600"
                       />
                       <button
                         type="submit"
                         disabled={isSavingPaypalEmail}
-                        className="px-5 py-2.5 rounded-xl bg-[#003087] hover:bg-[#002366] text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+                        className="md:col-span-2 px-4 py-2.5 rounded-xl bg-[#003087] hover:bg-[#002366] text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
                       >
                         <Save size={14} /> {isSavingPaypalEmail ? 'Đang lưu...' : 'Lưu Email PayPal'}
                       </button>
@@ -2451,7 +2430,7 @@ export const ShopPortal: React.FC = () => {
 
                   {/* Explanation Banner */}
                   <div className="bg-blue-50/80 border border-blue-200 rounded-2xl p-4 text-xs text-slate-700 leading-relaxed">
-                    <b className="text-blue-900">Tại sao Shop TMĐT chỉ cần Bảng Size Chuẩn 3D mà không cần Hồ sơ may đo?</b>{' '}
+                    <b className="text-blue-900">Tại sao Shop TMĐT chỉ cần Bảng Size Chuẩn 3D?</b>{' '}
                     Shop bán quần áo thời trang may sẵn theo size cố định (S, M, L, XL). Khi bạn nhập đúng số đo Ngực / Eo / Vai / Dài áo ở bảng dưới, khách mua chỉ việc dùng camera <b>Quét AI 3D</b> ở trang chủ — hệ thống sẽ tự đối chiếu và gợi ý chính xác size nào của Shop bạn mặc vừa đẹp nhất, giảm tối đa tỷ lệ đổi trả hàng!
                   </div>
 

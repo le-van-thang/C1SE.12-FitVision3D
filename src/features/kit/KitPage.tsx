@@ -387,7 +387,7 @@ export const KitPage: React.FC = () => {
                 <Select
                   label={t('kit.selectLabel')}
                   options={[
-                    { value: 'shirt', label: 'Áo sơ mi may đo' },
+                    { value: 'shirt', label: 'Áo sơ mi phom chuẩn' },
                     { value: 'suit', label: 'Bộ âu phục cổ điển' },
                     { value: 'pants', label: 'Quần tây phom đứng' },
                   ]}

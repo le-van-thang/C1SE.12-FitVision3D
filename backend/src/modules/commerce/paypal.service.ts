@@ -1,6 +1,22 @@
 import { env } from '../../config/env.js';
 import { AppError } from '../../utils/responseEnvelope.js';
 import { ErrorCode } from '../../constants/errorCodes.js';
+import { convertUsdToVnd, convertVndToUsd } from './payout.helpers.js';
+
+export { convertUsdToVnd, convertVndToUsd };
+
+const PAYPAL_HTTP_TIMEOUT_MS = 15_000;
+
+export class PayPalApiError extends AppError {
+  public readonly httpStatus: number;
+  public readonly issue: string | null;
+
+  constructor(statusCode: number, httpStatus: number, message: string, issue: string | null = null) {
+    super(statusCode, ErrorCode.VALIDATION_FAILED, message);
+    this.httpStatus = httpStatus;
+    this.issue = issue;
+  }
+}
 
 interface CachedToken {
   accessToken: string;
@@ -8,6 +24,14 @@ interface CachedToken {
 }
 
 let cachedToken: CachedToken | null = null;
+let inFlightTokenPromise: Promise<string> | null = null;
+
+async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs = PAYPAL_HTTP_TIMEOUT_MS): Promise<Response> {
+  return fetch(url, {
+    ...init,
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+}
 
 export interface PayPalCaptureSummary {
   paypalOrderId: string;
@@ -33,20 +57,6 @@ export interface PayPalPayoutBatchResult {
   raw: any;
 }
 
-export function convertVndToUsd(amountVnd: number, exchangeRateVnd = env.PAYPAL_VND_RATE): number {
-  const safeRate = Number.isFinite(exchangeRateVnd) && exchangeRateVnd > 0 ? exchangeRateVnd : 25400;
-  const safeVnd = Number(amountVnd) || 0;
-  if (safeVnd <= 0) return 0;
-  return Math.max(0.01, Math.round((safeVnd / safeRate) * 100) / 100);
-}
-
-export function convertUsdToVnd(amountUsd: number, exchangeRateVnd = env.PAYPAL_VND_RATE): number {
-  const safeRate = Number.isFinite(exchangeRateVnd) && exchangeRateVnd > 0 ? exchangeRateVnd : 25400;
-  const safeUsd = Number(amountUsd) || 0;
-  if (safeUsd <= 0) return 0;
-  return Math.round(safeUsd * safeRate);
-}
-
 async function getAccessToken(): Promise<string> {
   if (!env.PAYPAL_CLIENT_ID || !env.PAYPAL_CLIENT_SECRET) {
     throw new AppError(
@@ -61,31 +71,42 @@ async function getAccessToken(): Promise<string> {
     return cachedToken.accessToken;
   }
 
-  const basic = Buffer.from(`${env.PAYPAL_CLIENT_ID}:${env.PAYPAL_CLIENT_SECRET}`).toString('base64');
-  const res = await fetch(`${env.PAYPAL_API_BASE}/v1/oauth2/token`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Basic ${basic}`,
-      'Content-Type': 'application/x-www-form-urlencoded',
-    },
-    body: 'grant_type=client_credentials',
-  });
-
-  const data: any = await res.json().catch(() => ({}));
-  if (!res.ok || !data?.access_token) {
-    throw new AppError(
-      502,
-      ErrorCode.VALIDATION_FAILED,
-      `Không thể xác thực PayPal OAuth (${data?.error_description || data?.error || res.status}).`
-    );
+  if (inFlightTokenPromise) {
+    return inFlightTokenPromise;
   }
 
-  const expiresInSec = Number(data.expires_in) || 3000;
-  cachedToken = {
-    accessToken: String(data.access_token),
-    expiresAtMs: now + expiresInSec * 1000,
-  };
-  return cachedToken.accessToken;
+  inFlightTokenPromise = (async () => {
+    const basic = Buffer.from(`${env.PAYPAL_CLIENT_ID}:${env.PAYPAL_CLIENT_SECRET}`).toString('base64');
+    const res = await fetchWithTimeout(`${env.PAYPAL_API_BASE}/v1/oauth2/token`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${basic}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: 'grant_type=client_credentials',
+    });
+
+    const data: any = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.access_token) {
+      throw new PayPalApiError(
+        502,
+        res.status,
+        `Không thể xác thực PayPal OAuth (${data?.error_description || data?.error || res.status}).`,
+        data?.error ? String(data.error) : null
+      );
+    }
+
+    const expiresInSec = Number(data.expires_in) || 3000;
+    cachedToken = {
+      accessToken: String(data.access_token),
+      expiresAtMs: Date.now() + expiresInSec * 1000,
+    };
+    return cachedToken.accessToken;
+  })().finally(() => {
+    inFlightTokenPromise = null;
+  });
+
+  return inFlightTokenPromise;
 }
 
 export const paypalService = {
@@ -110,7 +131,7 @@ export const paypalService = {
     description: string;
   }): Promise<{ id: string; status: string; approveUrl: string | null }> {
     const token = await getAccessToken();
-    const res = await fetch(`${env.PAYPAL_API_BASE}/v2/checkout/orders`, {
+    const res = await fetchWithTimeout(`${env.PAYPAL_API_BASE}/v2/checkout/orders`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${token}`,
@@ -130,7 +151,7 @@ export const paypalService = {
           },
         ],
         application_context: {
-          brand_name: 'FitVision 3D Atelier',
+          brand_name: 'FitVision 3D Store',
           shipping_preference: 'NO_SHIPPING',
           user_action: 'PAY_NOW',
         },
@@ -139,8 +160,9 @@ export const paypalService = {
 
     const data: any = await res.json().catch(() => ({}));
     if (!res.ok || !data?.id) {
+      const issue = data?.details?.[0]?.issue ? String(data.details[0].issue) : null;
       const detail = data?.details?.[0]?.description || data?.message || `HTTP ${res.status}`;
-      throw new AppError(502, ErrorCode.VALIDATION_FAILED, `PayPal tạo đơn thất bại: ${detail}`);
+      throw new PayPalApiError(502, res.status, `PayPal tạo đơn thất bại: ${detail}`, issue);
     }
 
     const approveLink = Array.isArray(data.links)
@@ -156,7 +178,7 @@ export const paypalService = {
 
   async captureOrder(paypalOrderId: string): Promise<PayPalCaptureSummary> {
     const token = await getAccessToken();
-    const res = await fetch(
+    const res = await fetchWithTimeout(
       `${env.PAYPAL_API_BASE}/v2/checkout/orders/${encodeURIComponent(paypalOrderId)}/capture`,
       {
         method: 'POST',
@@ -170,8 +192,9 @@ export const paypalService = {
 
     const data: any = await res.json().catch(() => ({}));
     if (!res.ok) {
+      const issue = data?.details?.[0]?.issue ? String(data.details[0].issue) : null;
       const detail = data?.details?.[0]?.description || data?.message || `HTTP ${res.status}`;
-      throw new AppError(400, ErrorCode.VALIDATION_FAILED, `PayPal thu tiền không thành công: ${detail}`);
+      throw new PayPalApiError(400, res.status, `PayPal thu tiền không thành công: ${detail}`, issue);
     }
 
     const pu = Array.isArray(data?.purchase_units) ? data.purchase_units[0] : null;
@@ -194,19 +217,56 @@ export const paypalService = {
     };
   },
 
+  async refundCapture(captureId: string, noteToPayer?: string): Promise<{ refundId: string; status: string }> {
+    const cleanId = String(captureId || '').trim();
+    if (!cleanId) {
+      throw new AppError(409, ErrorCode.VALIDATION_FAILED, 'Thiếu mã PayPal Capture ID để thực hiện hoàn tiền.');
+    }
+    const token = await getAccessToken();
+    const res = await fetchWithTimeout(
+      `${env.PAYPAL_API_BASE}/v2/payments/captures/${encodeURIComponent(cleanId)}/refund`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+          'PayPal-Request-Id': `fv3d-refund-${cleanId}`,
+        },
+        body: JSON.stringify(
+          noteToPayer ? { note_to_payer: noteToPayer.slice(0, 255) } : {}
+        ),
+      }
+    );
+    const data: any = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const issue = data?.details?.[0]?.issue ? String(data.details[0].issue) : null;
+      const detail = data?.details?.[0]?.description || data?.message || `HTTP ${res.status}`;
+      throw new PayPalApiError(502, res.status, `PayPal hoàn tiền không thành công: ${detail}`, issue);
+    }
+    return {
+      refundId: String(data?.id || ''),
+      status: String(data?.status || 'COMPLETED'),
+    };
+  },
+
   async verifyWebhookSignature(
     headers: Record<string, string | string[] | undefined>,
     webhookEvent: any
   ): Promise<boolean> {
     if (!env.PAYPAL_WEBHOOK_ID) {
-      return env.NODE_ENV !== 'production';
+      if (env.NODE_ENV === 'development' && process.env.PAYPAL_ALLOW_UNSIGNED_WEBHOOKS_DEV === 'true') {
+        console.warn('[PayPal] WARNING: Bypassing webhook signature verification via explicit dev flag.');
+        return true;
+      }
+      console.error('[PayPal] Rejected webhook: PAYPAL_WEBHOOK_ID is not configured.');
+      return false;
     }
     const readHdr = (key: string) => {
       const v = headers[key] ?? headers[key.toLowerCase()];
       return Array.isArray(v) ? v[0] : v || '';
     };
     const token = await getAccessToken();
-    const res = await fetch(`${env.PAYPAL_API_BASE}/v1/notifications/verify-webhook-signature`, {
+    const res = await fetchWithTimeout(`${env.PAYPAL_API_BASE}/v1/notifications/verify-webhook-signature`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${token}`,
@@ -238,7 +298,7 @@ export const paypalService = {
     }>;
   }): Promise<PayPalPayoutBatchResult> {
     const token = await getAccessToken();
-    const res = await fetch(`${env.PAYPAL_API_BASE}/v1/payments/payouts`, {
+    const res = await fetchWithTimeout(`${env.PAYPAL_API_BASE}/v1/payments/payouts`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${token}`,
@@ -265,15 +325,17 @@ export const paypalService = {
 
     const data: any = await res.json().catch(() => ({}));
     if (!res.ok || !data?.batch_header?.payout_batch_id) {
+      const issue = data?.details?.[0]?.issue ? String(data.details[0].issue) : null;
       const detail =
         data?.details?.[0]?.issue ||
         data?.details?.[0]?.description ||
         data?.message ||
         `HTTP ${res.status}`;
-      throw new AppError(
-        502,
-        ErrorCode.VALIDATION_FAILED,
-        `PayPal Payouts giải ngân thất bại (${detail}). Kiểm tra số dư PayPal Business hoặc quyền Payouts trên tài khoản.`
+      throw new PayPalApiError(
+        res.status >= 400 && res.status < 500 ? res.status : 502,
+        res.status,
+        `PayPal Payouts giải ngân thất bại (${detail}). Kiểm tra số dư PayPal Business hoặc quyền Payouts trên tài khoản.`,
+        issue
       );
     }
 
@@ -310,7 +372,7 @@ export const paypalService = {
     raw: any;
   }> {
     const token = await getAccessToken();
-    const res = await fetch(
+    const res = await fetchWithTimeout(
       `${env.PAYPAL_API_BASE}/v1/payments/payouts/${encodeURIComponent(payoutBatchId)}`,
       {
         method: 'GET',

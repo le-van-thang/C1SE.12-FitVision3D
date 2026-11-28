@@ -31,8 +31,9 @@ test('TC-SHOP-01: Deprecated KYC, entity_type, Tax Code, CCCD and Bank tables/mo
   assert.match(adminPortalSrc, /disburseAdminPayouts/);
 });
 
-test('TC-SHOP-02: Marketplace PayPal config, Escrow breakdown, and 4 disbursement eligibility guards exist on Backend & Frontend', () => {
+test('TC-SHOP-02: Marketplace PayPal config, Escrow breakdown, and disbursement eligibility guards exist on Backend & Frontend', () => {
   const repoSrc = readRepoFile('backend/src/modules/commerce/commerce.repository.ts');
+  const helpersSrc = readRepoFile('backend/src/modules/commerce/payout.helpers.ts');
   const bootstrapSrc = readRepoFile('backend/src/modules/commerce/commerce.bootstrap.ts');
   const routesSrc = readRepoFile('backend/src/modules/commerce/commerce.routes.ts');
   const ctrlSrc = readRepoFile('backend/src/modules/commerce/commerce.controller.ts');
@@ -45,13 +46,13 @@ test('TC-SHOP-02: Marketplace PayPal config, Escrow breakdown, and 4 disbursemen
   assert.match(bootstrapSrc, /shop@fitvision3d\.com/);
   assert.match(bootstrapSrc, /CREATE TABLE IF NOT EXISTS shop_payouts/);
 
-  // PayPal breakdown & 4-condition eligibility checks
+  // PayPal breakdown & eligibility checks (extracted into testable pure helpers and delegated from repo)
   assert.match(repoSrc, /export function computeOrderPayoutBreakdown\(/);
   assert.match(repoSrc, /export function evaluateOrderPayoutEligibility\(/);
-  assert.match(repoSrc, /order\.payment_status !== 'paid'/);
-  assert.match(repoSrc, /order\.status !== 'completed'/);
-  assert.match(repoSrc, /paypal_payout_email/);
-  assert.match(repoSrc, /safeHoldDays > 0 && Date\.now\(\) < eligibleMs/);
+  assert.match(helpersSrc, /order\.payment_status !== 'paid'/);
+  assert.match(helpersSrc, /order\.status !== 'completed'/);
+  assert.match(helpersSrc, /paypal_payout_email/);
+  assert.match(helpersSrc, /safeHoldDays > 0 && nowMs < eligibleMs/);
 
   // RBAC & Approved Shop routes
   assert.match(routesSrc, /\/shop\/products'.*requireApprovedShop/);

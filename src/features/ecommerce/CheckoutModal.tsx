@@ -72,11 +72,12 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
-  // Coupon code
+  // Coupon code & membership tier (for Gold/VIP freeship parity with backend)
   const [couponCode, setCouponCode] = useState('');
   const [appliedDiscount, setAppliedDiscount] = useState(0);
   const [couponError, setCouponError] = useState<string | null>(null);
   const [couponSuccess, setCouponSuccess] = useState<string | null>(null);
+  const [memberTierId, setMemberTierId] = useState<string>('member');
 
   // Copy states
   const [copiedField, setCopiedField] = useState<string | null>(null);
@@ -102,6 +103,13 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       setIsSubmitting(false);
 
       let active = true;
+      if (isAuthenticated) {
+        void commerceApi.getMembership().then((mRes) => {
+          if (active && mRes.success && mRes.data?.tierId) {
+            setMemberTierId(String(mRes.data.tierId));
+          }
+        });
+      }
       void commerceApi.getPayPalConfig().then((res) => {
         if (!active) return;
         const envClientId = (import.meta.env.VITE_PAYPAL_CLIENT_ID as string | undefined) || '';
@@ -170,16 +178,20 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   }, {});
   const shopGroupList = Object.values(shopGroups);
 
-  // Match backend per-sub-order shipping rule so UI VND/USD matches PayPal Popup 100%
+  // Match backend per-sub-order shipping rule (FREESHIP >= 1,000,000₫ per sub-order, Gold/VIP, or FREESHIP3D on sub-order #0)
+  const isVipTier = memberTierId === 'gold' || memberTierId === 'vip';
   const shippingFee =
     items.length === 0
       ? 0
-      : shopGroupList.reduce((totalShip, group) => {
+      : shopGroupList.reduce((totalShip, group, idx) => {
           const groupSubtotal = group.items.reduce(
             (sum, item) => sum + (item.product.sale_price || item.product.price) * item.quantity,
             0
           );
-          const groupFreeShip = groupSubtotal >= 1_000_000 || normalizedAppliedCoupon === 'FREESHIP3D';
+          const groupFreeShip =
+            groupSubtotal >= 1_000_000 ||
+            isVipTier ||
+            (idx === 0 && normalizedAppliedCoupon === 'FREESHIP3D');
           return totalShip + (groupFreeShip ? 0 : 30_000);
         }, 0);
   const totalAmount = Math.max(0, subtotal - appliedDiscount + shippingFee);
@@ -204,12 +216,11 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     if (matchedVoucher) {
       if (matchedVoucher.code.toUpperCase() === 'FITVISION50' && subtotal < 600_000) {
         setAppliedDiscount(0);
-        setCouponError('Mã FITVISION50 chỉ áp dụng cho đơn từ 600.000₫.');
-        return;
-      }
-      if (matchedVoucher.code.toUpperCase() === 'TAILOR100' && !items.some((it) => Boolean(it.product?.is_bespoke))) {
-        setAppliedDiscount(0);
-        setCouponError('Mã TAILOR100 chỉ áp dụng cho đơn có sản phẩm May đo Bespoke.');
+        setCouponError(
+          locale === 'en'
+            ? 'FITVISION50 requires a minimum order of 600,000₫.'
+            : 'Mã FITVISION50 chỉ áp dụng cho đơn từ 600.000₫.'
+        );
         return;
       }
       const discount =
@@ -325,14 +336,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     setIsSubmitting(true);
     setFormError(null);
     try {
-      const hasBespoke = items.some((it) => Boolean(it.product?.is_bespoke));
-      const estimatedDelivery = hasBespoke
-        ? locale === 'en'
-          ? '5 - 7 days (Bespoke 3D Tailoring)'
-          : '5 - 7 ngày (May đo 3D)'
-        : locale === 'en'
-        ? '2 - 4 days'
-        : '2 - 4 ngày';
+      const estimatedDelivery = locale === 'en' ? '2 - 4 days' : '2 - 4 ngày';
 
       const res = await commerceApi.createPayPalOrder({
         customer_name: fullName.trim(),
@@ -345,6 +349,9 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         },
         items: items.map((item) => ({
           product_id: item.product.id,
+          variant_id: item.variant.id,
+          sku: item.variant.sku,
+          color_name: item.variant.color_name,
           size_label: item.variant.size_label,
           quantity: item.quantity,
         })),
@@ -433,7 +440,9 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       {/* Backdrop */}
       <div
         className="fixed inset-0 bg-stone-950/75 backdrop-blur-xs transition-opacity animate-in fade-in"
-        onClick={handleCloseAll}
+        onClick={() => {
+          if (!isSubmitting) handleCloseAll();
+        }}
       />
 
       {/* Modal Card */}
@@ -447,7 +456,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
             </div>
             <div>
               <h2 className="text-base font-black tracking-tight">
-                {step === 'checkout' ? t('ecommerce.checkout.modalTitleCheckout', 'Quy Trình Thanh Toán & Đặt May Đo') : t('ecommerce.checkout.modalTitleSuccess', 'Đặt Hàng & Thanh Toán Thành Công')}
+                {step === 'checkout' ? t('ecommerce.checkout.modalTitleCheckout', 'Quy Trình Thanh Toán Đơn Hàng') : t('ecommerce.checkout.modalTitleSuccess', 'Đặt Hàng & Thanh Toán Thành Công')}
               </h2>
               <p className="text-[11px] text-blue-100 font-medium">
                 {step === 'checkout'
@@ -586,13 +595,13 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
                   <div className="sm:col-span-2">
                     <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                      {t('ecommerce.checkout.note', 'Ghi chú may đo / Giao hàng (Tùy chọn)')}
+                      {t('ecommerce.checkout.note', 'Ghi chú kích cỡ / Giao hàng (Tùy chọn)')}
                     </label>
                     <input
                       type="text"
                       value={note}
                       onChange={(e) => setNote(e.target.value)}
-                      placeholder={locale === 'en' ? 'Tailored to 3D measurements, call 15 mins before delivery...' : 'May chuẩn theo độ cử động form vừa, gọi trước 15 phút...'}
+                      placeholder={locale === 'en' ? 'Selected per 3D size fit, call 15 mins before delivery...' : 'Đặt theo size gợi ý 3D, gọi trước khi giao 15 phút...'}
                       className="w-full text-xs px-3.5 py-2.5 rounded-xl border-2 border-slate-300 focus:border-blue-600 focus:ring-1 focus:ring-blue-600 outline-none font-medium bg-white"
                     />
                   </div>
@@ -746,16 +755,18 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     onClick={openSignIn}
                     className="w-full py-3 px-5 rounded-xl bg-[#003087] hover:bg-[#002366] text-white font-black text-xs cursor-pointer"
                   >
-                    Đăng Nhập Để Thanh Toán Với PayPal
+                    {locale === 'en' ? 'Sign In to Pay with PayPal' : 'Đăng Nhập Để Thanh Toán Với PayPal'}
                   </button>
                 ) : !resolvedPayPalClientId ? (
                   <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 font-semibold">
-                    Chưa cấu hình <code>PAYPAL_CLIENT_ID</code> / <code>VITE_PAYPAL_CLIENT_ID</code>. Vui lòng cập nhật file <code>.env</code> và khởi động lại server.
+                    {locale === 'en'
+                      ? 'PAYPAL_CLIENT_ID / VITE_PAYPAL_CLIENT_ID is not configured. Please update .env and restart.'
+                      : 'Chưa cấu hình PAYPAL_CLIENT_ID / VITE_PAYPAL_CLIENT_ID. Vui lòng cập nhật file .env và khởi động lại server.'}
                   </div>
                 ) : (
                   <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
                     <div className="flex items-center justify-between text-[11px] text-slate-600 font-semibold">
-                      <span>Tổng thanh toán quy đổi:</span>
+                      <span>{locale === 'en' ? 'Converted PayPal Total:' : 'Tổng thanh toán quy đổi:'}</span>
                       <span className="font-mono font-black text-slate-900">
                         {totalAmount.toLocaleString('vi-VN')} ₫ ≈ ${estimatedUsd.toFixed(2)} USD
                       </span>
@@ -773,11 +784,12 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
                 <button
                   type="button"
+                  disabled={isSubmitting}
                   onClick={() => {
                     handleCloseAll();
                     if (onBackToCart) onBackToCart();
                   }}
-                  className="w-full py-2.5 px-4 rounded-xl border-2 border-slate-300 hover:bg-slate-100 text-slate-700 font-black text-xs transition-colors cursor-pointer"
+                  className="w-full py-2.5 px-4 rounded-xl border-2 border-slate-300 hover:bg-slate-100 disabled:opacity-50 text-slate-700 font-black text-xs transition-colors cursor-pointer"
                 >
                   {t('ecommerce.checkout.backToCart', 'Quay Lại Giỏ Hàng')}
                 </button>

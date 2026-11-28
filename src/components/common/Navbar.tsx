@@ -40,7 +40,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onDemoMode, isDemoMode = false }
   } = useAuth();
 
   const isUser = userRole === 'user' || userRole === 'customer';
-  const isStore = userRole === 'store' || userRole === 'tailor' || userRole === 'retailer';
+  const isStore = userRole === 'store' || userRole === 'retailer';
   const isAdmin = userRole === 'admin';
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -64,7 +64,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onDemoMode, isDemoMode = false }
                 FITVISION <span className="text-blue-400">3D</span>
               </span>
               <span className="text-[9px] font-mono font-bold uppercase tracking-wider text-slate-400 mt-0.5">
-                {isAdmin ? 'Admin Platform Control' : 'Atelier & May Đo 3D'}
+                {isAdmin ? 'Admin Platform Control' : '3D Sizing & Storefront'}
               </span>
             </div>
           </Link>
@@ -127,35 +127,20 @@ export const Navbar: React.FC<NavbarProps> = ({ onDemoMode, isDemoMode = false }
             </>
           )}
 
-          {/* Chỉ hiển thị cho đối tác Chủ Shop / Nhà May đã được duyệt */}
+          {/* Chỉ hiển thị cho đối tác Chủ Shop đã được duyệt */}
           {isAuthenticated && isStore && (
-            <>
-              <Link
-                to="/shop"
-                className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-black transition-all ${
-                  pathname === '/shop'
-                    ? 'bg-emerald-400 text-[#14171C] shadow-xs'
-                    : 'text-emerald-200 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/30'
-                }`}
-                id="nav-shop"
-              >
-                <StoreIcon size={15} strokeWidth={2} />
-                <span>{t('app.nav.shop', 'Kênh Người Bán')}</span>
-              </Link>
-
-              <Link
-                to="/tailor"
-                className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-black transition-all ${
-                  pathname === '/tailor'
-                    ? 'bg-amber-400 text-[#14171C] shadow-xs'
-                    : 'text-amber-200 bg-amber-400/15 hover:bg-amber-400/25 border border-amber-300/30'
-                }`}
-                id="nav-tailor"
-              >
-                <Scissors size={15} strokeWidth={2} />
-                <span>{t('app.nav.tailor', 'Studio Nhà May')}</span>
-              </Link>
-            </>
+            <Link
+              to="/shop"
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-black transition-all ${
+                pathname === '/shop'
+                  ? 'bg-emerald-400 text-[#14171C] shadow-xs'
+                  : 'text-emerald-200 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/30'
+              }`}
+              id="nav-shop"
+            >
+              <StoreIcon size={15} strokeWidth={2} />
+              <span>{t('app.nav.shop', 'Kênh Người Bán')}</span>
+            </Link>
           )}
 
           {/* Chỉ hiển thị cho Admin */}
@@ -262,24 +247,14 @@ export const Navbar: React.FC<NavbarProps> = ({ onDemoMode, isDemoMode = false }
             </>
           )}
           {isAuthenticated && isStore && (
-            <>
-              <Link
-                to="/shop"
-                onClick={() => setMobileMenuOpen(false)}
-                className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-bold bg-emerald-500/15 text-emerald-200 border border-emerald-400/25"
-              >
-                <StoreIcon size={15} />
-                <span>{t('app.nav.shop', 'Kênh Người Bán')}</span>
-              </Link>
-              <Link
-                to="/tailor"
-                onClick={() => setMobileMenuOpen(false)}
-                className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-bold bg-amber-400/15 text-amber-200 border border-amber-300/25"
-              >
-                <Scissors size={15} />
-                <span>{t('app.nav.tailor', 'Studio Nhà May')}</span>
-              </Link>
-            </>
+            <Link
+              to="/shop"
+              onClick={() => setMobileMenuOpen(false)}
+              className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-bold bg-emerald-500/15 text-emerald-200 border border-emerald-400/25"
+            >
+              <StoreIcon size={15} />
+              <span>{t('app.nav.shop', 'Kênh Người Bán')}</span>
+            </Link>
           )}
           {isAuthenticated && isAdmin && (
             <Link

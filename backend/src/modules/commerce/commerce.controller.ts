@@ -176,7 +176,7 @@ export const commerceController = {
       }
       const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
       const { status } = req.body || {};
-      const valid = ['pending', 'confirmed', 'tailoring', 'shipping', 'completed', 'cancelled'];
+      const valid = ['pending', 'confirmed', 'shipping', 'completed', 'cancelled'];
       if (!valid.includes(status)) {
         throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Trạng thái đơn hàng không hợp lệ.');
       }
@@ -263,7 +263,8 @@ export const commerceController = {
       }
       const updated = await commerceRepository.updateShopPayPalAccount(
         userId,
-        String(req.body?.paypalPayoutEmail || '')
+        String(req.body?.paypalPayoutEmail || ''),
+        req.body?.currentPassword !== undefined ? String(req.body.currentPassword) : undefined
       );
       sendSuccess(res, updated);
     } catch (err) {

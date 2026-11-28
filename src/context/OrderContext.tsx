@@ -84,9 +84,6 @@ export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     async (input: CreateOrderInput): Promise<CreateOrderResult> => {
       const randomNum = Math.floor(10000 + Math.random() * 90000);
       const orderId = `FV3D-${randomNum}`;
-      const hasBespoke =
-        input.has_bespoke_items ?? input.items.some((it) => Boolean(it.product?.is_bespoke));
-
       const newOrder: Order & { coupon_code?: string } = {
         id: orderId,
         customer_id: currentUser?.id || input.customer_id,
@@ -102,8 +99,7 @@ export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         payment_status: 'unpaid',
         status: 'pending',
         created_at: new Date().toISOString(),
-        store_name: input.store_name || (input.items[0]?.product.brand_name ?? 'FitVision Atelier'),
-        has_bespoke_items: hasBespoke,
+        store_name: input.store_name || (input.items[0]?.product.brand_name ?? 'FitVision Store'),
         measurement_snapshot: input.measurement_snapshot ?? null,
         estimated_delivery: new Date(Date.now() + 4 * 24 * 3600 * 1000).toLocaleDateString('vi-VN'),
       };

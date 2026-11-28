@@ -342,26 +342,26 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </div>
         </section>
 
-        {/* SECTION 4: TAILOR ATELIER BLOCK */}
+        {/* SECTION 4: PARTNER STORE BLOCK */}
         <section className="rounded-card border border-kraft/60 bg-kraft/15 p-8 sm:p-10">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
             <div className="space-y-2 max-w-xl">
-              <Badge variant="kraft">Xưởng may đo</Badge>
+              <Badge variant="kraft">Đối tác Gian hàng 3D</Badge>
               <h2 className="font-sans text-2xl font-semibold text-ink tracking-tight">
-                {t('landing.studioTitle')}
+                {t('landing.studioTitle', 'Dành Cho Thương Hiệu & Gian Hàng Đối Tác')}
               </h2>
               <p className="text-sm text-ink-2 font-sans leading-relaxed">
-                {t('landing.studioDesc')}
+                {t('landing.studioDesc', 'Cấu hình Bảng Size Chuẩn 3D cho từng sản phẩm và tiếp cận khách hàng mua sắm chính xác trên FitVision 3D.')}
               </p>
             </div>
 
             <Button
               variant="primary"
               size="md"
-              onClick={() => (window.location.href = '/studio')}
+              onClick={() => (window.location.href = '/shop')}
               icon={<Scissors className="w-4 h-4" />}
             >
-              {t('landing.studioCta')}
+              {t('landing.studioCta', 'Mở Kênh Quản Lý Shop')}
             </Button>
           </div>
         </section>

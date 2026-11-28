@@ -54,24 +54,22 @@ test('TC-FLOW-02: OrderContext uses PayPal capture recording & unpaid guard bloc
   assert.match(checkoutSrc, /recordCapturedOrders\(/);
   assert.doesNotMatch(checkoutSrc, /vietqr_sepay|bankAccount/);
 
-  // Backend blocks confirmed/tailoring/shipping/completed when PayPal order is still unpaid
+  // Backend blocks confirmed/shipping/completed when PayPal order is still unpaid
   assert.match(repoSrc, /Đơn hàng chưa hoàn tất thanh toán PayPal/);
 });
 
-test('TC-FLOW-03: Navbar exposes Shop Portal (/shop), Vite serves / to SPA, and ShopPortal <-> TailorStudio connect via orderId & jsPDF', () => {
+test('TC-FLOW-03: Navbar exposes Shop Portal (/shop), Vite serves / to SPA, and legacy Bespoke TailorStudio feature is completely removed', () => {
   const navSrc = readRepoFile('src/components/common/Navbar.tsx');
   const viteSrc = readRepoFile('vite.config.ts');
   const shopSrc = readRepoFile('src/pages/ShopPortal.tsx');
-  const tailorSrc = readRepoFile('src/pages/TailorStudio.tsx');
+  const appSrc = readRepoFile('src/App.tsx');
   const storeSrc = readRepoFile('src/features/ecommerce/FashionStoreHome.tsx');
 
   assert.match(navSrc, /to="\/shop"/);
   assert.match(viteSrc, /\/landing/);
-  assert.match(shopSrc, /\/tailor\?orderId=/);
   assert.match(shopSrc, /handleUpdateOrderStatus/);
-  assert.match(tailorSrc, /useSearchParams/);
-  assert.match(tailorSrc, /orderToDossier/);
-  assert.match(tailorSrc, /new jsPDF\(/);
-  assert.match(tailorSrc, /dossiers\.map\(/);
-  assert.match(storeSrc, /handleOrderBespoke3D/);
+  assert.doesNotMatch(shopSrc, /\/tailor\?orderId=/);
+  assert.doesNotMatch(appSrc, /TailorStudio|path="\/tailor"/);
+  assert.doesNotMatch(storeSrc, /handleOrderBespoke3D/);
+  assert.equal(fs.existsSync(path.join(REPO_ROOT, 'src', 'pages', 'TailorStudio.tsx')), false);
 });

@@ -37,7 +37,7 @@ commerceRouter.patch(
   requireAuth,
   commerceController.updateOrderStatus
 );
-commerceRouter.patch('/orders/:id/pay', requireAuth, commerceController.markOrderPaid);
+commerceRouter.patch('/orders/:id/pay', requireAuth, requireRole('ADMIN'), commerceController.markOrderPaid);
 
 // Real PostgreSQL Membership Endpoints (Authenticated user)
 commerceRouter.get('/membership', requireAuth, commerceController.getMembership);

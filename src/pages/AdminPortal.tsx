@@ -258,7 +258,7 @@ export const AdminPortal: React.FC = () => {
     try {
       const res = await adminApi.rejectStore(rejectingStore.id, rejectionReason.trim());
       if (res.success) {
-        showToast('success', `Đã từ chối hồ sơ nhà may "${rejectingStore.shop_name}".`);
+        showToast('success', `Đã từ chối hồ sơ gian hàng "${rejectingStore.shop_name}".`);
         setRejectingStore(null);
         setRejectionReason('');
         fetchLiveData(true);
@@ -293,8 +293,40 @@ export const AdminPortal: React.FC = () => {
     }
   };
 
-  // Handle PayPal Batch Payout Disbursement
+  // Handle PayPal Batch Payout Disbursement (with explicit confirmation before real funds transfer)
+  const [confirmDisburseTarget, setConfirmDisburseTarget] = useState<{
+    shopIds?: string[];
+    title: string;
+    totalVnd: number;
+    totalUsd: number;
+    recipientsSummary: string;
+  } | null>(null);
+
+  const requestDisburseConfirm = (shopIds?: string[]) => {
+    const shopsList = payoutOverview?.shops || [];
+    const targetRows = shopsList.filter(
+      (r) =>
+        r.readyOrders.length > 0 &&
+        r.readyNetUsd > 0 &&
+        Boolean(r.shop.paypal_payout_email) &&
+        (!shopIds || shopIds.length === 0 || shopIds.includes(r.shop.id))
+    );
+    if (targetRows.length === 0) return;
+    const totalVnd = targetRows.reduce((s, r) => s + r.readyNetVnd, 0);
+    const totalUsd = Number(targetRows.reduce((s, r) => s + r.readyNetUsd, 0).toFixed(2));
+    setConfirmDisburseTarget({
+      shopIds,
+      title: targetRows.length === 1 ? targetRows[0].shop.shop_name : `${targetRows.length} gian hàng đủ điều kiện`,
+      totalVnd,
+      totalUsd,
+      recipientsSummary: targetRows
+        .map((r) => `${r.shop.shop_name} (${r.shop.paypal_payout_email}: $${r.readyNetUsd.toFixed(2)})`)
+        .join(' · '),
+    });
+  };
+
   const handleDisburseShop = async (shopIds?: string[]) => {
+    setConfirmDisburseTarget(null);
     setDisbursingPayouts(true);
     setPayoutBannerError(null);
     try {
@@ -479,7 +511,7 @@ export const AdminPortal: React.FC = () => {
           id: 'ORDERS',
           label: 'Đơn Hàng Toàn Sàn',
           icon: <ShoppingBag size={16} />,
-          badge: orders.filter((o) => o.status === 'pending' || o.status === 'tailoring').length || orders.length,
+          badge: orders.filter((o) => o.status === 'pending' || o.status === 'confirmed').length || orders.length,
           badgeTone: orders.some((o) => o.status === 'pending') ? 'amber' : 'blue',
         },
         {
@@ -539,7 +571,7 @@ export const AdminPortal: React.FC = () => {
   const activeSectionMeta: Record<AdminMainTab, { title: string; subtitle: string }> = {
     OVERVIEW: {
       title: 'Tổng Quan Điều Hành Sàn',
-      subtitle: 'Theo dõi doanh thu GMV, tỷ lệ hoàn thành đơn may đo, hồ sơ shop chờ duyệt và tình trạng toàn hệ thống.',
+      subtitle: 'Theo dõi doanh thu GMV, tỷ lệ hoàn thành đơn hàng, hồ sơ shop chờ duyệt và tình trạng toàn hệ thống.',
     },
     ORDERS: {
       title: 'Điều Phối Đơn Hàng Toàn Sàn',
@@ -902,7 +934,9 @@ export const AdminPortal: React.FC = () => {
                   <p className="text-[11px] text-emerald-700 mt-1">Đã đủ 4 điều kiện Payout</p>
                 </div>
                 <div className="bg-white rounded-2xl border border-indigo-200 p-4 shadow-2xs">
-                  <p className="text-[11px] font-bold uppercase text-slate-400">Hoa Hồng Sàn (5%)</p>
+                  <p className="text-[11px] font-bold uppercase text-slate-400">
+                    Hoa Hồng Sàn ({Math.round((payoutOverview?.policy?.platformFeeRate ?? 0.05) * 100)}%)
+                  </p>
                   <p className="text-xl font-black text-indigo-700 mt-1.5 font-mono">
                     {(payoutOverview?.summary?.totalPlatformCommissionVnd || 0).toLocaleString('vi-VN')} ₫
                   </p>
@@ -931,7 +965,7 @@ export const AdminPortal: React.FC = () => {
                 <button
                   type="button"
                   disabled={disbursingPayouts || (payoutOverview?.summary?.totalReadyDisburseVnd || 0) <= 0}
-                  onClick={() => void handleDisburseShop()}
+                  onClick={() => requestDisburseConfirm()}
                   className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-black text-xs flex items-center gap-1.5 shrink-0 cursor-pointer"
                 >
                   <Send size={14} />
@@ -1017,7 +1051,7 @@ export const AdminPortal: React.FC = () => {
                               <button
                                 type="button"
                                 disabled={disbursingPayouts || row.readyOrders.length === 0 || !row.shop.paypal_payout_email}
-                                onClick={() => void handleDisburseShop([row.shop.id])}
+                                onClick={() => requestDisburseConfirm([row.shop.id])}
                                 className="px-3 py-1.5 rounded-lg bg-[#003087] hover:bg-[#002366] disabled:opacity-40 text-white text-[11px] font-bold cursor-pointer"
                               >
                                 Giải Ngân Shop
@@ -1624,7 +1658,7 @@ export const AdminPortal: React.FC = () => {
               <div>
                 <h3 className="font-extrabold text-[#14161A] text-sm">Nhật ký Kiểm toán Hệ thống (Audit Trails)</h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Lưu trữ các thao tác quan trọng: duyệt nhà may, thay đổi trạng thái người dùng theo tiêu chuẩn an ninh.
+                  Lưu trữ các thao tác quan trọng: duyệt gian hàng, thay đổi trạng thái người dùng theo tiêu chuẩn an ninh.
                 </p>
               </div>
               <button
@@ -1928,7 +1962,7 @@ export const AdminPortal: React.FC = () => {
               <form onSubmit={handleConfirmReject} className="space-y-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
-                    Lý do từ chối (Gửi thông báo tới chủ nhà may):
+                    Lý do từ chối (Gửi thông báo tới chủ shop):
                   </label>
                   <textarea
                     rows={4}
@@ -1957,6 +1991,51 @@ export const AdminPortal: React.FC = () => {
                   </button>
                 </div>
               </form>
+            </div>
+          </div>
+        )}
+
+        {confirmDisburseTarget && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
+            <div className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-2xl p-6 space-y-4">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                  <Send size={18} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-black text-slate-950">Xác Nhận Giải Ngân PayPal</h3>
+                  <p className="text-xs text-slate-600 mt-1">
+                    Bạn sắp chuyển khoản tiền thật/Sandbox qua <b>PayPal Payouts API</b> cho <b>{confirmDisburseTarget.title}</b>.
+                  </p>
+                </div>
+              </div>
+              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1.5">
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Tổng chi (VND / USD):</span>
+                  <strong className="font-mono text-emerald-700">
+                    {confirmDisburseTarget.totalVnd.toLocaleString('vi-VN')} ₫ (${confirmDisburseTarget.totalUsd.toFixed(2)} USD)
+                  </strong>
+                </div>
+                <div className="text-[11px] text-slate-600 break-words">
+                  <b>Người nhận:</b> {confirmDisburseTarget.recipientsSummary}
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setConfirmDisburseTarget(null)}
+                  className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleDisburseShop(confirmDisburseTarget.shopIds)}
+                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+                >
+                  Xác nhận Chuyển Tiền
+                </button>
+              </div>
             </div>
           </div>
         )}

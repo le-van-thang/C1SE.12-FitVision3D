@@ -37,7 +37,6 @@ export const ShopStorefrontPage: React.FC = () => {
   const [data, setData] = useState<PublicStorefrontResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [filterMode, setFilterMode] = useState<'ALL' | 'BESPOKE' | 'READY'>('ALL');
 
   useEffect(() => {
     let active = true;
@@ -61,11 +60,8 @@ export const ShopStorefrontPage: React.FC = () => {
   }, [slug]);
 
   const filteredProducts = useMemo(() => {
-    const list = data?.products || [];
-    if (filterMode === 'BESPOKE') return list.filter((p) => Boolean(p.is_bespoke || p.category === 'tailored'));
-    if (filterMode === 'READY') return list.filter((p) => !p.is_bespoke && p.category !== 'tailored');
-    return list;
-  }, [data, filterMode]);
+    return data?.products || [];
+  }, [data]);
 
   if (loading) {
     return (
@@ -122,7 +118,7 @@ export const ShopStorefrontPage: React.FC = () => {
               </p>
               <p className="text-xs text-amber-800 mt-0.5">
                 {shop.vacation_note ||
-                  'Chủ shop đang tạm ngừng nhận đơn mới để xử lý đơn may đo tồn đọng hoặc nghỉ phép. Bạn vẫn có thể xem sản phẩm bên dưới.'}
+                  'Chủ shop đang tạm ngừng nhận đơn mới để xử lý đơn hàng tồn đọng hoặc nghỉ phép. Bạn vẫn có thể xem sản phẩm bên dưới.'}
                 {shop.vacation_until && ` · Dự kiến mở lại: ${new Date(shop.vacation_until).toLocaleDateString('vi-VN')}`}
               </p>
             </div>
@@ -165,7 +161,7 @@ export const ShopStorefrontPage: React.FC = () => {
                     </span>
                   </div>
                   <p className="text-xs text-slate-200 mt-1">
-                    {shop.tagline || 'Thương hiệu thời trang & may đo AI 3D chuẩn số đo trên FitVision 3D'}
+                    {shop.tagline || 'Thương hiệu thời trang chuẩn size AI 3D ISO 8559 trên FitVision 3D'}
                   </p>
                 </div>
               </div>
@@ -241,20 +237,6 @@ export const ShopStorefrontPage: React.FC = () => {
             <h2 className="text-base font-black text-slate-950">
               Bộ Sưu Tập Của {shop.shop_name} ({filteredProducts.length})
             </h2>
-            <div className="flex items-center gap-2">
-              {(['ALL', 'READY', 'BESPOKE'] as const).map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => setFilterMode(m)}
-                  className={`px-3.5 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition ${
-                    filterMode === m ? 'bg-[#14171C] text-white' : 'bg-white border border-slate-200 text-slate-700'
-                  }`}
-                >
-                  {m === 'ALL' ? 'Tất cả' : m === 'READY' ? 'May sẵn' : 'May đo 3D Bespoke'}
-                </button>
-              ))}
-            </div>
           </div>
 
           {filteredProducts.length === 0 ? (
@@ -275,11 +257,6 @@ export const ShopStorefrontPage: React.FC = () => {
                       alt={p.name}
                       className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-300"
                     />
-                    {p.is_bespoke && (
-                      <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-amber-400 text-slate-950 text-[9px] font-black uppercase">
-                        <Sparkles size={9} className="inline mr-0.5" /> Bespoke
-                      </span>
-                    )}
                   </div>
                   <div className="p-3.5 flex-1 flex flex-col justify-between space-y-2">
                     <div>

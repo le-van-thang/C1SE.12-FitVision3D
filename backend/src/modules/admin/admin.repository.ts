@@ -370,11 +370,32 @@ export const adminRepository = {
     if (cleanName.length < 3) {
       throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Tên cửa hàng phải có tối thiểu 3 ký tự.');
     }
+    if (cleanPaypal && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanPaypal)) {
+      throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Email PayPal nhận giải ngân không đúng định dạng.');
+    }
 
     const existing = await query<AdminShopEntity>(
       'SELECT * FROM shops WHERE owner_id = $1 LIMIT 1',
       [ownerId]
     );
+    const currentShopId = existing[0]?.id || null;
+
+    const duplicateName = await query<{ id: string }>(
+      `SELECT id FROM shops WHERE LOWER(TRIM(shop_name)) = LOWER($1) AND ($2::uuid IS NULL OR id <> $2::uuid) LIMIT 1`,
+      [cleanName, currentShopId]
+    );
+    if (duplicateName.length > 0) {
+      throw new AppError(409, ErrorCode.VALIDATION_FAILED, `Tên gian hàng "${cleanName}" đã được đăng ký bởi Shop khác.`);
+    }
+    if (cleanPhone) {
+      const duplicatePhone = await query<{ id: string }>(
+        `SELECT id FROM shops WHERE phone_number = $1 AND ($2::uuid IS NULL OR id <> $2::uuid) LIMIT 1`,
+        [cleanPhone, currentShopId]
+      );
+      if (duplicatePhone.length > 0) {
+        throw new AppError(409, ErrorCode.VALIDATION_FAILED, 'Số điện thoại này đã được liên kết với một gian hàng khác.');
+      }
+    }
 
     if (existing.length > 0) {
       const current = existing[0];

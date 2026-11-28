@@ -1,123 +1,32 @@
+import crypto from 'crypto';
 import { pool, query } from '../../config/database.js';
 import { env } from '../../config/env.js';
 import { ensureCommerceTablesAndSeed } from './commerce.bootstrap.js';
-import { convertVndToUsd, paypalService } from './paypal.service.js';
+import { PayPalApiError, paypalService } from './paypal.service.js';
 import { AppError } from '../../utils/responseEnvelope.js';
 import { ErrorCode } from '../../constants/errorCodes.js';
+import { verifyPassword } from '../../utils/password.js';
+import {
+  type OrderPayoutBreakdown,
+  calculateCouponDiscount,
+  computeOrderPayoutBreakdown as computeBreakdownPure,
+  computeSubOrderShippingFee,
+  convertVndToUsd,
+  evaluateOrderPayoutEligibility as evaluateEligibilityPure,
+  extractPayPalErrorReason,
+  resolvePayPalPayoutItemOutcome,
+} from './payout.helpers.js';
 
 export type MembershipTierId = 'member' | 'silver' | 'gold' | 'vip';
-
-export interface OrderPayoutBreakdown {
-  orderId: string;
-  shopId: string | null;
-  storeName: string;
-  grossVnd: number;
-  exchangeRateVnd: number;
-  grossUsd: number;
-  paypalFeeUsd: number;
-  paypalFeeVnd: number;
-  platformFeeRate: number;
-  platformFeeVnd: number;
-  netPayoutVnd: number;
-  netPayoutUsd: number;
-}
+export type { OrderPayoutBreakdown };
+export { resolvePayPalPayoutItemOutcome };
 
 export function computeOrderPayoutBreakdown(
   order: any,
   defaultRateVnd = env.PAYPAL_VND_RATE,
   defaultPlatformFeeRate = env.PAYPAL_PLATFORM_FEE_RATE
 ): OrderPayoutBreakdown {
-  const grossVnd = Math.max(0, Math.round(Number(order.total_amount || 0)));
-  const exchangeRateVnd =
-    Number(order.exchange_rate_vnd) >= 1000 ? Number(order.exchange_rate_vnd) : defaultRateVnd;
-  const platformFeeRate =
-    order.platform_fee_rate !== undefined && order.platform_fee_rate !== null
-      ? Number(order.platform_fee_rate)
-      : defaultPlatformFeeRate;
-  const grossUsd =
-    order.paid_amount_usd != null && Number(order.paid_amount_usd) > 0
-      ? Number(order.paid_amount_usd)
-      : convertVndToUsd(grossVnd, exchangeRateVnd);
-  const paypalFeeUsd = Math.max(0, Number(order.paypal_fee_usd || 0));
-  const paypalFeeVnd = Math.round(paypalFeeUsd * exchangeRateVnd);
-  const platformFeeVnd = Math.round(grossVnd * platformFeeRate);
-  const netPayoutVnd = Math.max(0, grossVnd - paypalFeeVnd - platformFeeVnd);
-  const netPayoutUsd = netPayoutVnd > 0 ? convertVndToUsd(netPayoutVnd, exchangeRateVnd) : 0;
-
-  return {
-    orderId: String(order.id),
-    shopId: order.shop_id ? String(order.shop_id) : null,
-    storeName: String(order.store_name || ''),
-    grossVnd,
-    exchangeRateVnd,
-    grossUsd,
-    paypalFeeUsd,
-    paypalFeeVnd,
-    platformFeeRate,
-    platformFeeVnd,
-    netPayoutVnd,
-    netPayoutUsd,
-  };
-}
-
-const PAYPAL_PAYOUT_FAILED_STATUSES = new Set([
-  'FAILED',
-  'DENIED',
-  'BLOCKED',
-  'RETURNED',
-  'REFUNDED',
-  'CANCELED',
-]);
-
-function extractPayPalErrorReason(errors: any): string | null {
-  if (!errors || typeof errors !== 'object') return null;
-  const name = String(errors.name || '').trim();
-  const message = String(errors.message || '').trim();
-  if (name && message) return `${name}: ${message}`;
-  return name || message || null;
-}
-
-export function resolvePayPalPayoutItemOutcome(
-  transactionStatus: string | null | undefined,
-  batchStatus?: string | null,
-  itemError?: string | null
-): {
-  status: 'SUCCESS' | 'FAILED' | 'PROCESSING';
-  orderPayoutStatus: 'PAID_OUT' | 'READY_FOR_PAYOUT' | 'PROCESSING';
-  failureReason: string | null;
-} {
-  const normalizedItem = String(transactionStatus || '').trim().toUpperCase();
-  const normalizedBatch = String(batchStatus || '').trim().toUpperCase();
-  const cleanError = itemError ? String(itemError).trim() : null;
-
-  if (PAYPAL_PAYOUT_FAILED_STATUSES.has(normalizedItem) || (!normalizedItem && cleanError)) {
-    return {
-      status: 'FAILED',
-      orderPayoutStatus: 'READY_FOR_PAYOUT',
-      failureReason: cleanError || `PayPal item status: ${normalizedItem || 'FAILED'}`,
-    };
-  }
-  if (normalizedItem === 'SUCCESS') {
-    return {
-      status: 'SUCCESS',
-      orderPayoutStatus: 'PAID_OUT',
-      failureReason: null,
-    };
-  }
-  if (!normalizedItem && normalizedBatch === 'SUCCESS' && !cleanError) {
-    return {
-      status: 'SUCCESS',
-      orderPayoutStatus: 'PAID_OUT',
-      failureReason: null,
-    };
-  }
-  return {
-    status: 'PROCESSING',
-    orderPayoutStatus: 'PROCESSING',
-    failureReason: normalizedItem === 'UNCLAIMED'
-      ? cleanError || 'Chờ người nhận xác nhận tài khoản PayPal (UNCLAIMED).'
-      : null,
-  };
+  return computeBreakdownPure(order, defaultRateVnd, defaultPlatformFeeRate);
 }
 
 export function evaluateOrderPayoutEligibility(
@@ -125,38 +34,7 @@ export function evaluateOrderPayoutEligibility(
   shop: { status?: string | null; paypal_payout_email?: string | null } | null,
   holdDays = env.PAYPAL_HOLD_DAYS
 ): { eligible: boolean; reason: string | null; eligibleAt: string | null } {
-  if (order.payment_status !== 'paid') {
-    return { eligible: false, reason: 'Chưa xác nhận thanh toán PayPal', eligibleAt: null };
-  }
-  if (order.status === 'cancelled') {
-    return { eligible: false, reason: 'Đơn hàng đã bị hủy', eligibleAt: null };
-  }
-  if (order.status !== 'completed') {
-    return { eligible: false, reason: 'Đơn hàng chưa hoàn tất giao', eligibleAt: null };
-  }
-  if (order.payout_status === 'PAID_OUT' || order.payout_status === 'PROCESSING') {
-    return { eligible: false, reason: `Đơn đang ở trạng thái ${order.payout_status}`, eligibleAt: null };
-  }
-  if (!shop || shop.status !== 'APPROVED') {
-    return { eligible: false, reason: 'Shop chưa ở trạng thái APPROVED', eligibleAt: null };
-  }
-  const email = String(shop.paypal_payout_email || '').trim();
-  if (!email || !email.includes('@')) {
-    return { eligible: false, reason: 'Shop chưa cấu hình Email PayPal nhận tiền', eligibleAt: null };
-  }
-  const completedRef = order.completed_at || order.updated_at || order.created_at;
-  const completedMs = completedRef ? new Date(completedRef).getTime() : Date.now();
-  const safeHoldDays = Math.max(0, Number(holdDays) || 0);
-  const eligibleMs = completedMs + safeHoldDays * 86_400_000;
-  const eligibleAt = new Date(eligibleMs).toISOString();
-  if (safeHoldDays > 0 && Date.now() < eligibleMs) {
-    return {
-      eligible: false,
-      reason: `Đang trong thời gian giữ tiền đối soát (${safeHoldDays} ngày)`,
-      eligibleAt,
-    };
-  }
-  return { eligible: true, reason: null, eligibleAt };
+  return evaluateEligibilityPure(order, shop, holdDays);
 }
 
 const OFFER_COST_MAP: Record<string, number> = {
@@ -174,16 +52,102 @@ function computeTierFromSpend(totalSpend: number): MembershipTierId {
 }
 
 const ALLOWED_ORDER_TRANSITIONS: Record<string, string[]> = {
-  pending: ['confirmed', 'tailoring', 'shipping', 'completed', 'cancelled'],
-  confirmed: ['tailoring', 'shipping', 'completed', 'cancelled'],
-  tailoring: ['shipping', 'completed', 'cancelled'],
+  pending: ['confirmed', 'shipping', 'completed', 'cancelled'],
+  confirmed: ['shipping', 'completed', 'cancelled'],
   shipping: ['completed', 'cancelled'],
   completed: [],
   cancelled: [],
 };
 
-const FREESHIP_THRESHOLD_VND = 1_000_000;
-const STANDARD_SHIPPING_FEE_VND = 30_000;
+let lastExpiredSweepMs = 0;
+
+function matchVariantIndex(variants: any[], item: any): { index: number; ambiguousColor: boolean } {
+  const targetVariantId = item?.variant_id || item?.variant?.id;
+  const targetSku = item?.sku || item?.variant?.sku;
+  const targetSize = item?.size_label || item?.variant?.size_label;
+  const targetColor = item?.color_name || item?.variant?.color_name;
+
+  if (targetVariantId) {
+    const idx = variants.findIndex((v) => v.id === targetVariantId);
+    if (idx >= 0) return { index: idx, ambiguousColor: false };
+  }
+  if (targetSku) {
+    const idx = variants.findIndex((v) => v.sku === targetSku);
+    if (idx >= 0) return { index: idx, ambiguousColor: false };
+  }
+  if (targetSize && targetColor) {
+    const idx = variants.findIndex(
+      (v) =>
+        String(v.size_label || '').toLowerCase() === String(targetSize).toLowerCase() &&
+        String(v.color_name || '').toLowerCase() === String(targetColor).toLowerCase()
+    );
+    if (idx >= 0) return { index: idx, ambiguousColor: false };
+  }
+  if (targetSize) {
+    const sizeMatches = variants
+      .map((v, idx) => ({ v, idx }))
+      .filter(({ v }) => String(v.size_label || '').toLowerCase() === String(targetSize).toLowerCase());
+    if (sizeMatches.length === 1) {
+      return { index: sizeMatches[0].idx, ambiguousColor: false };
+    }
+    if (sizeMatches.length > 1) {
+      return { index: -1, ambiguousColor: true };
+    }
+  }
+  return { index: -1, ambiguousColor: false };
+}
+
+async function expireStaleUnpaidPayPalOrders(force = false): Promise<void> {
+  const now = Date.now();
+  if (!force && now - lastExpiredSweepMs < 60_000) return;
+  lastExpiredSweepMs = now;
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const staleRes = await client.query<any>(
+      `SELECT id, items
+       FROM orders
+       WHERE payment_method = 'paypal'
+         AND payment_status = 'unpaid'
+         AND status = 'pending'
+         AND created_at < NOW() - INTERVAL '20 minutes'
+       ORDER BY created_at ASC
+       LIMIT 20
+       FOR UPDATE SKIP LOCKED`
+    );
+    for (const ord of staleRes.rows) {
+      if (Array.isArray(ord.items)) {
+        for (const item of ord.items) {
+          const productId = item?.product_id || item?.product?.id;
+          const qty = Math.max(1, Math.floor(Number(item?.quantity) || 1));
+          if (!productId) continue;
+          const prodRes = await client.query<{ id: string; variants: any[] }>(
+            `SELECT id, variants FROM products WHERE id = $1 FOR UPDATE`,
+            [productId]
+          );
+          const dbProd = prodRes.rows[0];
+          if (!dbProd || !Array.isArray(dbProd.variants)) continue;
+          const variants = [...dbProd.variants];
+          const { index: vIdx } = matchVariantIndex(variants, item);
+          if (vIdx >= 0) {
+            variants[vIdx] = { ...variants[vIdx], stock: Number(variants[vIdx].stock ?? 0) + qty };
+            await client.query(`UPDATE products SET variants = $2::jsonb, updated_at = NOW() WHERE id = $1`, [
+              dbProd.id,
+              JSON.stringify(variants),
+            ]);
+          }
+        }
+      }
+      await client.query(`UPDATE orders SET status = 'cancelled', updated_at = NOW() WHERE id = $1`, [ord.id]);
+    }
+    await client.query('COMMIT');
+  } catch {
+    await client.query('ROLLBACK').catch(() => undefined);
+  } finally {
+    client.release();
+  }
+}
 
 const SHOP_BURST_WINDOW_MS = 3_000;
 const SHOP_MAX_BURST_POSTS = 4;
@@ -431,18 +395,21 @@ export const commerceRepository = {
       paypal_order_id?: string | null;
       exchange_rate_vnd?: number;
       platform_fee_rate?: number;
+      group_subtotal?: number;
+      preloaded_wallet?: { tierId: MembershipTierId; unlockedCodes: string[] };
+      shop_cache?: Map<string, any>;
     }
   ) {
     if (!Array.isArray(order.items) || order.items.length === 0) {
       throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Đơn hàng phải có ít nhất 1 sản phẩm.');
     }
 
-    let hasBespoke = false;
     let resolvedShopId: string | null = null;
-    let resolvedStoreName = order.store_name || 'FitVision Atelier';
+    let resolvedStoreName = order.store_name || 'FitVision Store';
     let computedSubtotal = 0;
     const distinctShopKeys = new Set<string>();
     const normalizedItems: any[] = [];
+    const shopCache = order.shop_cache ?? new Map<string, any>();
 
     for (const item of order.items) {
       const productId = item?.product_id || item?.product?.id;
@@ -452,7 +419,7 @@ export const commerceRepository = {
       }
 
       const prodRes = await client.query(
-        `SELECT id, name, price, sale_price, variants, is_bespoke, is_hidden, shop_id, brand_name
+        `SELECT id, name, price, sale_price, variants, is_hidden, shop_id, brand_name
          FROM products
          WHERE id = $1
          FOR UPDATE`,
@@ -485,9 +452,6 @@ export const commerceRepository = {
         );
       }
 
-      if (dbProd.is_bespoke || item?.product?.is_bespoke) {
-        hasBespoke = true;
-      }
       if (!resolvedShopId && dbProd.shop_id) {
         resolvedShopId = dbProd.shop_id;
       }
@@ -495,14 +459,18 @@ export const commerceRepository = {
         resolvedStoreName = dbProd.brand_name;
       }
 
-      const shopCheck = await client.query(
-        `SELECT id, shop_name, status, COALESCE(operational_mode, 'ACTIVE') AS operational_mode, vacation_note
-         FROM shops
-         WHERE id = $1 OR LOWER(shop_name) = LOWER($2)
-         LIMIT 1`,
-        [dbProd.shop_id, dbProd.brand_name]
-      );
-      const ownerShop = shopCheck.rows[0];
+      let ownerShop = shopCache.get(shopKey);
+      if (ownerShop === undefined) {
+        const shopCheck = await client.query(
+          `SELECT id, shop_name, status, COALESCE(operational_mode, 'ACTIVE') AS operational_mode, vacation_note
+           FROM shops
+           WHERE id = $1 OR LOWER(shop_name) = LOWER($2)
+           LIMIT 1`,
+          [dbProd.shop_id, dbProd.brand_name]
+        );
+        ownerShop = shopCheck.rows[0] ?? null;
+        shopCache.set(shopKey, ownerShop);
+      }
       if (ownerShop) {
         if (!resolvedShopId) resolvedShopId = ownerShop.id;
         if (ownerShop.status === 'SUSPENDED') {
@@ -523,17 +491,15 @@ export const commerceRepository = {
       }
 
       const variants = Array.isArray(dbProd.variants) ? [...dbProd.variants] : [];
-      const targetVariantId = item?.variant_id || item?.variant?.id;
-      const targetSku = item?.sku || item?.variant?.sku;
-      const targetSize = item?.size_label || item?.variant?.size_label;
+      const { index: vIdx, ambiguousColor } = matchVariantIndex(variants, item);
 
-      const vIdx = variants.findIndex(
-        (v: any) =>
-          (targetVariantId && v.id === targetVariantId) ||
-          (targetSku && v.sku === targetSku) ||
-          (targetSize && v.size_label === targetSize)
-      );
-
+      if (variants.length > 0 && ambiguousColor) {
+        throw new AppError(
+          400,
+          ErrorCode.VALIDATION_FAILED,
+          `Sản phẩm "${dbProd.name}" có nhiều màu cho cùng size, vui lòng chọn đúng biến thể màu sắc.`
+        );
+      }
       if (variants.length > 0 && vIdx < 0) {
         throw new AppError(400, ErrorCode.VALIDATION_FAILED, `Biến thể/size của sản phẩm "${dbProd.name}" không hợp lệ.`);
       }
@@ -545,7 +511,7 @@ export const commerceRepository = {
           throw new AppError(
             400,
             ErrorCode.VALIDATION_FAILED,
-            `Sản phẩm "${dbProd.name}" (Size ${variants[vIdx].size_label}) chỉ còn ${currentStock} chiếc trong kho.`
+            `Sản phẩm "${dbProd.name}" (Size ${variants[vIdx].size_label}${variants[vIdx].color_name ? ` - ${variants[vIdx].color_name}` : ''}) chỉ còn ${currentStock} chiếc trong kho.`
           );
         }
         variants[vIdx] = { ...variants[vIdx], stock: currentStock - qty };
@@ -570,12 +536,12 @@ export const commerceRepository = {
           shop_id: dbProd.shop_id ?? item?.product?.shop_id ?? resolvedShopId ?? null,
           price: Number(dbProd.price),
           sale_price: dbProd.sale_price != null ? Number(dbProd.sale_price) : undefined,
-          is_bespoke: Boolean(dbProd.is_bespoke || item?.product?.is_bespoke),
+          is_bespoke: false,
         },
       });
     }
 
-    const wallet = await this.getMembershipWallet(order.customer_id);
+    const wallet = order.preloaded_wallet ?? (await this.getMembershipWallet(order.customer_id));
     const cleanCoupon = order.coupon_code ? order.coupon_code.trim().toUpperCase() : '';
     let computedDiscount = 0;
 
@@ -594,65 +560,24 @@ export const commerceRepository = {
       if (cleanCoupon === 'FITSILVER5' && wallet.tierId === 'member') {
         throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Mã FITSILVER5 chỉ áp dụng từ hạng Hội Viên Bạc trở lên.');
       }
-      if (cleanCoupon === 'FITVISION50' && computedSubtotal < 600_000) {
+      const thresholdSubtotal = order.group_subtotal ?? computedSubtotal;
+      if (cleanCoupon === 'FITVISION50' && thresholdSubtotal < 600_000) {
         throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Mã FITVISION50 yêu cầu đơn hàng tối thiểu 600.000₫.');
       }
-      if (cleanCoupon === 'TAILOR100' && !hasBespoke) {
-        throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Mã TAILOR100 chỉ áp dụng cho đơn có sản phẩm May đo Bespoke.');
-      }
-      const val = Number(voucher.discount_value || 0);
-      computedDiscount =
-        voucher.discount_type === 'percent'
-          ? Math.min(computedSubtotal, Math.round((computedSubtotal * Math.min(100, Math.max(0, val))) / 100))
-          : Math.min(computedSubtotal, Math.max(0, val));
+      computedDiscount = calculateCouponDiscount(
+        computedSubtotal,
+        voucher.discount_type,
+        Number(voucher.discount_value || 0)
+      );
     }
 
-    const isFreeShipping =
-      computedSubtotal >= FREESHIP_THRESHOLD_VND ||
-      wallet.tierId === 'gold' ||
-      wallet.tierId === 'vip' ||
-      cleanCoupon === 'FREESHIP3D';
-    const computedShippingFee = isFreeShipping ? 0 : STANDARD_SHIPPING_FEE_VND;
+    const computedShippingFee = computeSubOrderShippingFee(
+      computedSubtotal,
+      wallet.tierId,
+      cleanCoupon,
+      Boolean(cleanCoupon)
+    );
     const computedTotal = Math.max(0, computedSubtotal - computedDiscount + computedShippingFee);
-
-    let finalSnapshot = order.measurement_snapshot ?? null;
-    if (hasBespoke && !finalSnapshot) {
-      const snapRes = await client.query(
-        `SELECT m.chest_circ_cm, m.waist_circ_cm, m.hip_circ_cm,
-                m.shoulder_breadth_cm, m.arm_length_cm, m.inseam_cm,
-                m.bicep_circ_cm, m.wrist_circ_cm, m.thigh_circ_cm, m.calf_circ_cm, m.ankle_circ_cm,
-                m.source, m.created_at, b.stature_cm, b.weight_kg, b.gender, b.calculated_bmi
-         FROM measurements m
-         JOIN biometric_inputs b ON b.id = m.input_id
-         WHERE m.user_id::text = $1
-         ORDER BY m.created_at DESC
-         LIMIT 1`,
-        [order.customer_id]
-      ).catch(() => ({ rows: [] as any[] }));
-
-      if (snapRes.rows.length > 0) {
-        const r = snapRes.rows[0];
-        finalSnapshot = {
-          stature_cm: Number(r.stature_cm),
-          weight_kg: Number(r.weight_kg),
-          gender: r.gender,
-          calculated_bmi: Number(r.calculated_bmi),
-          chest_circ_cm: Number(r.chest_circ_cm),
-          waist_circ_cm: Number(r.waist_circ_cm),
-          hip_circ_cm: Number(r.hip_circ_cm),
-          shoulder_breadth_cm: r.shoulder_breadth_cm != null ? Number(r.shoulder_breadth_cm) : null,
-          arm_length_cm: r.arm_length_cm != null ? Number(r.arm_length_cm) : null,
-          inseam_cm: r.inseam_cm != null ? Number(r.inseam_cm) : null,
-          bicep_circ_cm: r.bicep_circ_cm != null ? Number(r.bicep_circ_cm) : null,
-          wrist_circ_cm: r.wrist_circ_cm != null ? Number(r.wrist_circ_cm) : null,
-          thigh_circ_cm: r.thigh_circ_cm != null ? Number(r.thigh_circ_cm) : null,
-          calf_circ_cm: r.calf_circ_cm != null ? Number(r.calf_circ_cm) : null,
-          ankle_circ_cm: r.ankle_circ_cm != null ? Number(r.ankle_circ_cm) : null,
-          source: r.source || 'scan',
-          captured_at: new Date(r.created_at).toISOString(),
-        };
-      }
-    }
 
     const rateVnd = order.exchange_rate_vnd || env.PAYPAL_VND_RATE;
     const feeRate = order.platform_fee_rate ?? env.PAYPAL_PLATFORM_FEE_RATE;
@@ -667,8 +592,8 @@ export const commerceRepository = {
          $1,$2,$3,$4::jsonb,$5::jsonb,
          $6,$7,$8,$9,
          'paypal','unpaid','pending',$10,$11,
-         $12,$13::jsonb,$14,$15,
-         $16,$17,'PENDING_DELIVERY',$18
+         FALSE,$12::jsonb,$13,$14,
+         $15,$16,'PENDING_DELIVERY',$17
        )
        RETURNING *`,
       [
@@ -683,8 +608,7 @@ export const commerceRepository = {
         computedTotal,
         resolvedStoreName,
         resolvedShopId,
-        hasBespoke,
-        finalSnapshot ? JSON.stringify(finalSnapshot) : null,
+        order.measurement_snapshot ? JSON.stringify(order.measurement_snapshot) : null,
         order.payment_group_id || null,
         order.paypal_order_id || null,
         rateVnd,
@@ -742,7 +666,10 @@ export const commerceRepository = {
       throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Giỏ hàng thanh toán đang trống.');
     }
 
-    // Lookup authoritative shop ownership from DB so multi-shop splitting works even with compact { product_id, size_label, quantity } payloads
+    // Reclaim stock from stale (>20m) abandoned unpaid PayPal sessions before reserving inventory
+    await expireStaleUnpaidPayPalOrders();
+
+    // Lookup authoritative shop ownership & prices from DB so multi-shop splitting is exact
     const requestedProductIds = Array.from(
       new Set(
         input.items
@@ -752,21 +679,25 @@ export const commerceRepository = {
     );
     const prodMetaRows =
       requestedProductIds.length > 0
-        ? await query<{ id: string; shop_id: string | null; brand_name: string | null }>(
-            `SELECT id, shop_id, brand_name FROM products WHERE id = ANY($1::varchar[])`,
+        ? await query<{ id: string; shop_id: string | null; brand_name: string | null; price: number; sale_price: number | null }>(
+            `SELECT id, shop_id, brand_name, price, sale_price FROM products WHERE id = ANY($1::varchar[])`,
             [requestedProductIds]
           )
         : [];
     const prodMetaById = new Map(prodMetaRows.map((p) => [p.id, p]));
 
-    // Group cart items per Shop so multi-shop purchases automatically produce 1 PayPal checkout + N independent Sub-Orders
+    let groupTotalSubtotal = 0;
     const groupedMap = new Map<string, { storeName: string; items: any[] }>();
     for (const item of input.items) {
       const pid = item?.product_id || item?.product?.id;
+      const qty = Math.max(1, Math.floor(Number(item?.quantity) || 1));
       const dbMeta = pid ? prodMetaById.get(pid) : undefined;
+      if (dbMeta) {
+        groupTotalSubtotal += Number(dbMeta.sale_price ?? dbMeta.price ?? 0) * qty;
+      }
       const resolvedShopId = dbMeta?.shop_id || item?.product?.shop_id || null;
       const resolvedBrand = String(
-        dbMeta?.brand_name || item?.product?.brand_name || 'FitVision Atelier'
+        dbMeta?.brand_name || item?.product?.brand_name || 'FitVision Store'
       ).trim();
       const shopKey = resolvedShopId
         ? `shop:${resolvedShopId}`
@@ -776,7 +707,7 @@ export const commerceRepository = {
         existingGroup.items.push(item);
       } else {
         groupedMap.set(shopKey, {
-          storeName: resolvedBrand || 'FitVision Atelier',
+          storeName: resolvedBrand || 'FitVision Store',
           items: [item],
         });
       }
@@ -790,11 +721,14 @@ export const commerceRepository = {
       input.estimatedDelivery ||
       new Date(Date.now() + 5 * 86_400_000).toLocaleDateString('vi-VN');
 
+    const preloadedWallet = await this.getMembershipWallet(input.customerId);
+    const shopCache = new Map<string, any>();
+
+    // Phase 1: Reserve inventory & persist sub-orders cleanly BEFORE external PayPal HTTP call
     const client = await pool.connect();
+    const createdSubOrders: any[] = [];
     try {
       await client.query('BEGIN');
-      const createdSubOrders: any[] = [];
-
       for (let i = 0; i < groups.length; i++) {
         const g = groups[i];
         const subOrderId = `FV3D-${Date.now().toString().slice(-5)}${i}${Math.floor(10 + Math.random() * 89)}`;
@@ -811,46 +745,61 @@ export const commerceRepository = {
           payment_group_id: paymentGroupId,
           exchange_rate_vnd: exchangeRateVnd,
           platform_fee_rate: platformFeeRate,
+          group_subtotal: groupTotalSubtotal,
+          preloaded_wallet: preloadedWallet,
+          shop_cache: shopCache,
         });
         createdSubOrders.push(created);
       }
-
-      const totalVnd = createdSubOrders.reduce((s, o) => s + Number(o.total_amount || 0), 0);
-      const totalUsd = convertVndToUsd(totalVnd, exchangeRateVnd);
-      const storeNamesSummary = createdSubOrders.map((o) => o.store_name).join(', ');
-
-      const paypalOrder = await paypalService.createOrder({
-        referenceId: paymentGroupId,
-        totalUsd,
-        description: `FitVision3D (${createdSubOrders.length} don): ${storeNamesSummary}`,
-      });
-
-      await client.query(
-        `UPDATE orders SET paypal_order_id = $2, updated_at = NOW() WHERE payment_group_id = $1`,
-        [paymentGroupId, paypalOrder.id]
-      );
-
       await client.query('COMMIT');
-      const updatedOrders = createdSubOrders.map((o) => ({
-        ...o,
-        paypal_order_id: paypalOrder.id,
-      }));
-
-      return {
-        paypalOrderId: paypalOrder.id,
-        approveUrl: paypalOrder.approveUrl,
-        paymentGroupId,
-        totalVnd,
-        totalUsd,
-        exchangeRateVnd,
-        orders: updatedOrders,
-      };
     } catch (err) {
       await client.query('ROLLBACK');
       throw err;
     } finally {
       client.release();
     }
+
+    const totalVnd = createdSubOrders.reduce((s, o) => s + Number(o.total_amount || 0), 0);
+    const totalUsd = convertVndToUsd(totalVnd, exchangeRateVnd);
+    const storeNamesSummary = createdSubOrders.map((o) => o.store_name).join(', ');
+
+    // Phase 2: Call PayPal Orders v2 OUTSIDE DB lock; restore stock if PayPal call fails
+    let paypalOrder: { id: string; status: string; approveUrl: string | null };
+    try {
+      paypalOrder = await paypalService.createOrder({
+        referenceId: paymentGroupId,
+        totalUsd,
+        description: `FitVision3D (${createdSubOrders.length} don): ${storeNamesSummary}`,
+      });
+    } catch (ppErr) {
+      for (const o of createdSubOrders) {
+        await this.updateOrderStatus(o.id, 'cancelled', {
+          sub: input.customerId,
+          role: 'ADMIN',
+        }).catch(() => undefined);
+      }
+      throw ppErr;
+    }
+
+    await query(
+      `UPDATE orders SET paypal_order_id = $2, updated_at = NOW() WHERE payment_group_id = $1`,
+      [paymentGroupId, paypalOrder.id]
+    );
+
+    const updatedOrders = createdSubOrders.map((o) => ({
+      ...o,
+      paypal_order_id: paypalOrder.id,
+    }));
+
+    return {
+      paypalOrderId: paypalOrder.id,
+      approveUrl: paypalOrder.approveUrl,
+      paymentGroupId,
+      totalVnd,
+      totalUsd,
+      exchangeRateVnd,
+      orders: updatedOrders,
+    };
   },
 
   async finalizePayPalOrdersAsPaid(
@@ -858,47 +807,69 @@ export const commerceRepository = {
     captureId: string,
     totalPaypalFeeUsd: number
   ) {
-    const orders = await query<any>(
-      `SELECT * FROM orders WHERE paypal_order_id = $1 ORDER BY created_at ASC`,
-      [paypalOrderId]
-    );
-    if (orders.length === 0) return [];
-
-    const totalGroupVnd = orders.reduce((s, o) => s + Math.max(0, Number(o.total_amount || 0)), 0);
-    let remainingFeeUsd = Math.max(0, Math.round(totalPaypalFeeUsd * 100) / 100);
+    const client = await pool.connect();
     const updatedList: any[] = [];
-
-    for (let idx = 0; idx < orders.length; idx++) {
-      const ord = orders[idx];
-      if (ord.payment_status === 'paid') {
-        updatedList.push(ord);
-        continue;
-      }
-      const rate = Number(ord.exchange_rate_vnd || env.PAYPAL_VND_RATE);
-      const orderUsd = convertVndToUsd(Number(ord.total_amount || 0), rate);
-
-      let shareFeeUsd = 0;
-      if (idx === orders.length - 1) {
-        shareFeeUsd = Math.max(0, Math.round(remainingFeeUsd * 100) / 100);
-      } else if (totalGroupVnd > 0) {
-        shareFeeUsd = Math.round(totalPaypalFeeUsd * (Number(ord.total_amount || 0) / totalGroupVnd) * 100) / 100;
-        remainingFeeUsd = Math.max(0, remainingFeeUsd - shareFeeUsd);
-      }
-
-      const updRows = await query(
-        `UPDATE orders
-         SET payment_status = 'paid',
-             paypal_capture_id = $2,
-             paid_amount_usd = $3,
-             paypal_fee_usd = $4,
-             updated_at = NOW()
-         WHERE id = $1
-         RETURNING *`,
-        [ord.id, captureId || null, orderUsd, shareFeeUsd]
+    try {
+      await client.query('BEGIN');
+      const ordRes = await client.query<any>(
+        `SELECT * FROM orders WHERE paypal_order_id = $1 ORDER BY id ASC FOR UPDATE`,
+        [paypalOrderId]
       );
-      const updated = updRows[0] || ord;
-      updatedList.push(updated);
+      const orders = ordRes.rows;
+      if (orders.length === 0) {
+        await client.query('COMMIT');
+        return [];
+      }
+      if (orders.some((o) => o.status === 'cancelled')) {
+        throw new AppError(
+          409,
+          ErrorCode.VALIDATION_FAILED,
+          'Nhóm đơn hàng này đã bị hủy trước khi hoàn tất thanh toán PayPal.'
+        );
+      }
 
+      const totalGroupVnd = orders.reduce((s, o) => s + Math.max(0, Number(o.total_amount || 0)), 0);
+      let remainingFeeUsd = Math.max(0, Math.round(totalPaypalFeeUsd * 100) / 100);
+
+      for (let idx = 0; idx < orders.length; idx++) {
+        const ord = orders[idx];
+        if (ord.payment_status === 'paid') {
+          updatedList.push(ord);
+          continue;
+        }
+        const rate = Number(ord.exchange_rate_vnd || env.PAYPAL_VND_RATE);
+        const orderUsd = convertVndToUsd(Number(ord.total_amount || 0), rate);
+
+        let shareFeeUsd = 0;
+        if (idx === orders.length - 1) {
+          shareFeeUsd = Math.max(0, Math.round(remainingFeeUsd * 100) / 100);
+        } else if (totalGroupVnd > 0) {
+          shareFeeUsd = Math.round(totalPaypalFeeUsd * (Number(ord.total_amount || 0) / totalGroupVnd) * 100) / 100;
+          remainingFeeUsd = Math.max(0, remainingFeeUsd - shareFeeUsd);
+        }
+
+        const updRes = await client.query(
+          `UPDATE orders
+           SET payment_status = 'paid',
+               paypal_capture_id = $2,
+               paid_amount_usd = $3,
+               paypal_fee_usd = $4,
+               updated_at = NOW()
+           WHERE id = $1
+           RETURNING *`,
+          [ord.id, captureId || null, orderUsd, shareFeeUsd]
+        );
+        updatedList.push(updRes.rows[0] || ord);
+      }
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+
+    for (const updated of updatedList) {
       if (updated?.customer_id && updated?.status !== 'cancelled') {
         await this.awardOrderEarnPointsIfNeeded(updated);
         await this.syncMembershipSpend(updated.customer_id);
@@ -922,6 +893,13 @@ export const commerceRepository = {
     if (actor.role !== 'ADMIN' && orders[0].customer_id !== actor.sub) {
       throw new AppError(403, ErrorCode.FORBIDDEN_INSUFFICIENT_PERMISSIONS, 'Bạn không có quyền xác nhận đơn hàng này.');
     }
+    if (orders.some((o) => o.status === 'cancelled')) {
+      throw new AppError(
+        409,
+        ErrorCode.VALIDATION_FAILED,
+        'Đơn hàng PayPal này đã bị hủy trước đó, không thể thu tiền.'
+      );
+    }
     if (orders.every((o) => o.payment_status === 'paid')) {
       return {
         alreadyPaid: true,
@@ -931,12 +909,23 @@ export const commerceRepository = {
       };
     }
 
+    const totalVnd = orders.reduce((s, o) => s + Math.max(0, Number(o.total_amount || 0)), 0);
+    const rate = Number(orders[0].exchange_rate_vnd || env.PAYPAL_VND_RATE);
+    const expectedUsd = convertVndToUsd(totalVnd, rate);
+
     const capture = await paypalService.captureOrder(paypalOrderId);
     if (capture.status !== 'COMPLETED') {
       throw new AppError(
         400,
         ErrorCode.VALIDATION_FAILED,
         `Giao dịch PayPal chưa hoàn tất (trạng thái: ${capture.status}).`
+      );
+    }
+    if (Math.abs(capture.grossUsd - expectedUsd) > 0.01) {
+      throw new AppError(
+        409,
+        ErrorCode.VALIDATION_FAILED,
+        `Số tiền PayPal thu được (${capture.grossUsd} USD) không khớp giá trị đơn hàng (${expectedUsd} USD).`
       );
     }
 
@@ -1019,15 +1008,15 @@ export const commerceRepository = {
         }
       }
 
-      // Enforce PayPal payment guard before tailoring/shipping/completed
+      // Enforce PayPal payment guard before confirmed/shipping/completed
       if (
         existing.payment_status !== 'paid' &&
-        ['confirmed', 'tailoring', 'shipping', 'completed'].includes(nextStatus)
+        ['confirmed', 'shipping', 'completed'].includes(nextStatus)
       ) {
         throw new AppError(
           400,
           ErrorCode.VALIDATION_FAILED,
-          'Đơn hàng chưa hoàn tất thanh toán PayPal nên chưa thể xác nhận hoặc cắt may/giao hàng.'
+          'Đơn hàng chưa hoàn tất thanh toán PayPal nên chưa thể xác nhận hoặc giao hàng.'
         );
       }
 
@@ -1043,10 +1032,28 @@ export const commerceRepository = {
         }
       }
 
+      // If cancelling an already-paid PayPal order, block if already disbursed or process PayPal Capture Refund
+      if (nextStatus === 'cancelled' && existing.status !== 'cancelled' && existing.payment_status === 'paid' && existing.payment_method === 'paypal') {
+        if (['PAID_OUT', 'PROCESSING'].includes(String(existing.payout_status || ''))) {
+          throw new AppError(
+            409,
+            ErrorCode.VALIDATION_FAILED,
+            'Đơn hàng đã giải ngân hoặc đang trong tiến trình chi trả PayPal, không thể hủy trực tiếp.'
+          );
+        }
+        if (!existing.paypal_capture_id) {
+          throw new AppError(409, ErrorCode.VALIDATION_FAILED, 'Không tìm thấy mã giao dịch PayPal Capture để hoàn tiền.');
+        }
+        await paypalService.refundCapture(
+          String(existing.paypal_capture_id),
+          `Hoàn tiền hủy đơn hàng ${orderId}`
+        );
+      }
+
       // Restore variant stock when transitioning into 'cancelled'
       if (nextStatus === 'cancelled' && existing.status !== 'cancelled' && Array.isArray(existing.items)) {
         for (const item of existing.items) {
-          const productId = item?.product?.id;
+          const productId = item?.product_id || item?.product?.id;
           const qty = Math.max(1, Math.floor(Number(item?.quantity) || 1));
           if (!productId) continue;
 
@@ -1058,16 +1065,7 @@ export const commerceRepository = {
           if (!dbProd || !Array.isArray(dbProd.variants)) continue;
 
           const variants = [...dbProd.variants];
-          const targetVariantId = item?.variant?.id;
-          const targetSku = item?.variant?.sku;
-          const targetSize = item?.variant?.size_label;
-
-          const vIdx = variants.findIndex(
-            (v: any) =>
-              (targetVariantId && v.id === targetVariantId) ||
-              (targetSku && v.sku === targetSku) ||
-              (targetSize && v.size_label === targetSize)
-          );
+          const { index: vIdx } = matchVariantIndex(variants, item);
 
           if (vIdx >= 0) {
             const currentStock = Number(variants[vIdx].stock ?? 0);
@@ -1083,15 +1081,22 @@ export const commerceRepository = {
         }
       }
 
+      const isPayPalRefundedOnCancel =
+        nextStatus === 'cancelled' && existing.payment_status === 'paid' && existing.payment_method === 'paypal';
       const updRes = await client.query(
         `UPDATE orders
          SET status = $2::varchar,
+             payment_status = CASE WHEN $3 THEN 'refunded' ELSE payment_status END,
+             payout_status = CASE
+               WHEN $3 THEN 'EXCLUDED'
+               WHEN $2::varchar = 'completed' AND payment_status = 'paid' AND COALESCE(payout_status, 'PENDING_DELIVERY') = 'PENDING_DELIVERY' THEN 'READY_FOR_PAYOUT'
+               ELSE payout_status
+             END,
              completed_at = CASE WHEN $2::varchar = 'completed' AND completed_at IS NULL THEN NOW() ELSE completed_at END,
-             payout_status = CASE WHEN $2::varchar = 'completed' AND payment_status = 'paid' AND COALESCE(payout_status, 'PENDING_DELIVERY') = 'PENDING_DELIVERY' THEN 'READY_FOR_PAYOUT' ELSE payout_status END,
              updated_at = NOW()
          WHERE id = $1
          RETURNING *`,
-        [orderId, nextStatus]
+        [orderId, nextStatus, isPayPalRefundedOnCancel]
       );
 
       await client.query('COMMIT');
@@ -1176,35 +1181,47 @@ export const commerceRepository = {
       }
     }
 
-    if (
-      eventType === 'PAYMENT.PAYOUTS-ITEM.SUCCEEDED' ||
-      eventType === 'PAYMENT.PAYOUTS-ITEM.FAILED' ||
-      eventType === 'PAYMENT.PAYOUTS-ITEM.DENIED'
-    ) {
+    const FAILED_OR_PENDING_PAYOUT_EVENTS: Record<string, string> = {
+      'PAYMENT.PAYOUTS-ITEM.SUCCEEDED': 'SUCCESS',
+      'PAYMENT.PAYOUTS-ITEM.FAILED': 'FAILED',
+      'PAYMENT.PAYOUTS-ITEM.DENIED': 'DENIED',
+      'PAYMENT.PAYOUTS-ITEM.BLOCKED': 'BLOCKED',
+      'PAYMENT.PAYOUTS-ITEM.RETURNED': 'RETURNED',
+      'PAYMENT.PAYOUTS-ITEM.REFUNDED': 'REFUNDED',
+      'PAYMENT.PAYOUTS-ITEM.CANCELED': 'CANCELED',
+      'PAYMENT.PAYOUTS-ITEM.UNCLAIMED': 'UNCLAIMED',
+    };
+
+    const mappedItemTxStatus = FAILED_OR_PENDING_PAYOUT_EVENTS[eventType];
+    if (mappedItemTxStatus) {
       const batchId = String(resource?.payout_batch_id || '');
       const itemId = String(resource?.payout_item_id || '');
+      const senderItemId = String(resource?.payout_item?.sender_item_id || '');
       const receiver = String(resource?.payout_item?.receiver || '').toLowerCase();
-      const succeeded = eventType === 'PAYMENT.PAYOUTS-ITEM.SUCCEEDED';
+      const succeeded = mappedItemTxStatus === 'SUCCESS';
       const webhookReason = succeeded
         ? null
         : extractPayPalErrorReason(resource?.errors) ||
-          `PayPal Webhook: ${eventType.replace('PAYMENT.PAYOUTS-ITEM.', '')}`;
+          `PayPal Webhook: ${mappedItemTxStatus}`;
       const outcome = resolvePayPalPayoutItemOutcome(
-        succeeded ? 'SUCCESS' : eventType === 'PAYMENT.PAYOUTS-ITEM.DENIED' ? 'DENIED' : 'FAILED',
+        mappedItemTxStatus,
         null,
         webhookReason
       );
-      if (batchId || itemId) {
+      if (batchId || itemId || senderItemId) {
         const updPayouts = await query<any>(
           `UPDATE shop_payouts
            SET status = $3::varchar,
                paypal_payout_item_id = COALESCE(NULLIF($2, ''), paypal_payout_item_id),
                note = CASE WHEN $5::text IS NOT NULL THEN $5 ELSE note END,
                paid_at = CASE WHEN $3::varchar = 'SUCCESS' THEN COALESCE(paid_at, NOW()) ELSE NULL END
-           WHERE (paypal_payout_batch_id = $1 OR ($2 <> '' AND paypal_payout_item_id = $2))
-             AND ($4 = '' OR LOWER(recipient_paypal_email) = $4)
+           WHERE (
+               ($6 <> '' AND sender_item_id = $6)
+               OR ($2 <> '' AND paypal_payout_item_id = $2)
+               OR (paypal_payout_batch_id = $1 AND ($4 = '' OR LOWER(recipient_paypal_email) = $4))
+             )
            RETURNING id, order_ids`,
-          [batchId, itemId, outcome.status, receiver, outcome.failureReason]
+          [batchId, itemId, outcome.status, receiver, outcome.failureReason, senderItemId]
         );
         for (const pRow of updPayouts) {
           const orderIds = Array.isArray(pRow.order_ids) ? pRow.order_ids.map(String) : [];
@@ -1224,30 +1241,23 @@ export const commerceRepository = {
 
   async markOrderPaid(orderId: string, actor: { sub: string; role: string }) {
     await ensureCommerceTablesAndSeed();
-    if (actor.role === 'USER') {
+    if (actor.role !== 'ADMIN') {
       throw new AppError(
         403,
         ErrorCode.FORBIDDEN_INSUFFICIENT_PERMISSIONS,
-        'Khách hàng không thể tự xác nhận thanh toán đơn hàng.'
+        'Chỉ Quản trị viên (ADMIN) mới có quyền xác nhận thanh toán thủ công.'
       );
     }
     const existingRows = await query('SELECT * FROM orders WHERE id = $1 LIMIT 1', [orderId]);
     const existing = existingRows[0];
     if (!existing) return null;
 
-    if (actor.role === 'SHOP_OWNER') {
-      const shopRows = await query<{ id: string; shop_name: string }>(
-        'SELECT id, shop_name FROM shops WHERE owner_id = $1 LIMIT 1',
-        [actor.sub]
+    if (String(existing.payment_method || 'paypal').toLowerCase() === 'paypal' && !String(existing.paypal_capture_id || '').trim()) {
+      throw new AppError(
+        409,
+        ErrorCode.VALIDATION_FAILED,
+        'Đơn PayPal bắt buộc phải được xác nhận qua PayPal Capture hoặc PayPal Webhook (thiếu paypal_capture_id).'
       );
-      const shop = shopRows[0];
-      const ownsOrder =
-        shop &&
-        (existing.shop_id === shop.id ||
-          String(existing.store_name || '').toLowerCase() === shop.shop_name.toLowerCase());
-      if (!ownsOrder) {
-        throw new AppError(403, ErrorCode.FORBIDDEN_INSUFFICIENT_PERMISSIONS, 'Bạn không có quyền xác nhận thanh toán đơn hàng của gian hàng khác.');
-      }
     }
 
     const rows = await query(
@@ -1552,6 +1562,34 @@ export const commerceRepository = {
     return { shop, reputation, products, reviews };
   },
 
+  async verifyShopOwnerPasswordForPayoutChange(userId: string, currentPassword?: string) {
+    const cleanPass = String(currentPassword || '');
+    if (!cleanPass) {
+      throw new AppError(
+        400,
+        ErrorCode.VALIDATION_FAILED,
+        'Vui lòng nhập mật khẩu đăng nhập hiện tại để xác nhận thay đổi Email PayPal nhận tiền.'
+      );
+    }
+    const userRows = await query<{ password_hash: string }>(
+      `SELECT password_hash FROM users WHERE id = $1 LIMIT 1`,
+      [userId]
+    );
+    const hash = userRows[0]?.password_hash || '';
+    const valid = hash ? await verifyPassword(cleanPass, hash) : false;
+    if (!valid) {
+      throw new AppError(401, ErrorCode.AUTH_INVALID_CREDENTIALS, 'Mật khẩu xác nhận không chính xác.');
+    }
+  },
+
+  async logPayPalEmailAudit(userId: string, shopId: string, newEmail: string) {
+    await query(
+      `INSERT INTO system_audit_logs (user_id, action_type, execution_time_ms, zero_retention_flag, ip_address_hash, created_at)
+       VALUES ($1, $2, 0, true, 'shop-portal', NOW())`,
+      [userId, `SHOP_PAYPAL_EMAIL_UPDATED:${shopId}:${newEmail}`.slice(0, 120)]
+    ).catch(() => undefined);
+  },
+
   async updateShopProfile(
     userId: string,
     payload: {
@@ -1559,6 +1597,7 @@ export const commerceRepository = {
       phoneNumber?: string;
       shopAddress?: string;
       paypalPayoutEmail?: string;
+      currentPassword?: string;
       tagline?: string;
       description?: string;
       bannerUrl?: string;
@@ -1581,6 +1620,11 @@ export const commerceRepository = {
         : (shop.paypal_payout_email || '');
     if (cleanPaypal && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanPaypal)) {
       throw new Error('Email PayPal nhận giải ngân không đúng định dạng.');
+    }
+    const prevEmail = String(shop.paypal_payout_email || '').trim().toLowerCase();
+    const paypalEmailChanged = payload.paypalPayoutEmail !== undefined && cleanPaypal !== prevEmail;
+    if (paypalEmailChanged) {
+      await this.verifyShopOwnerPasswordForPayoutChange(userId, payload.currentPassword);
     }
     const cleanTagline = payload.tagline !== undefined ? String(payload.tagline).trim().slice(0, 255) : shop.tagline;
     const cleanDesc = payload.description !== undefined ? String(payload.description).trim() : shop.description;
@@ -1630,6 +1674,9 @@ export const commerceRepository = {
         vacUntil,
       ]
     );
+    if (paypalEmailChanged) {
+      await this.logPayPalEmailAudit(userId, shop.id, cleanPaypal);
+    }
     if (cleanName !== shop.shop_name) {
       await query(
         `UPDATE products SET brand_name = $2, updated_at = NOW() WHERE shop_id = $1`,
@@ -1639,7 +1686,7 @@ export const commerceRepository = {
     return updated[0];
   },
 
-  async updateShopPayPalAccount(userId: string, paypalPayoutEmail: string) {
+  async updateShopPayPalAccount(userId: string, paypalPayoutEmail: string, currentPassword?: string) {
     await ensureCommerceTablesAndSeed();
     const shop = await this.ensureShopForUser(userId);
     if (!shop) {
@@ -1649,12 +1696,15 @@ export const commerceRepository = {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Vui lòng nhập Email PayPal hợp lệ.');
     }
+    await this.verifyShopOwnerPasswordForPayoutChange(userId, currentPassword);
+
     const rows = await query(
       `UPDATE shops SET paypal_payout_email = $2, updated_at = NOW()
        WHERE id = $1
        RETURNING id, shop_name, paypal_payout_email`,
       [shop.id, cleanEmail]
     );
+    await this.logPayPalEmailAudit(userId, shop.id, cleanEmail);
     return rows[0];
   },
 
@@ -1763,6 +1813,7 @@ export const commerceRepository = {
 
     let readyVnd = 0;
     let readyUsd = 0;
+    let processingVnd = 0;
     let escrowHoldVnd = 0;
     let paidOutVnd = 0;
     let totalPlatformFeeVnd = 0;
@@ -1776,6 +1827,8 @@ export const commerceRepository = {
 
       if (ord.payout_status === 'PAID_OUT') {
         paidOutVnd += bd.netPayoutVnd;
+      } else if (ord.payout_status === 'PROCESSING') {
+        processingVnd += bd.netPayoutVnd;
       } else if (elig.eligible) {
         readyVnd += bd.netPayoutVnd;
         readyUsd = Math.round((readyUsd + bd.netPayoutUsd) * 100) / 100;
@@ -1823,6 +1876,7 @@ export const commerceRepository = {
       summary: {
         readyVnd,
         readyUsd,
+        processingVnd,
         escrowHoldVnd,
         paidOutVnd,
         totalPlatformFeeVnd,
@@ -1842,7 +1896,7 @@ export const commerceRepository = {
          ORDER BY created_at DESC`
       ),
       query<any>(
-        `SELECT id, customer_name, items, total_amount, payment_status, status, store_name, shop_id,
+        `SELECT id, customer_name, items, total_amount, payment_method, payment_status, status, store_name, shop_id,
                 paypal_capture_id, exchange_rate_vnd, paid_amount_usd::float, paypal_fee_usd::float,
                 platform_fee_rate::float, completed_at, payout_status, created_at, updated_at
          FROM orders
@@ -1857,10 +1911,12 @@ export const commerceRepository = {
       {
         shop: any;
         readyOrders: any[];
+        processingOrders: any[];
         holdingOrders: any[];
         paidOutOrders: any[];
         readyNetVnd: number;
         readyNetUsd: number;
+        processingNetVnd: number;
         holdingNetVnd: number;
         paidOutNetVnd: number;
         platformCommissionVnd: number;
@@ -1871,10 +1927,12 @@ export const commerceRepository = {
       shopBuckets.set(String(s.id), {
         shop: s,
         readyOrders: [],
+        processingOrders: [],
         holdingOrders: [],
         paidOutOrders: [],
         readyNetVnd: 0,
         readyNetUsd: 0,
+        processingNetVnd: 0,
         holdingNetVnd: 0,
         paidOutNetVnd: 0,
         platformCommissionVnd: 0,
@@ -1882,6 +1940,7 @@ export const commerceRepository = {
     }
 
     let totalEscrowHoldVnd = 0;
+    let totalProcessingVnd = 0;
     let totalReadyDisburseVnd = 0;
     let totalPlatformCommissionVnd = 0;
     let totalPaidOutVnd = 0;
@@ -1908,6 +1967,10 @@ export const commerceRepository = {
         bucket.paidOutOrders.push({ ...bd, orderStatus: ord.status });
         bucket.paidOutNetVnd += bd.netPayoutVnd;
         totalPaidOutVnd += bd.netPayoutVnd;
+      } else if (ord.payout_status === 'PROCESSING') {
+        bucket.processingOrders.push({ ...bd, orderStatus: ord.status });
+        bucket.processingNetVnd += bd.netPayoutVnd;
+        totalProcessingVnd += bd.netPayoutVnd;
       } else if (elig.eligible) {
         bucket.readyOrders.push({ ...bd, orderStatus: ord.status, completedAt: ord.completed_at });
         bucket.readyNetVnd += bd.netPayoutVnd;
@@ -1929,6 +1992,7 @@ export const commerceRepository = {
       policy: paypalService.getPublicConfig(),
       summary: {
         totalEscrowHoldVnd,
+        totalProcessingVnd,
         totalReadyDisburseVnd,
         totalPlatformCommissionVnd,
         totalPaidOutVnd,
@@ -1957,14 +2021,16 @@ export const commerceRepository = {
     }
 
     const senderBatchId = `FV3DBATCH-${Date.now()}`;
-    const batchItems = targetBuckets.map((b, idx) => {
-      const rate = env.PAYPAL_VND_RATE;
-      const usdAmount = convertVndToUsd(b.readyNetVnd, rate);
+    const batchItems = targetBuckets.map((b) => {
+      // Preserve exact per-order exchange_rate_vnd USD sum already displayed to Admin
+      const usdAmount = Number(b.readyNetUsd.toFixed(2));
       const grossVnd = b.readyOrders.reduce((s, o) => s + o.grossVnd, 0);
       const paypalFeeVnd = b.readyOrders.reduce((s, o) => s + o.paypalFeeVnd, 0);
       const platformFeeVnd = b.readyOrders.reduce((s, o) => s + o.platformFeeVnd, 0);
       const orderIds = b.readyOrders.map((o) => o.orderId);
+      const payoutRowId = crypto.randomUUID();
       return {
+        payoutRowId,
         bucket: b,
         usdAmount,
         grossVnd,
@@ -1972,10 +2038,10 @@ export const commerceRepository = {
         platformFeeVnd,
         orderIds,
         item: {
-          senderItemId: `${b.shop.id.slice(0, 8)}-${Date.now()}-${idx}`,
+          senderItemId: payoutRowId,
           receiverEmail: String(b.shop.paypal_payout_email || '').trim(),
           amountUsd: usdAmount,
-          note: `Giai ngan FitVision3D cho ${b.shop.shop_name} (${b.readyOrders.length} don)`,
+          note: `Giải ngân FitVision 3D cho ${b.shop.shop_name} (${b.readyOrders.length} đơn)`,
         },
       };
     });
@@ -1983,12 +2049,12 @@ export const commerceRepository = {
     const allOrderIds = batchItems.flatMap((x) => x.orderIds);
     const lockedEntries: Array<{ entry: (typeof batchItems)[number]; payoutRow: any }> = [];
 
-    // Phase 1: Atomically lock orders & reserve PROCESSING payout rows BEFORE calling PayPal API
+    // Phase 1: Atomically lock verified orders & reserve PROCESSING payout rows BEFORE calling PayPal API
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
       const lockRes = await client.query(
-        `SELECT id, payment_status, status, payout_status
+        `SELECT id, payment_method, payment_status, status, payout_status, paypal_capture_id
          FROM orders
          WHERE id = ANY($1::varchar[])
          FOR UPDATE`,
@@ -1996,17 +2062,21 @@ export const commerceRepository = {
       );
       const allEligible =
         lockRes.rows.length === allOrderIds.length &&
-        lockRes.rows.every(
-          (row: any) =>
+        lockRes.rows.every((row: any) => {
+          const isPayPal = String(row.payment_method || 'paypal').toLowerCase() === 'paypal';
+          const hasCapture = !isPayPal || Boolean(String(row.paypal_capture_id || '').trim());
+          return (
+            hasCapture &&
             row.payment_status === 'paid' &&
             row.status === 'completed' &&
             row.payout_status === 'READY_FOR_PAYOUT'
-        );
+          );
+        });
       if (!allEligible) {
         throw new AppError(
           409,
           ErrorCode.VALIDATION_FAILED,
-          'Một số đơn hàng đã được xử lý hoặc đang trong tiến trình giải ngân PayPal, vui lòng làm mới trang.'
+          'Một số đơn hàng đã được xử lý, thiếu PayPal Capture ID hợp lệ, hoặc đang trong tiến trình giải ngân PayPal.'
         );
       }
 
@@ -2019,18 +2089,19 @@ export const commerceRepository = {
         const b = entry.bucket;
         const insRes = await client.query(
           `INSERT INTO shop_payouts (
-             shop_id, shop_name, recipient_paypal_email, order_ids,
+             id, shop_id, shop_name, recipient_paypal_email, order_ids,
              exchange_rate_vnd, platform_fee_rate,
              gross_vnd, paypal_fee_vnd, platform_fee_vnd, net_payout_vnd, net_payout_usd,
-             paypal_payout_batch_id, paypal_payout_item_id, status, note, raw_response, created_by, paid_at
+             sender_item_id, paypal_payout_batch_id, paypal_payout_item_id, status, note, raw_response, created_by, paid_at
            ) VALUES (
-             $1, $2, $3, $4::jsonb,
-             $5, $6,
-             $7, $8, $9, $10, $11,
-             NULL, NULL, 'PROCESSING'::varchar, $12, $13::jsonb, $14, NULL
+             $1, $2, $3, $4, $5::jsonb,
+             $6, $7,
+             $8, $9, $10, $11, $12,
+             $1, NULL, NULL, 'PROCESSING'::varchar, $13, $14::jsonb, $15, NULL
            )
            RETURNING *`,
           [
+            entry.payoutRowId,
             b.shop.id,
             b.shop.shop_name,
             entry.item.receiverEmail,
@@ -2062,33 +2133,57 @@ export const commerceRepository = {
     try {
       paypalRes = await paypalService.createBatchPayout({
         senderBatchId,
-        emailSubject: 'FitVision 3D - Giai ngan doanh thu gian hang',
-        emailMessage: 'San FitVision 3D da giai ngan doanh thu don hang hoan tat ve vi PayPal cua Shop.',
+        emailSubject: 'FitVision 3D - Giải ngân doanh thu gian hàng',
+        emailMessage: 'Sàn FitVision 3D đã giải ngân doanh thu đơn hàng hoàn tất về ví PayPal của Shop.',
         items: batchItems.map((x) => x.item),
       });
     } catch (apiErr: any) {
       const errMsg = String(apiErr?.message || 'PayPal Payouts API error').slice(0, 500);
-      for (const { entry, payoutRow } of lockedEntries) {
+      const isDefinitiveClientRejection =
+        apiErr instanceof PayPalApiError &&
+        apiErr.httpStatus >= 400 &&
+        apiErr.httpStatus < 500 &&
+        apiErr.httpStatus !== 408 &&
+        apiErr.httpStatus !== 429;
+
+      if (isDefinitiveClientRejection) {
+        for (const { entry, payoutRow } of lockedEntries) {
+          await query(
+            `UPDATE shop_payouts
+             SET status = 'FAILED'::varchar, note = $2, raw_response = $3::jsonb
+             WHERE id = $1`,
+            [payoutRow.id, errMsg, JSON.stringify({ senderBatchId, error: errMsg })]
+          );
+          await query(
+            `UPDATE orders SET payout_status = 'READY_FOR_PAYOUT', updated_at = NOW() WHERE id = ANY($1::varchar[])`,
+            [entry.orderIds]
+          );
+        }
+        throw apiErr;
+      }
+
+      // Network timeout or 5xx: keep PROCESSING lock to prevent Double Payout! Admin must check PayPal / Sync.
+      for (const { payoutRow } of lockedEntries) {
         await query(
           `UPDATE shop_payouts
-           SET status = 'FAILED'::varchar, note = $2, raw_response = $3::jsonb
+           SET note = CONCAT(COALESCE(note, ''), ' | [UNCERTAIN_TIMEOUT] ', $2),
+               raw_response = $3::jsonb
            WHERE id = $1`,
-          [payoutRow.id, errMsg, JSON.stringify({ senderBatchId, error: errMsg })]
-        );
-        await query(
-          `UPDATE orders SET payout_status = 'READY_FOR_PAYOUT', updated_at = NOW() WHERE id = ANY($1::varchar[])`,
-          [entry.orderIds]
+          [payoutRow.id, errMsg, JSON.stringify({ senderBatchId, uncertainTimeoutError: errMsg })]
         );
       }
-      throw apiErr;
+      throw new AppError(
+        502,
+        ErrorCode.VALIDATION_FAILED,
+        'Kết nối PayPal bị gián đoạn khi gửi lệnh giải ngân. Hệ thống giữ nguyên khóa PROCESSING để chống chuyển tiền 2 lần — hãy kiểm tra PayPal Dashboard và bấm Đồng Bộ.'
+      );
     }
 
     const updatedPayouts: any[] = [];
     for (const { entry, payoutRow } of lockedEntries) {
-      const b = entry.bucket;
       const matchedPpItem = paypalRes.items.find(
         (pi) =>
-          pi.senderItemId === entry.item.senderItemId ||
+          (pi.senderItemId && pi.senderItemId === entry.item.senderItemId) ||
           String(pi.receiver || '').toLowerCase() === entry.item.receiverEmail.toLowerCase()
       );
       const outcome = resolvePayPalPayoutItemOutcome(
@@ -2142,6 +2237,7 @@ export const commerceRepository = {
     const pp = await paypalService.getBatchPayoutStatus(payout.paypal_payout_batch_id);
     const matchedItem = pp.items.find(
       (it) =>
+        (payout.sender_item_id && it.senderItemId === payout.sender_item_id) ||
         (payout.paypal_payout_item_id && it.payoutItemId === payout.paypal_payout_item_id) ||
         String(it.receiver || '').toLowerCase() ===
           String(payout.recipient_paypal_email || '').toLowerCase()
@@ -2223,7 +2319,7 @@ export const commerceRepository = {
       throw new Error(`Hạn mức tối đa mỗi Shop là ${SHOP_MAX_PRODUCTS_QUOTA} sản phẩm để đảm bảo chất lượng sàn.`);
     }
 
-    const category = ['shirt', 'polo', 'pants', 'dress', 'tailored'].includes(payload.category)
+    const category = ['shirt', 'polo', 'pants', 'dress', 'blazer'].includes(payload.category)
       ? payload.category
       : 'shirt';
     const genderTarget = ['male', 'female', 'unisex'].includes(payload.genderTarget)
@@ -2300,7 +2396,7 @@ export const commerceRepository = {
     const secondaryImageUrl =
       rawColors[1]?.imageUrl && rawColors[1].imageUrl !== imageUrl ? rawColors[1].imageUrl : null;
 
-    const isBespoke = Boolean(payload.isBespoke || category === 'tailored');
+    const isBespoke = false;
 
     const rows = await query(
       `INSERT INTO products (
@@ -2343,7 +2439,7 @@ export const commerceRepository = {
       polo: 'áo polo/thun cổ bẻ trẻ trung, năng động phù hợp cả đi làm và dạo phố',
       pants: 'quần phom chuẩn hiện đại, tôn dáng đôi chân và thoải mái vận động',
       dress: 'thiết kế đầm tôn đường nét cơ thể nhẹ nhàng, thanh thoát',
-      tailored: 'áo khoác/blazer cắt rập sắc sảo, sang trọng chuẩn công sở & sự kiện',
+      blazer: 'áo khoác/blazer phom dáng thanh lịch, chuẩn công sở & sự kiện',
     };
     const genderMap: Record<string, string> = {
       male: 'nam giới',

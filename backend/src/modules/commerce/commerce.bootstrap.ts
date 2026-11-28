@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { query } from '../../config/database.js';
+import { env } from '../../config/env.js';
 import { hashPassword } from '../../utils/password.js';
 
 const SEED_MARQUEE_VI = [
@@ -29,24 +30,13 @@ const SEED_VOUCHERS = [
     show_on_storefront: true,
   },
   {
-    code: 'TAILOR100',
-    discount_type: 'fixed',
-    discount_value: 100000,
-    title_vi: 'Giảm 100.000₫ Bộ May Đo Bespoke',
-    title_en: '100,000₫ off Bespoke Sets',
-    sub_vi: 'Dành riêng cho Blazer Linen & Đầm Lụa Mulberry',
-    sub_en: 'Valid for Linen Blazer & Mulberry Silk',
-    is_active: true,
-    show_on_storefront: true,
-  },
-  {
     code: 'FREESHIP3D',
     discount_type: 'fixed',
     discount_value: 35000,
     title_vi: 'Freeship Hỏa Tốc + Đổi Size 14 Ngày',
     title_en: 'Free Express + 14-Day Fit Swap',
-    sub_vi: 'Miễn phí chỉnh sửa phom dáng tận nhà toàn quốc',
-    sub_en: 'Complimentary nationwide door-to-door adjustment',
+    sub_vi: 'Miễn phí hỗ trợ đổi size tận nhà toàn quốc',
+    sub_en: 'Complimentary nationwide door-to-door size exchange',
     is_active: true,
     show_on_storefront: true,
   },
@@ -55,7 +45,7 @@ const SEED_VOUCHERS = [
     discount_type: 'percent',
     discount_value: 10,
     title_vi: 'Giảm 10% toàn bộ đơn hàng Hội Viên',
-    title_en: '10% off Member Atelier orders',
+    title_en: '10% off Member Store orders',
     sub_vi: 'Đặc quyền thành viên FitVision 3D',
     sub_en: 'FitVision 3D Club exclusive privilege',
     is_active: true,
@@ -65,8 +55,8 @@ const SEED_VOUCHERS = [
     code: 'CAPSTONE2026',
     discount_type: 'fixed',
     discount_value: 100000,
-    title_vi: 'Giảm 100.000₫ BST Atelier Capstone',
-    title_en: '100,000₫ off Capstone Atelier Edit',
+    title_vi: 'Giảm 100.000₫ BST Capstone',
+    title_en: '100,000₫ off Capstone Edit',
     sub_vi: 'Ưu đãi đặc biệt từ Ban Quản Trị sàn',
     sub_en: 'Special platform campaign discount',
     is_active: true,
@@ -77,7 +67,7 @@ const SEED_VOUCHERS = [
     discount_type: 'fixed',
     discount_value: 50000,
     title_vi: 'Ưu đãi Hội Viên mới 50.000₫',
-    title_en: '50,000₫ Atelier Member voucher',
+    title_en: '50,000₫ Store Member voucher',
     sub_vi: 'Đổi bằng FitPoints trong mục Hội Viên',
     sub_en: 'Redeemable with FitPoints',
     is_active: true,
@@ -88,7 +78,7 @@ const SEED_VOUCHERS = [
     discount_type: 'percent',
     discount_value: 5,
     title_vi: 'Giảm 5% đặc quyền Hội Viên Bạc',
-    title_en: '5% Silver Atelier member discount',
+    title_en: '5% Silver member discount',
     sub_vi: 'Dành cho khách hàng hạng Bạc trở lên',
     sub_en: 'For Silver tier members & above',
     is_active: true,
@@ -98,10 +88,10 @@ const SEED_VOUCHERS = [
     code: 'FITVIP150',
     discount_type: 'fixed',
     discount_value: 150000,
-    title_vi: 'Voucher 150.000₫ Bespoke VIP',
-    title_en: '150,000₫ Bespoke VIP privilege',
-    sub_vi: 'Ưu đãi riêng trang phục may đo 3D cao cấp',
-    sub_en: 'Exclusive 3D Bespoke reward',
+    title_vi: 'Voucher 150.000₫ Hạng VIP',
+    title_en: '150,000₫ VIP privilege',
+    sub_vi: 'Ưu đãi riêng dành cho thành viên VIP',
+    sub_en: 'Exclusive 3D Fit VIP reward',
     is_active: true,
     show_on_storefront: false,
   },
@@ -190,7 +180,7 @@ const SEED_PRODUCTS = [
     description_en:
       'Gurkha high-rise waistband with side-adjusters for a clean beltless look. Double forward pleats create an elegant drape that elongates leg lines.',
     is_bestseller: false,
-    is_bespoke: true,
+    is_bespoke: false,
     variants: [
       { id: 'var-03-s', size_label: 'S', color_name: 'Xám Khói Charcoal', color_hex: '#334155', sku: 'TR-CHR-S', stock: 10, spec: { chest_cm: 0, waist_cm: 78, hip_cm: 96, shoulder_cm: 0, length_cm: 97, ease_min_cm: 1, ease_max_cm: 4 } },
       { id: 'var-03-m', size_label: 'M', color_name: 'Xám Khói Charcoal', color_hex: '#334155', sku: 'TR-CHR-M', stock: 25, spec: { chest_cm: 0, waist_cm: 82, hip_cm: 100, shoulder_cm: 0, length_cm: 99, ease_min_cm: 2, ease_max_cm: 4.5 } },
@@ -220,7 +210,7 @@ const SEED_PRODUCTS = [
     description_en:
       'Proprietary bias-cut technique wraps natural curves gracefully without tightness. Dramatic cowl neck gracefully frames the collarbone.',
     is_bestseller: false,
-    is_bespoke: true,
+    is_bespoke: false,
     variants: [
       { id: 'var-04-xs', size_label: 'XS', color_name: 'Vàng Champagne Ánh Kim', color_hex: '#FDE68A', sku: 'DRS-GLD-XS', stock: 6, spec: { chest_cm: 82, waist_cm: 64, hip_cm: 88, shoulder_cm: 37, length_cm: 118, ease_min_cm: 1.5, ease_max_cm: 4 } },
       { id: 'var-04-s', size_label: 'S', color_name: 'Vàng Champagne Ánh Kim', color_hex: '#FDE68A', sku: 'DRS-GLD-S', stock: 14, spec: { chest_cm: 86, waist_cm: 68, hip_cm: 92, shoulder_cm: 38, length_cm: 120, ease_min_cm: 2, ease_max_cm: 4.5 } },
@@ -234,7 +224,7 @@ const SEED_PRODUCTS = [
     name: 'Áo Blazer Cấu Trúc Nhẹ Deconstructed Linen',
     name_en: 'Deconstructed French Linen Lightweight Blazer',
     slug: 'ao-blazer-linen-deconstructed',
-    category: 'tailored',
+    category: 'blazer',
     gender_target: 'unisex',
     price: 1850000,
     sale_price: 1650000,
@@ -246,11 +236,11 @@ const SEED_PRODUCTS = [
     image_url: 'https://images.unsplash.com/photo-1507679799987-c73779587ccf?auto=format&fit=crop&w=800&q=80',
     secondary_image_url: null,
     description:
-      'Loại bỏ hoàn toàn đệm vai cứng nhắc, may nửa lót bán thủ công mang lại cảm giác nhẹ bẫng và bay bổng trong tiết trời hè thu.',
+      'Loại bỏ hoàn toàn đệm vai cứng nhắc, hoàn thiện nửa lót mang lại cảm giác nhẹ bẫng và bay bổng trong tiết trời hè thu.',
     description_en:
-      'Zero rigid shoulder pads with semi-lined artisan tailoring for an airy, weightless feel through summer and autumn.',
+      'Zero rigid shoulder pads with semi-lined construction for an airy, weightless feel through summer and autumn.',
     is_bestseller: false,
-    is_bespoke: true,
+    is_bespoke: false,
     variants: [
       { id: 'var-05-s', size_label: 'S', color_name: 'Nâu Cát Mộc (Sand Beige)', color_hex: '#D7C4B7', sku: 'BLZ-SND-S', stock: 8, spec: { chest_cm: 100, waist_cm: 88, shoulder_cm: 43, length_cm: 72, ease_min_cm: 5, ease_max_cm: 9 } },
       { id: 'var-05-m', size_label: 'M', color_name: 'Nâu Cát Mộc (Sand Beige)', color_hex: '#D7C4B7', sku: 'BLZ-SND-M', stock: 15, spec: { chest_cm: 104, waist_cm: 92, shoulder_cm: 44.5, length_cm: 74, ease_min_cm: 5, ease_max_cm: 10 } },
@@ -288,36 +278,6 @@ const SEED_PRODUCTS = [
       { id: 'var-06-xl', size_label: 'XL', color_name: 'Xanh Rêu Ôliu (Olive Drab)', color_hex: '#556B2F', sku: 'CHN-OLV-XL', stock: 14, spec: { chest_cm: 0, waist_cm: 88, hip_cm: 106, shoulder_cm: 0, length_cm: 101.5, ease_min_cm: 2, ease_max_cm: 5 } },
     ],
   },
-  {
-    id: 'prod-07',
-    brand_name: 'FitVision Tailor Atelier',
-    name: 'Bộ Suit Wool 120s May Đo 3D Signature',
-    name_en: 'Signature 3D Bespoke Wool 120s Suit Set',
-    slug: 'bo-suit-wool-120s-signature',
-    category: 'tailored',
-    gender_target: 'unisex',
-    price: 2540000,
-    sale_price: 2286000,
-    rating: 5.0,
-    reviews_count: 38,
-    fabric_material: '100% Super 120s Merino Wool Dệt Ý',
-    fabric_material_en: '100% Italian Super 120s Merino Wool',
-    stretch_type: 'Co giãn tự nhiên (2-way)',
-    image_url: 'https://images.unsplash.com/photo-1593030761757-71fae45fa0e7?auto=format&fit=crop&w=800&q=80',
-    secondary_image_url: null,
-    description:
-      'Bộ Suit may đo 3D trực tiếp theo 13 chỉ số ISO 8559 từ xưởng FitVision Tailor Atelier. Dựng canh vải thủ công tôn phom vai và eo.',
-    description_en:
-      'Bespoke 3D suit tailored directly to your 13 ISO 8559 body metrics by FitVision Tailor Atelier with full canvas construction.',
-    is_bestseller: true,
-    is_bespoke: true,
-    variants: [
-      { id: 'var-07-s', size_label: 'S', color_name: 'Đen Tuyền Obsidian', color_hex: '#111827', sku: 'SUIT-OBS-S', stock: 10, spec: { chest_cm: 98, waist_cm: 82, shoulder_cm: 42.5, length_cm: 72, ease_min_cm: 3, ease_max_cm: 6 } },
-      { id: 'var-07-m', size_label: 'M', color_name: 'Đen Tuyền Obsidian', color_hex: '#111827', sku: 'SUIT-OBS-M', stock: 16, spec: { chest_cm: 102, waist_cm: 86, shoulder_cm: 44, length_cm: 74, ease_min_cm: 3, ease_max_cm: 7 } },
-      { id: 'var-07-l', size_label: 'L', color_name: 'Đen Tuyền Obsidian', color_hex: '#111827', sku: 'SUIT-OBS-L', stock: 18, spec: { chest_cm: 106, waist_cm: 90, shoulder_cm: 45.5, length_cm: 76, ease_min_cm: 4, ease_max_cm: 7 } },
-      { id: 'var-07-xl', size_label: 'XL', color_name: 'Đen Tuyền Obsidian', color_hex: '#111827', sku: 'SUIT-OBS-XL', stock: 8, spec: { chest_cm: 110, waist_cm: 94, shoulder_cm: 47, length_cm: 77.5, ease_min_cm: 4, ease_max_cm: 8 } },
-    ],
-  },
 ];
 
 const SEED_ACTIVE_SHOPS = [
@@ -328,7 +288,7 @@ const SEED_ACTIVE_SHOPS = [
     brandSlug: 'sartoria-milan',
     phone: '0901112233',
     address: '128 Đồng Khởi, Quận 1, TP. Hồ Chí Minh',
-    tagline: 'Sơ mi Ai Cập & Quần tây chuẩn Ý',
+    tagline: 'Sơ mi Ai Cập & Quần tây Ready-to-Wear chuẩn Ý',
     isMall: true,
     defaultPaypalEmail: 'sb-shop1-milan@personal.example.com',
     productIds: ['prod-01', 'prod-03'],
@@ -347,15 +307,15 @@ const SEED_ACTIVE_SHOPS = [
   },
   {
     email: 'shop@fitvision3d.com',
-    fullName: 'Lê Hoàng Atelier (FitVision Tailor)',
-    shopName: 'FitVision Tailor Atelier',
-    brandSlug: 'fitvision-tailor-atelier',
+    fullName: 'Lê Hoàng Studio (FitVision Studio)',
+    shopName: 'FitVision Studio',
+    brandSlug: 'fitvision-studio',
     phone: '0907778899',
     address: '88 Nguyễn Huệ, Quận 1, TP. Hồ Chí Minh',
-    tagline: 'Xưởng may đo Bespoke 3D ISO 8559 chính hãng',
+    tagline: 'Bộ sưu tập Ready-to-Wear chuẩn ISO 8559 chính hãng',
     isMall: true,
     defaultPaypalEmail: 'sb-shop3-atelier@personal.example.com',
-    productIds: ['prod-04', 'prod-05', 'prod-07'],
+    productIds: ['prod-04', 'prod-05'],
   },
 ];
 
@@ -374,8 +334,8 @@ export async function ensureCommerceTablesAndSeed(): Promise<void> {
           marquee_enabled BOOLEAN NOT NULL DEFAULT TRUE,
           marquee_items_vi JSONB NOT NULL DEFAULT '[]'::jsonb,
           marquee_items_en JSONB NOT NULL DEFAULT '[]'::jsonb,
-          hero_badge_vi TEXT NOT NULL DEFAULT 'NỀN TẢNG THỜI TRANG MAY ĐO & ĐO SIZE 3D THẾ HỆ MỚI',
-          hero_title_vi TEXT NOT NULL DEFAULT 'Phong Cách May Đo',
+          hero_badge_vi TEXT NOT NULL DEFAULT 'NỀN TẢNG THỜI TRANG & ĐO SIZE 3D THẾ HỆ MỚI',
+          hero_title_vi TEXT NOT NULL DEFAULT 'Phong Cách Chuẩn Phom',
           hero_highlight_vi TEXT NOT NULL DEFAULT 'Chuẩn Xác',
           updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
@@ -460,21 +420,6 @@ export async function ensureCommerceTablesAndSeed(): Promise<void> {
           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
 
-        -- Clean legacy Entity Type / Tax / National ID / Domestic Bank & KYC tables
-        DROP INDEX IF EXISTS uq_shops_tax_code_nonempty;
-        DROP INDEX IF EXISTS uq_shops_national_id_hash_nonempty;
-        ALTER TABLE shops DROP CONSTRAINT IF EXISTS chk_shops_entity_type;
-        DROP TABLE IF EXISTS shop_kyc_documents;
-        DROP TABLE IF EXISTS shop_bank_accounts;
-        ALTER TABLE shops DROP COLUMN IF EXISTS entity_type;
-        ALTER TABLE shops DROP COLUMN IF EXISTS tax_code;
-        ALTER TABLE shops DROP COLUMN IF EXISTS tax_status;
-        ALTER TABLE shops DROP COLUMN IF EXISTS business_license_no;
-        ALTER TABLE shops DROP COLUMN IF EXISTS legal_representative_name;
-        ALTER TABLE shops DROP COLUMN IF EXISTS national_id_last4;
-        ALTER TABLE shops DROP COLUMN IF EXISTS national_id_hash;
-        ALTER TABLE shops DROP COLUMN IF EXISTS tax_lookup_snapshot;
-
         ALTER TABLE shops ADD COLUMN IF NOT EXISTS paypal_payout_email VARCHAR(160);
         ALTER TABLE shops ADD COLUMN IF NOT EXISTS brand_slug VARCHAR(160);
         ALTER TABLE shops ADD COLUMN IF NOT EXISTS contact_email VARCHAR(255);
@@ -528,6 +473,7 @@ export async function ensureCommerceTablesAndSeed(): Promise<void> {
           platform_fee_vnd BIGINT NOT NULL DEFAULT 0,
           net_payout_vnd BIGINT NOT NULL,
           net_payout_usd NUMERIC(12,2) NOT NULL,
+          sender_item_id VARCHAR(80),
           paypal_payout_batch_id VARCHAR(80),
           paypal_payout_item_id VARCHAR(80),
           status VARCHAR(30) NOT NULL DEFAULT 'PROCESSING',
@@ -537,8 +483,10 @@ export async function ensureCommerceTablesAndSeed(): Promise<void> {
           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
           paid_at TIMESTAMPTZ
         );
+        ALTER TABLE shop_payouts ADD COLUMN IF NOT EXISTS sender_item_id VARCHAR(80);
         CREATE INDEX IF NOT EXISTS idx_shop_payouts_shop_id ON shop_payouts (shop_id);
         CREATE INDEX IF NOT EXISTS idx_shop_payouts_batch_id ON shop_payouts (paypal_payout_batch_id);
+        CREATE INDEX IF NOT EXISTS idx_shop_payouts_sender_item_id ON shop_payouts (sender_item_id);
 
         CREATE TABLE IF NOT EXISTS product_reviews (
           id SERIAL PRIMARY KEY,
@@ -553,132 +501,107 @@ export async function ensureCommerceTablesAndSeed(): Promise<void> {
         );
       `);
 
-      // Seed 7 signature products first so shop ownership & is_mall updates apply cleanly on fresh DBs
-      for (const p of SEED_PRODUCTS) {
-        await query(
-          `INSERT INTO products (
-             id, brand_name, name, name_en, slug, category, gender_target,
-             price, sale_price, rating, reviews_count, fabric_material, fabric_material_en,
-             stretch_type, image_url, secondary_image_url, description, description_en,
-             is_bestseller, is_bespoke, is_hidden, variants
-           ) VALUES (
-             $1, $2, $3, $4, $5, $6, $7,
-             $8, $9, $10, $11, $12, $13,
-             $14, $15, $16, $17, $18,
-             $19, $20, FALSE, $21::jsonb
-           ) ON CONFLICT (id) DO NOTHING`,
-          [
-            p.id,
-            p.brand_name,
-            p.name,
-            p.name_en,
-            p.slug,
-            p.category,
-            p.gender_target,
-            p.price,
-            p.sale_price,
-            p.rating,
-            p.reviews_count,
-            p.fabric_material,
-            p.fabric_material_en,
-            p.stretch_type,
-            p.image_url,
-            p.secondary_image_url,
-            p.description,
-            p.description_en,
-            p.is_bestseller,
-            p.is_bespoke,
-            JSON.stringify(p.variants),
-          ]
-        );
-      }
-
-      await query(`
-        UPDATE products SET is_mall = TRUE
-        WHERE id IN ('prod-01', 'prod-03', 'prod-04', 'prod-05', 'prod-07') AND is_mall = FALSE;
-      `).catch(() => undefined);
-
-      // Seed 3 active APPROVED Shops & link seeded products for multi-shop PayPal testing
-      const defaultShopPassHash = await hashPassword('ShopFitVision@2026').catch(() => '');
-      for (const s of SEED_ACTIVE_SHOPS) {
-        const existingUser = await query<{ id: string }>(
-          'SELECT id FROM users WHERE LOWER(email) = LOWER($1) LIMIT 1',
-          [s.email]
-        ).catch(() => []);
-
-        let ownerId = existingUser[0]?.id;
-        if (!ownerId && defaultShopPassHash) {
-          ownerId = crypto.randomUUID();
+      // Seed demo products & shops ONLY in non-production when explicitly enabled, and never overwrite Admin status locks
+      if (!env.isProduction && process.env.ENABLE_DEMO_SEED !== 'false') {
+        for (const p of SEED_PRODUCTS) {
           await query(
-            `INSERT INTO users (id, email, password_hash, full_name, phone, role, status, failed_login_attempts, created_at, updated_at)
-             VALUES ($1, $2, $3, $4, $5, 'SHOP_OWNER', 'ACTIVE', 0, NOW(), NOW())`,
-            [ownerId, s.email, defaultShopPassHash, s.fullName, s.phone]
-          ).catch(() => undefined);
-        } else if (ownerId) {
-          await query(
-            `UPDATE users SET role = 'SHOP_OWNER', status = 'ACTIVE', updated_at = NOW()
-             WHERE id = $1 AND role <> 'ADMIN'`,
-            [ownerId]
-          ).catch(() => undefined);
-        }
-        if (!ownerId) continue;
-
-        const existingShop = await query<{ id: string }>(
-          'SELECT id FROM shops WHERE owner_id = $1 OR LOWER(shop_name) = LOWER($2) LIMIT 1',
-          [ownerId, s.shopName]
-        ).catch(() => []);
-
-        let shopId = existingShop[0]?.id;
-        if (!shopId) {
-          shopId = crypto.randomUUID();
-          await query(
-            `INSERT INTO shops (
-               id, owner_id, shop_name, brand_slug, phone_number, shop_address, contact_email,
-               tagline, paypal_payout_email, status, is_verified, is_mall, operational_mode,
-               approved_at, reviewed_at, created_at, updated_at
+            `INSERT INTO products (
+               id, brand_name, name, name_en, slug, category, gender_target,
+               price, sale_price, rating, reviews_count, fabric_material, fabric_material_en,
+               stretch_type, image_url, secondary_image_url, description, description_en,
+               is_bestseller, is_bespoke, is_hidden, variants
              ) VALUES (
                $1, $2, $3, $4, $5, $6, $7,
-               $8, $9, 'APPROVED', TRUE, $10, 'ACTIVE',
-               NOW(), NOW(), NOW(), NOW()
-             )`,
+               $8, $9, $10, $11, $12, $13,
+               $14, $15, $16, $17, $18,
+               $19, FALSE, FALSE, $20::jsonb
+             ) ON CONFLICT (id) DO NOTHING`,
             [
-              shopId,
-              ownerId,
-              s.shopName,
-              s.brandSlug,
-              s.phone,
-              s.address,
-              s.email,
-              s.tagline,
-              s.defaultPaypalEmail,
-              s.isMall,
+              p.id,
+              p.brand_name,
+              p.name,
+              p.name_en,
+              p.slug,
+              p.category,
+              p.gender_target,
+              p.price,
+              p.sale_price,
+              p.rating,
+              p.reviews_count,
+              p.fabric_material,
+              p.fabric_material_en,
+              p.stretch_type,
+              p.image_url,
+              p.secondary_image_url,
+              p.description,
+              p.description_en,
+              p.is_bestseller,
+              JSON.stringify(p.variants),
             ]
-          ).catch(() => undefined);
-        } else {
-          await query(
-            `UPDATE shops
-             SET status = 'APPROVED',
-                 is_verified = TRUE,
-                 brand_slug = COALESCE(NULLIF(brand_slug, ''), $2),
-                 contact_email = COALESCE(NULLIF(contact_email, ''), $3),
-                 tagline = COALESCE(NULLIF(tagline, ''), $4),
-                 paypal_payout_email = COALESCE(NULLIF(paypal_payout_email, ''), $5),
-                 is_mall = $6,
-                 operational_mode = COALESCE(NULLIF(operational_mode, ''), 'ACTIVE'),
-                 approved_at = COALESCE(approved_at, NOW()),
-                 updated_at = NOW()
-             WHERE id = $1`,
-            [shopId, s.brandSlug, s.email, s.tagline, s.defaultPaypalEmail, s.isMall]
-          ).catch(() => undefined);
+          );
         }
 
-        if (shopId && s.productIds.length > 0) {
-          await query(
-            `UPDATE products
-             SET shop_id = $1, is_mall = $2, updated_at = NOW()
-             WHERE id = ANY($3::varchar[]) AND shop_id IS NULL`,
-            [shopId, s.isMall, s.productIds]
-          ).catch(() => undefined);
+        const seedPass = (process.env.SEED_SHOP_PASSWORD || 'ShopFitVision@2026').trim();
+        const defaultShopPassHash = seedPass ? await hashPassword(seedPass).catch(() => '') : '';
+        for (const s of SEED_ACTIVE_SHOPS) {
+          const existingUser = await query<{ id: string }>(
+            'SELECT id FROM users WHERE LOWER(email) = LOWER($1) LIMIT 1',
+            [s.email]
+          ).catch(() => []);
+
+          let ownerId = existingUser[0]?.id;
+          if (!ownerId && defaultShopPassHash) {
+            ownerId = crypto.randomUUID();
+            await query(
+              `INSERT INTO users (id, email, password_hash, full_name, phone, role, status, failed_login_attempts, created_at, updated_at)
+               VALUES ($1, $2, $3, $4, $5, 'SHOP_OWNER', 'ACTIVE', 0, NOW(), NOW())
+               ON CONFLICT DO NOTHING`,
+              [ownerId, s.email, defaultShopPassHash, s.fullName, s.phone]
+            ).catch(() => undefined);
+          }
+          if (!ownerId) continue;
+
+          const existingShop = await query<{ id: string }>(
+            'SELECT id FROM shops WHERE owner_id = $1 OR LOWER(shop_name) = LOWER($2) LIMIT 1',
+            [ownerId, s.shopName]
+          ).catch(() => []);
+
+          let shopId = existingShop[0]?.id;
+          if (!shopId) {
+            shopId = crypto.randomUUID();
+            await query(
+              `INSERT INTO shops (
+                 id, owner_id, shop_name, brand_slug, phone_number, shop_address, contact_email,
+                 tagline, paypal_payout_email, status, is_verified, is_mall, operational_mode,
+                 approved_at, reviewed_at, created_at, updated_at
+               ) VALUES (
+                 $1, $2, $3, $4, $5, $6, $7,
+                 $8, $9, 'APPROVED', TRUE, $10, 'ACTIVE',
+                 NOW(), NOW(), NOW(), NOW()
+               ) ON CONFLICT DO NOTHING`,
+              [
+                shopId,
+                ownerId,
+                s.shopName,
+                s.brandSlug,
+                s.phone,
+                s.address,
+                s.email,
+                s.tagline,
+                s.defaultPaypalEmail,
+                s.isMall,
+              ]
+            ).catch(() => undefined);
+          }
+
+          if (shopId && s.productIds.length > 0) {
+            await query(
+              `UPDATE products
+               SET shop_id = $1, is_mall = $2, updated_at = NOW()
+               WHERE id = ANY($3::varchar[]) AND shop_id IS NULL`,
+              [shopId, s.isMall, s.productIds]
+            ).catch(() => undefined);
+          }
         }
       }
 

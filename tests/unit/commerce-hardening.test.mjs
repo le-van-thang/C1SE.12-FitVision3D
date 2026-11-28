@@ -40,18 +40,25 @@ describe('E-Commerce Hardening — Cart Persistence, Voucher Math & RBAC Securit
     assert.match(profileSrc, /notes:\s*details\.notes\s*\|\|\s*''/);
   });
 
-  it('TC-COM-04: markOrderPaid blocks USER self-payment and server recomputes order pricing/transitions', () => {
+  it('TC-COM-04: markOrderPaid restricts manual override to ADMIN with PayPal capture check and server recomputes pricing', () => {
     const repoSrc = fs.readFileSync(
       path.join(REPO_ROOT, 'backend', 'src', 'modules', 'commerce', 'commerce.repository.ts'),
+      'utf8'
+    );
+    const routesSrc = fs.readFileSync(
+      path.join(REPO_ROOT, 'backend', 'src', 'modules', 'commerce', 'commerce.routes.ts'),
       'utf8'
     );
     const fnStart = repoSrc.indexOf('async markOrderPaid(');
     const fnEnd = repoSrc.indexOf('async ensureMembershipRow(', fnStart);
     const markOrderPaidBody = repoSrc.slice(fnStart, fnEnd);
 
-    assert.match(markOrderPaidBody, /actor\.role === 'USER'/);
+    assert.match(routesSrc, /patch\(['"]\/orders\/:id\/pay['"],\s*requireAuth,\s*requireRole\(['"]ADMIN['"]\)/);
+    assert.match(markOrderPaidBody, /actor\.role !== 'ADMIN'/);
+    assert.match(markOrderPaidBody, /paypal_capture_id/);
     assert.match(markOrderPaidBody, /throw new AppError\(\s*403,/);
     assert.match(repoSrc, /ALLOWED_ORDER_TRANSITIONS/);
+    assert.doesNotMatch(repoSrc, /ALLOWED_ORDER_TRANSITIONS[\s\S]{0,250}'tailoring'/);
     assert.match(repoSrc, /authoritativePrice/);
     assert.match(repoSrc, /ownerShop\.status !== 'APPROVED'/);
   });
@@ -149,6 +156,31 @@ describe('E-Commerce Hardening — Cart Persistence, Voucher Math & RBAC Securit
     assert.match(repoSrc, /resolvePayPalPayoutItemOutcome\(/);
     assert.match(ppSrc, /itemError/);
     assert.match(adminSrc, /Lỗi PayPal:/);
+    assert.match(adminSrc, /confirmDisburseTarget/);
     assert.match(shopSrc, /Đang xử lý PayPal/);
+    assert.match(shopSrc, /paypalCurrentPassword/);
+  });
+
+  it('TC-COM-09: PR #31 security contracts — no destructive bootstrap DDL, password+audit on PayPal wallet update, auto refund on paid cancel', () => {
+    const bootstrapSrc = fs.readFileSync(
+      path.join(REPO_ROOT, 'backend', 'src', 'modules', 'commerce', 'commerce.bootstrap.ts'),
+      'utf8'
+    );
+    const repoSrc = fs.readFileSync(
+      path.join(REPO_ROOT, 'backend', 'src', 'modules', 'commerce', 'commerce.repository.ts'),
+      'utf8'
+    );
+    const paypalSvcSrc = fs.readFileSync(
+      path.join(REPO_ROOT, 'backend', 'src', 'modules', 'commerce', 'paypal.service.ts'),
+      'utf8'
+    );
+
+    assert.doesNotMatch(bootstrapSrc, /DROP TABLE|DROP COLUMN|DROP INDEX/i);
+    assert.doesNotMatch(bootstrapSrc, /TAILOR100/);
+    assert.match(repoSrc, /verifyPassword/);
+    assert.match(repoSrc, /SHOP_PAYPAL_EMAIL_UPDATED/);
+    assert.match(repoSrc, /refundCapture/);
+    assert.match(paypalSvcSrc, /PayPalApiError/);
+    assert.match(paypalSvcSrc, /PAYPAL_ALLOW_UNSIGNED_WEBHOOKS_DEV/);
   });
 });
