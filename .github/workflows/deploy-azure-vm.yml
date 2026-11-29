@@ -9,7 +9,7 @@ on:
         default: ''
   push:
     branches:
-      - refactor/microservices-architecture
+      - Developer
 
 jobs:
   deploy:

@@ -59,7 +59,7 @@ exit
 ## Bước 3 — Clone Code & Cấu Hình `infra/.env`
 
 ```bash
-git clone -b refactor/microservices-architecture https://github.com/le-van-thang/C1SE.12-FitVision3D.git
+git clone -b Developer https://github.com/le-van-thang/C1SE.12-FitVision3D.git
 cd C1SE.12-FitVision3D
 cp infra/.env.example infra/.env
 ```
@@ -187,7 +187,7 @@ Repo đã có sẵn workflow [`.github/workflows/deploy-azure-vm.yml`](../.githu
    - `AZURE_VM_HOST`: IP Public hiện tại của `vm-fitvision3d` *(cần cập nhật lại secret này nếu IP VM đổi sau khi Stop/Start; hoặc dùng static IP / DNS)*.
    - `AZURE_VM_USER`: `azureuser`
    - `AZURE_VM_SSH_KEY`: toàn bộ nội dung file `.pem` (`vm-fitvision3d_key.pem`).
-2. Từ đó, mỗi khi bất kỳ thành viên nào push code lên nhánh `refactor/microservices-architecture` (hoặc bấm nút **Run workflow** trong tab **Actions** trên GitHub), GitHub sẽ tự SSH vào VM chạy `bash scripts/vm-update.sh` để pull code và rebuild tự động.
+2. Từ đó, mỗi khi có code mới được merge/push vào nhánh `Developer` (hoặc bấm nút **Run workflow** trong tab **Actions** trên GitHub), GitHub sẽ tự SSH vào VM chạy `bash scripts/vm-update.sh` để pull code và rebuild tự động.
 
 ### Cách 2: Thêm SSH Key cho bạn cùng nhóm chạy 1 lệnh trên VM
 1. Bảo bạn cùng nhóm gửi file public key trên máy họ (nội dung `cat ~/.ssh/id_ed25519.pub` hoặc tạo mới bằng `ssh-keygen`).
