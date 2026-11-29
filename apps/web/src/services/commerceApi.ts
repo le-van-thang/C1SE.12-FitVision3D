@@ -205,6 +205,16 @@ export interface DbShopProfile {
   created_at?: string;
 }
 
+export interface DbShopBankAccount {
+  id: string;
+  bank_code: string;
+  bank_name: string;
+  account_number: string;
+  account_holder_name: string;
+  name_match_score: number;
+  verification_status: string;
+}
+
 export interface OrderRefundBankResponse {
   orderId: string;
   customerId: string;
@@ -419,6 +429,7 @@ export const commerceApi = {
     return commerceRequest<{
       shop: DbShopProfile | null;
       authProvider?: 'google' | 'password';
+      bankAccount?: DbShopBankAccount | null;
       reputation?: ShopReputationSummary | null;
       products: DbProduct[];
       orders: Order[];

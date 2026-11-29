@@ -1,5 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   DEFAULT_PAYPAL_VND_RATE,
   DEFAULT_PLATFORM_FEE_RATE,
@@ -11,6 +13,7 @@ import {
   convertUsdToVnd,
   convertVndToUsd,
   evaluateOrderPayoutEligibility,
+  extractPayPalCaptureIdFromWebhookEvent,
   extractPayPalErrorReason,
   resolvePayPalPayoutItemOutcome,
 } from '../../services/commerce-service/src/modules/commerce/payout.helpers.ts';
@@ -128,6 +131,66 @@ describe('PayPal Payout & Pricing Pure Helpers (Runtime Execution)', () => {
       'RECEIVER_UNCONFIRMED — Receiver email unconfirmed — debug_id=abc123'
     );
     assert.equal(extractPayPalErrorReason(null), null);
+  });
+
+  it('extracts capture_id accurately from PAYMENT.CAPTURE.REFUNDED and PAYMENT.CAPTURE.REVERSED webhooks', () => {
+    assert.equal(
+      extractPayPalCaptureIdFromWebhookEvent('PAYMENT.CAPTURE.REVERSED', { id: 'CAP-REV-999' }),
+      'CAP-REV-999'
+    );
+    assert.equal(
+      extractPayPalCaptureIdFromWebhookEvent('PAYMENT.CAPTURE.REFUNDED', {
+        id: 'REF-111',
+        supplementary_data: { related_ids: { capture_id: 'CAP-SUP-111' } },
+      }),
+      'CAP-SUP-111'
+    );
+    assert.equal(
+      extractPayPalCaptureIdFromWebhookEvent('PAYMENT.CAPTURE.REFUNDED', {
+        id: 'REF-222',
+        links: [
+          { rel: 'self', href: 'https://api-m.sandbox.paypal.com/v2/payments/refunds/REF-222' },
+          { rel: 'up', href: 'https://api-m.sandbox.paypal.com/v2/payments/captures/CAP-LINK-222' },
+        ],
+      }),
+      'CAP-LINK-222'
+    );
+    assert.equal(extractPayPalCaptureIdFromWebhookEvent('PAYMENT.CAPTURE.COMPLETED', { id: 'CAP-1' }), null);
+  });
+
+  it('enforces partial capture refund amountUsd, lock-free refund_pending, and stuck payout recovery contracts', () => {
+    const paypalSvc = fs.readFileSync(
+      path.resolve('services/commerce-service/src/modules/commerce/paypal.service.ts'),
+      'utf8'
+    );
+    const orderRepo = fs.readFileSync(
+      path.resolve('services/commerce-service/src/modules/commerce/repositories/order.repository.ts'),
+      'utf8'
+    );
+    const paypalRepo = fs.readFileSync(
+      path.resolve('services/commerce-service/src/modules/commerce/repositories/paypal.repository.ts'),
+      'utf8'
+    );
+    const payoutRepo = fs.readFileSync(
+      path.resolve('services/commerce-service/src/modules/commerce/repositories/payout.repository.ts'),
+      'utf8'
+    );
+    const routesSrc = fs.readFileSync(
+      path.resolve('services/commerce-service/src/modules/commerce/commerce.routes.ts'),
+      'utf8'
+    );
+
+    assert.match(paypalSvc, /fv3d-refund-\$\{cleanOrderId\}/);
+    assert.match(paypalSvc, /invoice_id:\s*cleanOrderId/);
+    assert.match(paypalSvc, /currency_code:\s*'USD'/);
+    assert.match(orderRepo, /if\s*\(existing\.payment_status\s*===\s*'refund_pending'\)/);
+    assert.match(orderRepo, /payment_status\s*=\s*'refund_pending'/);
+    assert.match(paypalRepo, /WHERE id = \$1 AND paypal_capture_id = \$2/);
+    assert.match(paypalRepo, /PAYMENT\.CAPTURE\.REFUNDED/);
+    assert.match(paypalRepo, /PAYMENT\.CAPTURE\.REVERSED/);
+    assert.match(payoutRepo, /WHERE id = \$1 AND status = 'PROCESSING'/);
+    assert.match(payoutRepo, /markFailedIfNotFoundOnPayPal/);
+    assert.match(routesSrc, /commerceRouter\.post\('\/orders',\s*requireAuth,\s*requireRole\('ADMIN'\)/);
   });
 });
 

@@ -11,7 +11,7 @@ import {
   setAccessToken,
   type ApiEnvelope,
 } from './apiClient';
-import type { RefundBankAccount, UserAddress, UserPreferences, UserSettingsBundle } from '@/types/settings.types';
+import type { RefundBankAccount, UserAddress, UserPreferences } from '@/types/settings.types';
 
 const API_BASE_URL = getServiceBaseUrl('/api/v1/auth', import.meta.env.VITE_AUTH_API_URL);
 const SETTINGS_API_BASE_URL = getServiceBaseUrl(
@@ -105,6 +105,7 @@ export const authApi = {
         fullName: string;
         role: 'USER' | 'SHOP_OWNER' | 'ADMIN';
         status: string;
+        authProvider?: 'google' | 'password';
       };
     }>('/login', {
       method: 'POST',
@@ -149,6 +150,7 @@ export const authApi = {
       fullName: string;
       role: 'USER' | 'SHOP_OWNER' | 'ADMIN';
       status: string;
+      authProvider?: 'google' | 'password';
       createdAt: string;
     }>('/me', { method: 'GET' });
   },
@@ -193,6 +195,7 @@ export const authApi = {
         fullName: string;
         role: 'USER' | 'SHOP_OWNER' | 'ADMIN';
         status: string;
+        authProvider?: 'google' | 'password';
       };
     }>('/google', {
       method: 'POST',

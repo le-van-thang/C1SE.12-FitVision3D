@@ -71,7 +71,7 @@ export const PayPalSmartButton: React.FC<PayPalSmartButtonProps> = ({
   onApproveServerCapture,
   onCancelOrError,
 }) => {
-  const { locale } = useI18n();
+  const { t, locale } = useI18n();
   const isEn = locale === 'en';
   const containerRef = useRef<HTMLDivElement>(null);
   const lastPayPalOrderIdRef = useRef<string | null>(null);
