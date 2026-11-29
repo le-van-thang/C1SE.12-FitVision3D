@@ -12,16 +12,11 @@ interface AtelierPhase {
   id: number;
   zone: MannequinViewZone;
   metric: MetricKey;
-  pillVi: string;
-  pillEn: string;
-  tagVi: string;
-  tagEn: string;
-  headlineVi: string;
-  headlineEn: string;
-  valueVi: string;
-  valueEn: string;
-  captionVi: string;
-  captionEn: string;
+  pillKey: string;
+  tagKey: string;
+  headlineKey: string;
+  valueKey: string;
+  captionKey: string;
   accentColor: string;
   icon: React.ReactNode;
 }
@@ -43,8 +38,7 @@ const FEMALE_PREVIEW_MESH = {
 };
 
 const FitVisionAuthShowcaseInner: React.FC = () => {
-  const { locale } = useI18n();
-  const isEn = locale === 'en';
+  const { t } = useI18n();
   const [phaseIdx, setPhaseIdx] = useState<number>(0);
   const [previewGender, setPreviewGender] = useState<'male' | 'female'>('male');
 
@@ -55,16 +49,11 @@ const FitVisionAuthShowcaseInner: React.FC = () => {
       id: 0,
       zone: 'chest',
       metric: 'chest_circ_cm',
-      pillVi: '1. Quét ISO 3D',
-      pillEn: '1. ISO 3D Scan',
-      tagVi: 'CẮT LỚP ELIP RAMANUJAN',
-      tagEn: 'RAMANUJAN 3D SLICING',
-      headlineVi: 'Trích xuất tự động',
-      headlineEn: 'Automated Extraction',
-      valueVi: '13 Mốc Nhân Trắc 3D',
-      valueEn: '13 ISO 8559-1 Landmarks',
-      captionVi: 'Đăng nhập để quét ảnh chữ A và nhận số đo Ngực · Eo · Hông · Vai của riêng bạn.',
-      captionEn: 'Sign in to scan your A-pose photo and extract your personal Chest · Waist · Hips.',
+      pillKey: 'authW1.showcasePhase0Pill',
+      tagKey: 'authW1.showcasePhase0Tag',
+      headlineKey: 'authW1.showcasePhase0Headline',
+      valueKey: 'authW1.showcasePhase0Value',
+      captionKey: 'authW1.showcasePhase0Caption',
       accentColor: '#38BDF8',
       icon: <Camera size={14} />,
     },
@@ -72,16 +61,11 @@ const FitVisionAuthShowcaseInner: React.FC = () => {
       id: 1,
       zone: 'waist',
       metric: 'waist_circ_cm',
-      pillVi: '2. Khớp Size & Ease',
-      pillEn: '2. Ease & Sizing',
-      tagVi: 'ĐỘ CỬ ĐỘNG CHUẨN PHOM',
-      tagEn: '3D FIT EASE ALLOWANCE',
-      headlineVi: 'Gợi ý size theo dáng',
-      headlineEn: 'Personalized Size Match',
-      valueVi: 'Cộng Ease +2 đến +8 cm',
-      valueEn: '+2 to +8 cm Ease Balance',
-      captionVi: 'Tự động tính độ chùng vải theo từng phom Slim / Regular giúp mặc vừa vặn nhất.',
-      captionEn: 'Balances fabric drape across Slim & Regular fits automatically for your silhouette.',
+      pillKey: 'authW1.showcasePhase1Pill',
+      tagKey: 'authW1.showcasePhase1Tag',
+      headlineKey: 'authW1.showcasePhase1Headline',
+      valueKey: 'authW1.showcasePhase1Value',
+      captionKey: 'authW1.showcasePhase1Caption',
       accentColor: '#34D399',
       icon: <Ruler size={14} />,
     },
@@ -89,16 +73,11 @@ const FitVisionAuthShowcaseInner: React.FC = () => {
       id: 2,
       zone: 'full_body',
       metric: 'hip_circ_cm',
-      pillVi: '3. Phòng 3D & Bảo mật',
-      pillEn: '3. 3D Room & Privacy',
-      tagVi: 'BẢO MẬT TUYỆT ĐỐI',
-      tagEn: 'ZERO-SAVE PRIVACY',
-      headlineVi: 'Ướm đồ 3D trực tiếp',
-      headlineEn: 'Live 3D Try-On',
-      valueVi: '0 byte lưu máy chủ',
-      valueEn: '0 bytes stored on disk',
-      captionVi: 'Ảnh chỉ xử lý tạm thời và tự động xóa ngay sau khi đo xong.',
-      captionEn: 'Photos are processed temporarily and auto-deleted immediately.',
+      pillKey: 'authW1.showcasePhase2Pill',
+      tagKey: 'authW1.showcasePhase2Tag',
+      headlineKey: 'authW1.showcasePhase2Headline',
+      valueKey: 'authW1.showcasePhase2Value',
+      captionKey: 'authW1.showcasePhase2Caption',
       accentColor: '#FBBF24',
       icon: <Sparkles size={14} />,
     },
@@ -136,18 +115,12 @@ const FitVisionAuthShowcaseInner: React.FC = () => {
             className="text-[10px] font-mono font-bold uppercase tracking-[0.2em] block"
             style={{ color: activePhase.accentColor }}
           >
-            {isEn ? activePhase.tagEn : activePhase.tagVi}
+            {t(activePhase.tagKey)}
           </span>
           <h2 className="text-xl xl:text-2xl font-extrabold text-white tracking-tight mt-1 m-0 leading-snug">
-            {isEn ? (
-              <>
-                Precision <span className="text-[#F5EBD8]">3D Sizing</span> For Your Silhouette
-              </>
-            ) : (
-              <>
-                Đo Dáng <span className="text-[#F5EBD8]">Chuẩn Size 3D</span> Cho Riêng Bạn
-              </>
-            )}
+            {t('authW1.showcaseTitlePrefix')}{' '}
+            <span className="text-[#F5EBD8]">{t('authW1.showcaseTitleHighlight')}</span>{' '}
+            {t('authW1.showcaseTitleSuffix')}
           </h2>
         </div>
 
@@ -158,7 +131,7 @@ const FitVisionAuthShowcaseInner: React.FC = () => {
           </div>
           <div className="leading-tight">
             <span className="text-[10px] font-bold text-white block">
-              {isEn ? 'AI Accuracy' : 'Độ Chuẩn AI'}
+              {t('authW1.showcaseAiAccuracy')}
             </span>
             <span className="text-[10px] font-mono text-[#F5EBD8]">
               ISO 8559-1
@@ -192,10 +165,10 @@ const FitVisionAuthShowcaseInner: React.FC = () => {
         <div className="fv-float-slow hidden md:block absolute top-4 left-2 z-20 px-3.5 py-2.5 rounded-xl bg-black/45 backdrop-blur-md border border-white/15 shadow-lg">
           <div className="flex items-center gap-2 text-[10px] font-mono font-bold uppercase tracking-wider text-stone-300">
             <span style={{ color: activePhase.accentColor }}>{activePhase.icon}</span>
-            <span>{isEn ? activePhase.headlineEn : activePhase.headlineVi}</span>
+            <span>{t(activePhase.headlineKey)}</span>
           </div>
           <span className="font-mono text-sm font-black text-white block mt-0.5">
-            {isEn ? activePhase.valueEn : activePhase.valueVi}
+            {t(activePhase.valueKey)}
           </span>
         </div>
 
@@ -210,7 +183,7 @@ const FitVisionAuthShowcaseInner: React.FC = () => {
                 : 'bg-transparent text-stone-300 hover:text-white'
             }`}
           >
-            {isEn ? 'Male 3D' : 'Dáng Nam'}
+            {t('authW1.showcaseMale3d')}
           </button>
           <button
             type="button"
@@ -221,14 +194,14 @@ const FitVisionAuthShowcaseInner: React.FC = () => {
                 : 'bg-transparent text-stone-300 hover:text-white'
             }`}
           >
-            {isEn ? 'Female 3D' : 'Dáng Nữ'}
+            {t('authW1.showcaseFemale3d')}
           </button>
         </div>
 
         {/* Bottom-Right Subtle Interactive 3D Hint */}
         <div className="hidden md:flex absolute bottom-3 right-2 z-20 items-center gap-2 px-3 py-1.5 rounded-full bg-white/10 backdrop-blur-md border border-white/15 text-[10px] font-mono text-stone-200 pointer-events-none">
           <span className="w-1.5 h-1.5 rounded-full bg-sky-400 animate-pulse" />
-          <span>{isEn ? 'Drag 3D model to rotate' : 'Kéo xoay 3D 360°'}</span>
+          <span>{t('authW1.showcaseDragHint')}</span>
         </div>
       </div>
 
@@ -250,7 +223,7 @@ const FitVisionAuthShowcaseInner: React.FC = () => {
               >
                 <div className="flex items-center gap-1.5 text-[11px] font-extrabold">
                   <span className={isActive ? 'text-blue-600' : 'text-stone-400'}>{p.icon}</span>
-                  <span className="truncate">{isEn ? p.pillEn : p.pillVi}</span>
+                  <span className="truncate">{t(p.pillKey)}</span>
                 </div>
               </button>
             );
@@ -261,7 +234,7 @@ const FitVisionAuthShowcaseInner: React.FC = () => {
           <div className="flex items-center gap-2 min-w-0">
             <ShieldCheck size={15} className="text-emerald-400 shrink-0" />
             <span className="leading-snug">
-              {isEn ? activePhase.captionEn : activePhase.captionVi}
+              {t(activePhase.captionKey)}
             </span>
           </div>
           <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-[#F5EBD8] text-[#14171C] shrink-0">

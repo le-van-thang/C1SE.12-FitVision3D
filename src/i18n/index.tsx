@@ -1,22 +1,23 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import vi from './vi.json';
-import en from './en.json';
+import {
+  type Locale,
+  type TranslationParams,
+  resolveInitialLocale,
+  setActiveLocale,
+  getActiveLocale,
+  translateForLocale,
+  translate,
+} from './translate';
 
-export type Locale = 'vi' | 'en';
-
-type TranslationDictionary = typeof vi;
+export type { Locale, TranslationParams };
+export { getActiveLocale, translateForLocale, translate };
 
 interface I18nContextType {
   locale: Locale;
   setLocale: (locale: Locale) => void;
   toggleLocale: () => void;
-  t: (path: string, fallback?: string) => string;
+  t: (path: string, paramsOrFallback?: string | TranslationParams, fallback?: string) => string;
 }
-
-const translations: Record<Locale, Record<string, any>> = {
-  vi,
-  en,
-};
 
 const I18nContext = createContext<I18nContextType | undefined>(undefined);
 
@@ -24,25 +25,18 @@ const STORAGE_KEY = 'fv3d_locale_preference';
 
 export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [locale, setLocaleState] = useState<Locale>(() => {
-    // 1. Check local storage
-    if (typeof window !== 'undefined') {
-      const stored = localStorage.getItem(STORAGE_KEY);
-      if (stored === 'vi' || stored === 'en') {
-        return stored;
-      }
-      // 2. Fallback to browser language
-      const browserLang = navigator.language?.toLowerCase() || '';
-      return browserLang.startsWith('vi') ? 'vi' : 'en';
-    }
-    return 'vi';
+    const initial = resolveInitialLocale();
+    setActiveLocale(initial);
+    return initial;
   });
 
   const setLocale = useCallback((newLocale: Locale) => {
+    setActiveLocale(newLocale);
     setLocaleState(newLocale);
     try {
       localStorage.setItem(STORAGE_KEY, newLocale);
       document.documentElement.lang = newLocale;
-    } catch (e) {
+    } catch {
       // Storage unavailable fallback
     }
   }, []);
@@ -52,33 +46,13 @@ export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [locale, setLocale]);
 
   useEffect(() => {
+    setActiveLocale(locale);
     document.documentElement.lang = locale;
   }, [locale]);
 
   const t = useCallback(
-    (path: string, fallback?: string): string => {
-      const parts = path.split('.');
-      let current: any = translations[locale];
-
-      for (const part of parts) {
-        if (current && typeof current === 'object' && part in current) {
-          current = current[part];
-        } else {
-          // Fallback to English if missing in current locale
-          let fallbackCurrent: any = translations['en'];
-          for (const fbPart of parts) {
-            if (fallbackCurrent && typeof fallbackCurrent === 'object' && fbPart in fallbackCurrent) {
-              fallbackCurrent = fallbackCurrent[fbPart];
-            } else {
-              return fallback || path;
-            }
-          }
-          return typeof fallbackCurrent === 'string' ? fallbackCurrent : fallback || path;
-        }
-      }
-
-      return typeof current === 'string' ? current : fallback || path;
-    },
+    (path: string, paramsOrFallback?: string | TranslationParams, fallback?: string): string =>
+      translateForLocale(locale, path, paramsOrFallback, fallback),
     [locale]
   );
 

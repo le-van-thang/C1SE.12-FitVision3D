@@ -15,13 +15,14 @@ import {
 import type { Order, UserBodyProfile } from './types';
 import { getAccessToken } from '@/services/authApi';
 import { commerceApi, type DbMembershipWallet } from '@/services/commerceApi';
+import { useI18n } from '@/i18n';
 
 export type MembershipTierId = 'member' | 'silver' | 'gold' | 'vip';
 
 export interface MembershipTierDef {
   id: MembershipTierId;
-  nameVi: string;
-  nameEn: string;
+  nameKey: string;
+  shortNameKey: string;
   minSpend: number;
   discountPct: number;
   badgeBg: string;
@@ -30,15 +31,14 @@ export interface MembershipTierDef {
   cardBorder: string;
   cardText: string;
   accentBar: string;
-  perksVi: string[];
-  perksEn: string[];
+  perkKeys: string[];
 }
 
 export const MEMBERSHIP_TIERS: MembershipTierDef[] = [
   {
     id: 'member',
-    nameVi: 'Thành Viên',
-    nameEn: 'Atelier Member',
+    nameKey: 'membershipW1.tierMemberName',
+    shortNameKey: 'membershipW1.tierMemberShort',
     minSpend: 0,
     discountPct: 0,
     badgeBg: 'bg-amber-50 border-amber-300',
@@ -47,21 +47,16 @@ export const MEMBERSHIP_TIERS: MembershipTierDef[] = [
     cardBorder: 'border-amber-400/80',
     cardText: 'text-slate-900',
     accentBar: 'bg-amber-600',
-    perksVi: [
-      'Tích 1 FitPoint cho mỗi 10.000₫ chi tiêu mua sắm',
-      'Miễn phí giao hàng cho đơn hàng từ 1.000.000₫',
-      'Đổi trả size miễn phí trong 14 ngày',
-    ],
-    perksEn: [
-      'Earn 1 FitPoint for every 10,000₫ order spend',
-      'Complimentary shipping on orders from 1,000,000₫',
-      'Free 14-day garment size exchange',
+    perkKeys: [
+      'membershipW1.tierMemberPerk1',
+      'membershipW1.tierMemberPerk2',
+      'membershipW1.tierMemberPerk3',
     ],
   },
   {
     id: 'silver',
-    nameVi: 'Hội Viên Bạc',
-    nameEn: 'Silver Atelier',
+    nameKey: 'membershipW1.tierSilverName',
+    shortNameKey: 'membershipW1.tierSilverShort',
     minSpend: 2_000_000,
     discountPct: 5,
     badgeBg: 'bg-slate-100 border-slate-400',
@@ -70,21 +65,16 @@ export const MEMBERSHIP_TIERS: MembershipTierDef[] = [
     cardBorder: 'border-slate-400/90',
     cardText: 'text-slate-950',
     accentBar: 'bg-blue-700',
-    perksVi: [
-      'Ưu đãi tự động 5% bằng mã FITSILVER5 cho mọi đơn',
-      'Ưu tiên dựng mô hình & tính số đo 3D AI nhanh',
-      'Quà chào mừng nâng hạng +100 FitPoints',
-    ],
-    perksEn: [
-      '5% member discount via FITSILVER5 on every order',
-      'Priority AI 3D silhouette & measurement queue',
-      '+100 FitPoints tier upgrade bonus',
+    perkKeys: [
+      'membershipW1.tierSilverPerk1',
+      'membershipW1.tierSilverPerk2',
+      'membershipW1.tierSilverPerk3',
     ],
   },
   {
     id: 'gold',
-    nameVi: 'Hội Viên Vàng',
-    nameEn: 'Gold Member',
+    nameKey: 'membershipW1.tierGoldName',
+    shortNameKey: 'membershipW1.tierGoldShort',
     minSpend: 5_000_000,
     discountPct: 10,
     badgeBg: 'bg-amber-100 border-amber-300',
@@ -93,21 +83,16 @@ export const MEMBERSHIP_TIERS: MembershipTierDef[] = [
     cardBorder: 'border-amber-400/80',
     cardText: 'text-[#2D1F05]',
     accentBar: 'bg-amber-800',
-    perksVi: [
-      'Giảm 10% đơn hàng với mã hội viên FITVISION10',
-      'Freeship hỏa tốc 0₫ không giới hạn giá trị đơn',
-      'Ưu tiên hỗ trợ đổi size tận nhà nhanh chóng',
-    ],
-    perksEn: [
-      '10% off orders with member code FITVISION10',
-      'Unlimited 0₫ express shipping nationwide',
-      'Priority at-home size exchange pickup',
+    perkKeys: [
+      'membershipW1.tierGoldPerk1',
+      'membershipW1.tierGoldPerk2',
+      'membershipW1.tierGoldPerk3',
     ],
   },
   {
     id: 'vip',
-    nameVi: 'Thành Viên VIP',
-    nameEn: 'VIP Member',
+    nameKey: 'membershipW1.tierVipName',
+    shortNameKey: 'membershipW1.tierVipShort',
     minSpend: 15_000_000,
     discountPct: 15,
     badgeBg: 'bg-[#14171C] border-amber-400/60',
@@ -116,25 +101,18 @@ export const MEMBERSHIP_TIERS: MembershipTierDef[] = [
     cardBorder: 'border-amber-400/60',
     cardText: 'text-[#FBF7EE]',
     accentBar: 'bg-amber-400',
-    perksVi: [
-      'Ưu đãi thành viên VIP 15% & giao hàng hỏa tốc ưu tiên',
-      'Stylist 3D riêng tư vấn chọn size & phối đồ 1-1',
-      'Đặc quyền sinh nhật & bộ chăm sóc trang phục cao cấp',
-    ],
-    perksEn: [
-      '15% VIP privilege & priority express shipping',
-      'Dedicated 3D Stylist 1-on-1 size & styling curation',
-      'Birthday gift & luxury garment care kit',
+    perkKeys: [
+      'membershipW1.tierVipPerk1',
+      'membershipW1.tierVipPerk2',
+      'membershipW1.tierVipPerk3',
     ],
   },
 ];
 
 interface VoucherOffer {
   code: string;
-  titleVi: string;
-  titleEn: string;
-  descVi: string;
-  descEn: string;
+  titleKey: string;
+  descKey: string;
   costPts: number;
   minTier: MembershipTierId;
 }
@@ -142,37 +120,29 @@ interface VoucherOffer {
 const VOUCHER_OFFERS: VoucherOffer[] = [
   {
     code: 'FITMEMBER50',
-    titleVi: 'Giảm 50.000₫ đơn hàng 3D',
-    titleEn: '50,000₫ Off FitVision Order',
-    descVi: 'Áp dụng trực tiếp ở bước Thanh toán cho mọi đơn hàng',
-    descEn: 'Redeem directly at Checkout for any order',
+    titleKey: 'membershipW1.voucherMember50Title',
+    descKey: 'membershipW1.voucherMember50Desc',
     costPts: 60,
     minTier: 'member',
   },
   {
     code: 'CAPSTONE2026',
-    titleVi: 'Giảm 100.000₫ BST Atelier',
-    titleEn: '100,000₫ Off Atelier Edit',
-    descVi: 'Đặc quyền thành viên FitVision 3D khi chốt đơn trực tuyến',
-    descEn: 'FitVision 3D member privilege on online orders',
+    titleKey: 'membershipW1.voucherCapstoneTitle',
+    descKey: 'membershipW1.voucherCapstoneDesc',
     costPts: 120,
     minTier: 'member',
   },
   {
     code: 'FITVISION10',
-    titleVi: 'Giảm 10% toàn bộ đơn hàng',
-    titleEn: '10% Off Entire Order',
-    descVi: 'Tiết kiệm lớn cho combo Blazer / Áo sơ mi chuẩn phom 3D',
-    descEn: 'Best savings on Blazers & Shirt combos',
+    titleKey: 'membershipW1.voucherFitvision10Title',
+    descKey: 'membershipW1.voucherFitvision10Desc',
     costPts: 180,
     minTier: 'member',
   },
   {
     code: 'FITVIP150',
-    titleVi: 'Voucher 150.000₫ Thành Viên VIP',
-    titleEn: '150,000₫ VIP Member Privilege',
-    descVi: 'Dành riêng cho trang phục gợi ý size chuẩn số đo 3D',
-    descEn: 'Exclusive for 3D-fitted signature garments',
+    titleKey: 'membershipW1.voucherVip150Title',
+    descKey: 'membershipW1.voucherVip150Desc',
     costPts: 240,
     minTier: 'member',
   },
@@ -248,9 +218,8 @@ export const MembershipTab: React.FC<MembershipTabProps> = ({
   userName,
   orders,
   userBody,
-  locale,
 }) => {
-  const isEn = locale === 'en';
+  const { t } = useI18n();
   const storageKey = `fv3d_loyalty_${userId || 'guest'}`;
 
   const [loyaltyState, setLoyaltyState] = useState<StoredLoyaltyState>(() => {
@@ -382,11 +351,7 @@ export const MembershipTab: React.FC<MembershipTabProps> = ({
       });
     }
 
-    setFeedbackMsg(
-      isEn
-        ? 'Checked in! +20 FitPoints saved to PostgreSQL Atelier wallet.'
-        : 'Điểm danh thành công! Đã cộng +20 FitPoints vào ví hội viên (PostgreSQL).'
-    );
+    setFeedbackMsg(t('membershipW1.checkInSuccess'));
     setTimeout(() => setFeedbackMsg(null), 3500);
   };
 
@@ -401,9 +366,10 @@ export const MembershipTab: React.FC<MembershipTabProps> = ({
 
     if (availablePoints < offer.costPts) {
       setFeedbackMsg(
-        isEn
-          ? `You need ${offer.costPts - availablePoints} more FitPoints to unlock ${offer.code}.`
-          : `Bạn cần thêm ${offer.costPts - availablePoints} FitPoints để đổi mã ${offer.code}.`
+        t('membershipW1.needMorePoints', {
+          needed: offer.costPts - availablePoints,
+          code: offer.code,
+        })
       );
       setTimeout(() => setFeedbackMsg(null), 3500);
       return;
@@ -414,7 +380,7 @@ export const MembershipTab: React.FC<MembershipTabProps> = ({
       const res = await commerceApi.redeemMembershipVoucher(offer.code);
       setIsSyncingWallet(false);
       if (!res.success || !res.data?.wallet) {
-        setFeedbackMsg(res.error?.message || 'Không thể đổi voucher lúc này.');
+        setFeedbackMsg(res.error?.message || t('membershipW1.redeemError'));
         setTimeout(() => setFeedbackMsg(null), 3500);
         return;
       }
@@ -435,11 +401,7 @@ export const MembershipTab: React.FC<MembershipTabProps> = ({
 
     navigator.clipboard.writeText(offer.code);
     setCopiedCode(offer.code);
-    setFeedbackMsg(
-      isEn
-        ? `Unlocked & copied code ${offer.code}! Saved to PostgreSQL.`
-        : `Đã đổi & lưu mã ${offer.code} vào PostgreSQL! Dùng ngay ở bước Thanh toán.`
-    );
+    setFeedbackMsg(t('membershipW1.redeemSuccess', { code: offer.code }));
     setTimeout(() => {
       setCopiedCode(null);
       setFeedbackMsg(null);
@@ -478,7 +440,7 @@ export const MembershipTab: React.FC<MembershipTabProps> = ({
               )}
             </div>
             <h4 className="text-lg sm:text-xl font-black tracking-tight mt-2 leading-none">
-              {isEn ? effectiveSummary.currentTier.nameEn : effectiveSummary.currentTier.nameVi}
+              {t(effectiveSummary.currentTier.nameKey)}
             </h4>
             <p className="text-[11px] opacity-75 font-mono mt-1">
               {userName} · {cardSerial}
@@ -493,7 +455,7 @@ export const MembershipTab: React.FC<MembershipTabProps> = ({
               {availablePoints.toLocaleString('vi-VN')}
             </span>
             <span className="text-[10px] font-bold opacity-75 block">
-              {isEn ? 'pts available' : 'điểm khả dụng'}
+              {t('membershipW1.ptsAvailable')}
             </span>
           </div>
         </div>
@@ -502,16 +464,15 @@ export const MembershipTab: React.FC<MembershipTabProps> = ({
         <div className="mt-4 pt-3 border-t border-black/10 space-y-1.5">
           <div className="flex items-center justify-between text-[11px] font-bold">
             <span>
-              {isEn ? 'Cumulative Spend: ' : 'Chi tiêu tích lũy: '}
+              {t('membershipW1.cumulativeSpendPrefix')}{' '}
               <span className="font-mono">{effectiveSummary.totalSpend.toLocaleString('vi-VN')}₫</span>
             </span>
             {effectiveSummary.nextTier ? (
               <span className="opacity-80">
-                {isEn ? 'Next: ' : 'Tiếp theo: '}
-                {isEn ? effectiveSummary.nextTier.nameEn : effectiveSummary.nextTier.nameVi}
+                {t('membershipW1.nextTierPrefix')} {t(effectiveSummary.nextTier.nameKey)}
               </span>
             ) : (
-              <span className="text-amber-500 font-black">MAX VIP TIER</span>
+              <span className="text-amber-500 font-black">{t('membershipW1.maxVipTier')}</span>
             )}
           </div>
 
@@ -525,12 +486,11 @@ export const MembershipTab: React.FC<MembershipTabProps> = ({
           <div className="flex items-center justify-between gap-2 text-[10.5px] opacity-80 pt-0.5">
             <span>
               {effectiveSummary.nextTier
-                ? isEn
-                  ? `${effectiveSummary.remainingToNext.toLocaleString('vi-VN')}₫ away from ${effectiveSummary.nextTier.nameEn}`
-                  : `Còn ${effectiveSummary.remainingToNext.toLocaleString('vi-VN')}₫ để lên ${effectiveSummary.nextTier.nameVi}`
-                : isEn
-                ? 'Unlocked all exclusive Atelier VIP benefits'
-                : 'Đã mở khóa toàn bộ đặc quyền cao cấp nhất Atelier VIP'}
+                ? t('membershipW1.remainingToNext', {
+                    amount: effectiveSummary.remainingToNext.toLocaleString('vi-VN'),
+                    tierName: t(effectiveSummary.nextTier.nameKey),
+                  })
+                : t('membershipW1.unlockedAllVip')}
             </span>
 
             <button
@@ -546,12 +506,8 @@ export const MembershipTab: React.FC<MembershipTabProps> = ({
               <CalendarCheck2 size={12} className="text-emerald-600" />
               <span>
                 {alreadyCheckedInToday
-                  ? isEn
-                    ? 'Checked in'
-                    : 'Đã điểm danh'
-                  : isEn
-                  ? '+20 pts Check-in'
-                  : 'Điểm danh +20đ'}
+                  ? t('membershipW1.checkedIn')
+                  : t('membershipW1.checkInCta')}
               </span>
             </button>
           </div>
@@ -567,10 +523,10 @@ export const MembershipTab: React.FC<MembershipTabProps> = ({
             </div>
             <div>
               <h5 className="text-xs font-extrabold text-slate-900 uppercase tracking-wider">
-                {isEn ? 'Member Privileges & Vouchers' : 'Kho Mã Ưu Đãi Hội Viên'}
+                {t('membershipW1.vouchersHeading')}
               </h5>
               <p className="text-[10.5px] text-slate-600 font-medium">
-                {isEn ? 'Unlock with FitPoints and apply right at Checkout' : 'Đổi bằng FitPoints và dán trực tiếp khi Thanh toán'}
+                {t('membershipW1.vouchersSubheading')}
               </p>
             </div>
           </div>
@@ -598,17 +554,15 @@ export const MembershipTab: React.FC<MembershipTabProps> = ({
                     </span>
                     <span className="text-[10px] font-extrabold text-amber-800">
                       {isUnlocked
-                        ? isEn
-                          ? 'Unlocked'
-                          : 'Đã sở hữu'
+                        ? t('membershipW1.unlockedBadge')
                         : `${offer.costPts} FitPoints`}
                     </span>
                   </div>
                   <p className="text-xs font-extrabold text-slate-900 mt-1.5 leading-snug">
-                    {isEn ? offer.titleEn : offer.titleVi}
+                    {t(offer.titleKey)}
                   </p>
                   <p className="text-[10.5px] text-slate-600 font-medium mt-0.5 leading-snug">
-                    {isEn ? offer.descEn : offer.descVi}
+                    {t(offer.descKey)}
                   </p>
                 </div>
 
@@ -628,24 +582,20 @@ export const MembershipTab: React.FC<MembershipTabProps> = ({
                   {isCopied ? (
                     <>
                       <Check size={12} />
-                      <span>{isEn ? 'Copied!' : 'Đã chép mã!'}</span>
+                      <span>{t('membershipW1.copiedCode')}</span>
                     </>
                   ) : isUnlocked ? (
                     <>
                       <Copy size={12} />
-                      <span>{isEn ? 'Copy Code' : 'Sao chép mã'}</span>
+                      <span>{t('membershipW1.copyCode')}</span>
                     </>
                   ) : (
                     <>
                       <Percent size={12} />
                       <span>
                         {canAfford
-                          ? isEn
-                            ? `Redeem (${offer.costPts} pts)`
-                            : `Đổi ngay (${offer.costPts} điểm)`
-                          : isEn
-                          ? `Need ${offer.costPts} pts`
-                          : `Cần ${offer.costPts} điểm`}
+                          ? t('membershipW1.redeemNow', { pts: offer.costPts })
+                          : t('membershipW1.needPts', { pts: offer.costPts })}
                       </span>
                     </>
                   )}
@@ -660,13 +610,11 @@ export const MembershipTab: React.FC<MembershipTabProps> = ({
       <div className="bg-white rounded-2xl border-[1.5px] border-slate-300/85 p-4 space-y-3 shadow-2xs">
         <div className="flex items-center justify-between gap-2">
           <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-900">
-            {isEn ? 'Atelier Membership Tiers' : 'Đặc Quyền Theo Hạng Hội Viên'}
+            {t('membershipW1.tiersHeading')}
           </span>
           <span className="text-[10.5px] font-mono font-bold text-slate-600">
             {previewTier.minSpend === 0
-              ? isEn
-                ? 'From 0₫'
-                : 'Từ 0₫'
+              ? t('membershipW1.fromZero')
               : `>= ${(previewTier.minSpend / 1_000_000).toFixed(0)}M₫`}
           </span>
         </div>
@@ -686,7 +634,7 @@ export const MembershipTab: React.FC<MembershipTabProps> = ({
                     : 'bg-slate-50 hover:bg-slate-100 text-slate-800 border-slate-300'
                 }`}
               >
-                {isEn ? tier.nameEn.split(' ')[0] : tier.nameVi.replace('Hội Viên ', '')}
+                {t(tier.shortNameKey)}
                 {isCurrent ? ' •' : ''}
               </button>
             );
@@ -694,7 +642,7 @@ export const MembershipTab: React.FC<MembershipTabProps> = ({
         </div>
 
         <ul className="space-y-1.5 text-xs text-slate-800 m-0 p-0 list-none">
-          {(isEn ? previewTier.perksEn : previewTier.perksVi).map((perk, idx) => (
+          {previewTier.perkKeys.map((perkKey, idx) => (
             <li key={idx} className="flex items-start gap-2">
               <span className="w-4 h-4 rounded-full bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center shrink-0 mt-0.5">
                 {idx === 0 ? (
@@ -705,7 +653,7 @@ export const MembershipTab: React.FC<MembershipTabProps> = ({
                   <ShieldCheck size={10} />
                 )}
               </span>
-              <span className="leading-snug font-medium">{perk}</span>
+              <span className="leading-snug font-medium">{t(perkKey)}</span>
             </li>
           ))}
         </ul>
@@ -717,10 +665,10 @@ export const MembershipTab: React.FC<MembershipTabProps> = ({
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-900 flex items-center gap-1.5">
               <History size={13} className="text-blue-600" />
-              <span>{isEn ? 'FitPoints Transaction Ledger' : 'Lịch Sử Giao Dịch Điểm (PostgreSQL)'}</span>
+              <span>{t('membershipW1.ledgerHeading')}</span>
             </span>
             <span className="text-[10px] font-mono text-emerald-700 font-bold">
-              {dbWallet.logs.length} bản ghi
+              {t('membershipW1.ledgerRecordsCount', { count: dbWallet.logs.length })}
             </span>
           </div>
           <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">

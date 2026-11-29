@@ -64,14 +64,14 @@ export const Navbar: React.FC<NavbarProps> = ({ onDemoMode, isDemoMode = false }
                 FITVISION <span className="text-blue-400">3D</span>
               </span>
               <span className="text-[9px] font-mono font-bold uppercase tracking-wider text-slate-400 mt-0.5">
-                {isAdmin ? 'Admin Platform Control' : '3D Sizing & Storefront'}
+                {isAdmin ? t('navW2.brandSubAdmin') : t('navW2.brandSubDefault')}
               </span>
             </div>
           </Link>
         </div>
 
         {/* Center: Dynamic Role-Based Navigation Links */}
-        <nav className="hidden md:flex items-center gap-2" aria-label="Main navigation">
+        <nav className="hidden md:flex items-center gap-2" aria-label={t('navW2.mainNavAria')}>
           {/* Customer / Guest / Store Tabs (Hidden for pure System Admin) */}
           {!isAdmin && (
             <>
@@ -187,7 +187,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onDemoMode, isDemoMode = false }
             type="button"
             onClick={() => setMobileMenuOpen((prev) => !prev)}
             className="md:hidden p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/15 cursor-pointer"
-            aria-label="Toggle mobile navigation"
+            aria-label={t('navW2.toggleMobileNavAria')}
             aria-expanded={mobileMenuOpen}
             id="nav-mobile-toggle"
           >
@@ -200,7 +200,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onDemoMode, isDemoMode = false }
       {mobileMenuOpen && (
         <nav
           className="md:hidden bg-[#14171C] border-b border-white/15 px-4 py-3 flex flex-col gap-2 text-white shadow-lg sticky top-16 z-40 no-print"
-          aria-label="Mobile navigation"
+          aria-label={t('navW2.mobileNavAria')}
         >
           {!isAdmin && (
             <>

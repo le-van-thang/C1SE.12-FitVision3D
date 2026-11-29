@@ -160,7 +160,6 @@ export const GeminiAssistantWidget: React.FC<GeminiAssistantWidgetProps> = ({
   onOpenSignIn,
 }) => {
   const { t, locale } = useI18n();
-  const isEn = locale === 'en';
   const profile = BOT_UI_PROFILES[botId] || BOT_UI_PROFILES.customer;
 
   const [isOpen, setIsOpen] = useState<boolean>(false);
@@ -176,13 +175,16 @@ export const GeminiAssistantWidget: React.FC<GeminiAssistantWidgetProps> = ({
   const abortControllerRef = useRef<AbortController | null>(null);
 
   const hasVerifiedMeasurements = botId === 'customer' && isAuthenticated && hasBodyProfile && !!userBody;
-  const floatingHints = isEn ? profile.floatingHintsEn : profile.floatingHintsVi;
-  const quickPrompts = isEn ? profile.quickPromptsEn : profile.quickPromptsVi;
+  const floatingHints = profile.floatingHintKeys.map((k) => t(k));
+  const quickPrompts = profile.quickPrompts.map((p) => ({
+    label: t(p.labelKey),
+    query: t(p.queryKey),
+  }));
 
   const buildInitialGreetingBubble = (): ChatMessage => ({
     id: `welcome-${botId}-${Date.now()}`,
     sender: 'ai',
-    text: isEn ? profile.greetingEn : profile.greetingVi,
+    text: t(profile.greetingKey),
     timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
   });
 
@@ -249,7 +251,7 @@ export const GeminiAssistantWidget: React.FC<GeminiAssistantWidgetProps> = ({
       signal,
       body: JSON.stringify({
         query,
-        locale: isEn ? 'en' : 'vi',
+        locale,
         history: historyPayload,
         guestBody,
       }),
@@ -290,44 +292,29 @@ export const GeminiAssistantWidget: React.FC<GeminiAssistantWidgetProps> = ({
       }
 
       if (res.status === 401) {
-        return isEn
-          ? 'Your session has expired or you need to **Sign In** to use this role-specific assistant.'
-          : 'Phiên đăng nhập đã hết hạn hoặc bạn cần **Đăng nhập** đúng tài khoản để sử dụng trợ lý AI này.';
+        return t('aiBotW3.errUnauthorized');
       }
 
       if (res.status === 403) {
-        return isEn
-          ? 'Your account role does not have permission to access this assistant.'
-          : 'Tài khoản hiện tại không có quyền sử dụng trợ lý AI của phân hệ này.';
+        return t('aiBotW3.errForbidden');
       }
 
       if (res.status === 429) {
         const errJson = await res.json().catch(() => null);
-        return (
-          errJson?.error?.message ||
-          (isEn
-            ? 'You are sending messages too quickly. Please wait a few seconds.'
-            : 'Bạn đang gửi câu hỏi hơi nhanh. Vui lòng thử lại sau ít giây nhé.')
-        );
+        return errJson?.error?.message || t('aiBotW3.errRateLimit');
       }
     } catch {
       // Network offline fallback handled below
     }
 
     if (botId === 'shop') {
-      return isEn
-        ? 'Unable to reach Seller Copilot server right now. Please check your backend connection and try again.'
-        : 'Hiện không kết nối được máy chủ **Seller Copilot**. Bạn vui lòng kiểm tra kết nối backend và thử lại nhé.';
+      return t('aiBotW3.errShopOffline');
     }
     if (botId === 'admin') {
-      return isEn
-        ? 'Unable to reach Admin Ops Copilot server right now. Please verify the backend service is running.'
-        : 'Hiện không kết nối được máy chủ **Admin Ops Copilot**. Vui lòng kiểm tra dịch vụ backend đang hoạt động.';
+      return t('aiBotW3.errAdminOffline');
     }
 
-    return isEn
-      ? 'I am momentarily offline. Please try again in a moment or sign in to check your 3D sizing profile.'
-      : 'Trợ lý đang tạm mất kết nối máy chủ. Bạn vui lòng thử lại sau ít giây nhé!';
+    return t('aiBotW3.errCustomerOffline');
   };
 
   const handleSendMessage = async (customQuery?: string) => {
@@ -368,9 +355,7 @@ export const GeminiAssistantWidget: React.FC<GeminiAssistantWidgetProps> = ({
         {
           id: `err-${Date.now()}`,
           sender: 'ai',
-          text: isEn
-            ? 'Sorry, our assistant is momentarily busy. Please try again in a moment.'
-            : 'Xin lỗi, trợ lý đang bận xử lý. Bạn vui lòng thử lại sau giây lát nhé!',
+          text: t('aiBotW3.errBusy'),
           timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         },
       ]);
@@ -381,9 +366,9 @@ export const GeminiAssistantWidget: React.FC<GeminiAssistantWidgetProps> = ({
     }
   };
 
-  const todayTimeLabel = isEn
-    ? `Today, ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
-    : `Hôm nay, ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+  const todayTimeLabel = t('aiBotW3.todayTime', {
+    time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+  });
 
   return (
     <>
@@ -420,7 +405,7 @@ export const GeminiAssistantWidget: React.FC<GeminiAssistantWidgetProps> = ({
             <button
               type="button"
               onClick={() => setIsOpen(true)}
-              aria-label={isEn ? profile.titleEn : profile.titleVi}
+              aria-label={t(profile.titleKey)}
               className="relative w-14 h-14 rounded-full p-0.5 bg-white shadow-[0_8px_24px_rgba(15,23,42,0.22)] border border-slate-200 hover:scale-105 active:scale-95 transition-all duration-200 cursor-pointer flex items-center justify-center"
             >
               <FitVisionMascot profile={profile} size={50} />
@@ -449,12 +434,12 @@ export const GeminiAssistantWidget: React.FC<GeminiAssistantWidgetProps> = ({
               </div>
               <div className="min-w-0">
                 <h3 className="font-bold text-sm text-slate-900 truncate leading-tight">
-                  {isEn ? profile.titleEn : profile.titleVi}
+                  {t(profile.titleKey)}
                 </h3>
                 <div className="flex items-center gap-1.5 text-[11px] text-slate-500 mt-0.5">
                   <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
                   <span className="truncate">
-                    {isEn ? profile.subtitleEn : profile.subtitleVi}
+                    {t(profile.subtitleKey)}
                   </span>
                 </div>
               </div>
@@ -465,7 +450,7 @@ export const GeminiAssistantWidget: React.FC<GeminiAssistantWidgetProps> = ({
                 type="button"
                 onClick={handleResetChat}
                 className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center transition-colors cursor-pointer"
-                title={isEn ? 'New conversation' : 'Làm mới trò chuyện'}
+                title={t('aiBotW3.newConversation')}
               >
                 <RotateCcw size={14} />
               </button>
@@ -474,7 +459,7 @@ export const GeminiAssistantWidget: React.FC<GeminiAssistantWidgetProps> = ({
                 type="button"
                 onClick={() => setIsExpanded(!isExpanded)}
                 className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 hidden sm:flex items-center justify-center transition-colors cursor-pointer"
-                title={isExpanded ? 'Thu nhỏ' : 'Mở rộng'}
+                title={isExpanded ? t('aiBotW3.collapse') : t('aiBotW3.expand')}
               >
                 {isExpanded ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
               </button>
@@ -497,32 +482,31 @@ export const GeminiAssistantWidget: React.FC<GeminiAssistantWidgetProps> = ({
                 <FitVisionMascot profile={profile} size={62} className="drop-shadow-sm" />
               </div>
               <p className="text-sm font-bold text-slate-900 leading-snug">
-                {isEn ? 'Hello! I am ' : 'Chào bạn, mình là '}
+                {t('aiBotW3.introPrefix')}
                 <span className={profile.accentTextClass}>
-                  {isEn ? profile.titleEn : profile.titleVi}
+                  {t(profile.titleKey)}
                 </span>
               </p>
               <p className="text-xs font-semibold text-slate-700 px-2">
-                {isEn ? profile.heroTaglineEn : profile.heroTaglineVi}
+                {t(profile.heroTaglineKey)}
               </p>
 
               {botId === 'customer' ? (
                 hasVerifiedMeasurements && userBody ? (
                   <p className="text-[11px] text-slate-500 leading-relaxed pt-1 px-2">
-                    {isEn
-                      ? `Synced profile: ${userBody.height_cm}cm · ${userBody.weight_kg}kg · Chest ${userBody.chest_cm}cm · Waist ${userBody.waist_cm}cm`
-                      : `Đã đồng bộ số đo: ${userBody.height_cm}cm · ${userBody.weight_kg}kg · Ngực ${userBody.chest_cm}cm · Eo ${userBody.waist_cm}cm`}
+                    {t('aiBotW3.syncedProfileSummary', {
+                      height: userBody.height_cm,
+                      weight: userBody.weight_kg,
+                      chest: userBody.chest_cm,
+                      waist: userBody.waist_cm,
+                    })}
                   </p>
                 ) : (
                   <div className="pt-1 flex flex-col items-center gap-1.5">
                     <p className="text-[11px] text-slate-500 leading-relaxed px-2">
                       {!isAuthenticated
-                        ? isEn
-                          ? 'Sign in to sync your 3D body profile & personal orders'
-                          : 'Chưa đăng nhập · Đăng nhập để đồng bộ số đo & đơn hàng riêng'
-                        : isEn
-                          ? 'No 3D measurements saved yet'
-                          : 'Tài khoản chưa lưu số đo 3D'}
+                        ? t('aiBotW3.signInToSync')
+                        : t('aiBotW3.noSavedMeasurements')}
                     </p>
                     {!isAuthenticated && onOpenSignIn && (
                       <button
@@ -534,7 +518,7 @@ export const GeminiAssistantWidget: React.FC<GeminiAssistantWidgetProps> = ({
                         className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-bold transition-colors cursor-pointer"
                       >
                         <LogIn size={11} />
-                        <span>{isEn ? 'Sign In Now' : 'Đăng Nhập Ngay'}</span>
+                        <span>{t('aiBotW3.signInNow')}</span>
                       </button>
                     )}
                   </div>
@@ -544,9 +528,7 @@ export const GeminiAssistantWidget: React.FC<GeminiAssistantWidgetProps> = ({
                   <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-semibold">
                     <ShieldCheck size={11} />
                     <span>
-                      {isEn
-                        ? 'Role-verified · Read-only advisory'
-                        : 'Phân quyền JWT · Chế độ tư vấn chỉ đọc'}
+                      {t('aiBotW3.roleVerifiedReadOnly')}
                     </span>
                   </span>
                 </div>
@@ -586,7 +568,7 @@ export const GeminiAssistantWidget: React.FC<GeminiAssistantWidgetProps> = ({
                   <span className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce [animation-delay:0.15s]" />
                   <span className="w-1.5 h-1.5 rounded-full bg-slate-300 animate-bounce [animation-delay:0.3s]" />
                   <span className="text-xs text-slate-400 ml-1">
-                    {isEn ? profile.thinkingEn : profile.thinkingVi}
+                    {t(profile.thinkingKey)}
                   </span>
                 </div>
               </div>
@@ -621,7 +603,7 @@ export const GeminiAssistantWidget: React.FC<GeminiAssistantWidgetProps> = ({
               <input
                 ref={inputRef}
                 type="text"
-                placeholder={isEn ? profile.placeholderEn : profile.placeholderVi}
+                placeholder={t(profile.placeholderKey)}
                 value={inputMessage}
                 onChange={(e) => setInputMessage(e.target.value)}
                 className="w-full bg-transparent border-0 text-xs sm:text-[13px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-0"

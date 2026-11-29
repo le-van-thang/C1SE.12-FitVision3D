@@ -60,9 +60,8 @@ describe('Role-Based AI Assistants — RBAC Matrix & UI Profiles', () => {
     assert.equal(badges.size, 3, 'Each role bot must have a unique badge');
 
     for (const profile of Object.values(BOT_UI_PROFILES)) {
-      assert.ok(profile.quickPromptsVi.length >= 3);
-      assert.ok(profile.quickPromptsEn.length >= 3);
-      assert.ok(profile.floatingHintsVi.length >= 3);
+      assert.ok(profile.quickPrompts.length >= 3);
+      assert.ok(profile.floatingHintKeys.length >= 3);
     }
   });
 
