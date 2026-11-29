@@ -17,6 +17,7 @@ import {
   matchVariantIndex,
 } from './commerce.shared.js';
 import { membershipRepository } from './membership.repository.js';
+import { authInternalClient } from '../../../services/internalClients.js';
 
 export const orderRepository = {
   async listOrdersForActor(actor: { sub: string; role: string }) {
@@ -712,6 +713,99 @@ export const orderRepository = {
     } finally {
       client.release();
     }
+  },
+
+  async getOrderCustomerRefundBank(
+    orderId: string,
+    actor: { sub: string; role: string }
+  ) {
+    await ensureCommerceTablesAndSeed();
+
+    if (actor.role !== 'ADMIN' && actor.role !== 'SHOP_OWNER') {
+      throw new AppError(
+        403,
+        ErrorCode.FORBIDDEN_INSUFFICIENT_PERMISSIONS,
+        'Chỉ Quản trị viên hoặc Chủ Shop mới có quyền xem tài khoản hoàn tiền của khách hàng.'
+      );
+    }
+
+    const orderRows = await query<{
+      id: string;
+      customer_id: string;
+      customer_name: string;
+      shop_id: string | null;
+      store_name: string | null;
+      items: any[];
+      status: string;
+      payment_status: string;
+      total_amount: number;
+    }>(
+      `SELECT id, customer_id, customer_name, shop_id, store_name, items, status, payment_status, total_amount
+       FROM orders
+       WHERE id = $1
+       LIMIT 1`,
+      [orderId]
+    );
+
+    const order = orderRows[0];
+    if (!order) {
+      throw new AppError(404, ErrorCode.RESOURCE_NOT_FOUND, 'Không tìm thấy đơn hàng.');
+    }
+
+    if (actor.role === 'SHOP_OWNER') {
+      const shopRows = await query<{ id: string; shop_name: string; status: string }>(
+        'SELECT id, shop_name, status FROM shops WHERE owner_id = $1 LIMIT 1',
+        [actor.sub]
+      );
+      const shop = shopRows[0];
+      const itemBrands = Array.isArray(order.items)
+        ? order.items.map((el: any) => String(el?.product?.brand_name || '').toLowerCase())
+        : [];
+      const ownsOrder =
+        shop &&
+        shop.status === 'APPROVED' &&
+        (order.shop_id === shop.id ||
+          String(order.store_name || '').toLowerCase() === shop.shop_name.toLowerCase() ||
+          itemBrands.includes(shop.shop_name.toLowerCase()));
+
+      if (!ownsOrder) {
+        throw new AppError(
+          403,
+          ErrorCode.FORBIDDEN_INSUFFICIENT_PERMISSIONS,
+          'Bạn không có quyền xem tài khoản hoàn tiền của đơn hàng thuộc gian hàng khác.'
+        );
+      }
+    }
+
+    const isRefundEligibleOrder =
+      order.status === 'cancelled' ||
+      order.payment_status === 'refunded' ||
+      order.payment_status === 'refund_pending';
+
+    let refundBank: {
+      bankCode: string;
+      bankName: string;
+      accountNumber: string;
+      accountHolderName: string;
+      linkedAt: string;
+    } | null = null;
+    if (
+      (actor.role === 'ADMIN' || isRefundEligibleOrder) &&
+      order.customer_id &&
+      /^[0-9a-f-]{36}$/i.test(String(order.customer_id))
+    ) {
+      refundBank = await authInternalClient.getUserRefundBank(order.customer_id).catch(() => null);
+    }
+
+    return {
+      orderId: order.id,
+      customerId: order.customer_id,
+      customerName: order.customer_name,
+      orderStatus: order.status,
+      paymentStatus: order.payment_status,
+      totalAmount: Number(order.total_amount || 0),
+      refundBank,
+    };
   },
 };
 

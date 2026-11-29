@@ -32,6 +32,13 @@ commerceRouter.post('/paypal/cancel-pending', requireAuth, commerceController.ca
 commerceRouter.post('/paypal/webhook', commerceController.handlePayPalWebhook);
 
 commerceRouter.get('/orders', requireAuth, commerceController.getOrders);
+commerceRouter.get(
+  '/orders/:id/refund-bank',
+  requireAuth,
+  requireRole('ADMIN', 'SHOP_OWNER'),
+  requireApprovedShop,
+  commerceController.getOrderRefundBank
+);
 commerceRouter.post('/orders', requireAuth, requireRole('ADMIN'), commerceController.createOrder);
 commerceRouter.patch(
   '/orders/:id/status',
@@ -59,6 +66,7 @@ commerceRouter.post('/admin/payouts/:id/sync', requireAuth, requireRole('ADMIN')
 commerceRouter.get('/shop/dashboard', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), commerceController.getShopDashboard);
 commerceRouter.get('/shop/payouts', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), requireApprovedShop, commerceController.getShopPayouts);
 commerceRouter.put('/shop/paypal-account', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), requireApprovedShop, commerceController.updateShopPayPalAccount);
+commerceRouter.post('/shop/bank-account/request-otp', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), requireApprovedShop, commerceController.requestShopBankOtp);
 commerceRouter.patch('/shop/profile', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), requireApprovedShop, commerceController.updateShopProfile);
 commerceRouter.post('/shop/suggest-description', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), requireApprovedShop, commerceController.suggestProductDescription);
 commerceRouter.post('/shop/products', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), requireApprovedShop, commerceController.createShopProduct);

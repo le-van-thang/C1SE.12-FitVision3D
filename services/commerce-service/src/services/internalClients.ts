@@ -60,6 +60,38 @@ export const authInternalClient = {
       method: 'POST',
       body: { userId, password },
     }),
+  getUserAuthInfo: (userId: string) =>
+    callInternalService<{
+      id: string;
+      email: string;
+      full_name: string;
+      role: string;
+      status: string;
+      authProvider: 'google' | 'password';
+    } | null>(env.AUTH_SERVICE_URL, `/internal/users/${encodeURIComponent(userId)}/auth-info`),
+  sendShopPayoutOtp: (userId: string) =>
+    callInternalService<{
+      sent: boolean;
+      maskedEmail: string;
+      expiresInSeconds: number;
+      devOtp?: string;
+    }>(env.AUTH_SERVICE_URL, '/internal/otp/shop-payout/send', {
+      method: 'POST',
+      body: { userId },
+    }),
+  verifyShopPayoutOtp: (userId: string, otpCode: string) =>
+    callInternalService<{ valid: boolean }>(env.AUTH_SERVICE_URL, '/internal/otp/shop-payout/verify', {
+      method: 'POST',
+      body: { userId, otpCode },
+    }),
+  getUserRefundBank: (userId: string) =>
+    callInternalService<{
+      bankCode: string;
+      bankName: string;
+      accountNumber: string;
+      accountHolderName: string;
+      linkedAt: string;
+    } | null>(env.AUTH_SERVICE_URL, `/internal/users/${encodeURIComponent(userId)}/refund-bank`),
   getAuditLogs: (limit = 50) =>
     callInternalService<any[]>(env.AUTH_SERVICE_URL, `/internal/audit-logs?limit=${encodeURIComponent(String(limit))}`),
   writeAuditLog: (payload: {
