@@ -288,6 +288,14 @@ export const authService = {
       );
     }
 
+    if (user.status === 'LOCKED') {
+      throw new AppError(
+        403,
+        ErrorCode.AUTH_ACCOUNT_LOCKED,
+        'Tài khoản đã bị khóa. Vui lòng liên hệ Quản trị viên để mở khóa.'
+      );
+    }
+
     // Cấp phát JWT Access Token (15 phút)
     const accessToken = generateAccessToken({
       sub: user.id,
@@ -365,8 +373,12 @@ export const authService = {
 
     // Kiểm tra User
     const user = await authRepository.findUserById(storedToken.user_id);
-    if (!user || user.status === 'BANNED') {
-      throw new AppError(403, ErrorCode.AUTH_ACCOUNT_BANNED, 'Tài khoản không hợp lệ.');
+    if (!user || user.status === 'BANNED' || user.status === 'LOCKED') {
+      throw new AppError(
+        403,
+        user?.status === 'LOCKED' ? ErrorCode.AUTH_ACCOUNT_LOCKED : ErrorCode.AUTH_ACCOUNT_BANNED,
+        'Tài khoản không hợp lệ hoặc đã bị khóa.'
+      );
     }
 
     // Tạo Access Token mới
@@ -664,6 +676,14 @@ export const authService = {
       throw new AppError(403, ErrorCode.AUTH_ACCOUNT_BANNED, 'Tài khoản Google này đã bị khóa do vi phạm.');
     }
 
+    if (user.status === 'LOCKED') {
+      throw new AppError(
+        403,
+        ErrorCode.AUTH_ACCOUNT_LOCKED,
+        'Tài khoản đã bị khóa. Vui lòng liên hệ Quản trị viên để mở khóa.'
+      );
+    }
+
     // Cấp phát JWT Access Token (15 phút)
     const accessToken = generateAccessToken({
       sub: user.id,
@@ -698,6 +718,46 @@ export const authService = {
         authProvider: resolveAuthProvider(user.password_hash),
       },
     };
+  },
+
+  /**
+   * Xóa toàn bộ số đo 3D / nhân trắc học của chính user (Zero-Retention & GDPR) + ghi Audit Log.
+   */
+  async deleteMy3DData(userId: string, ipAddress?: string) {
+    const user = await authRepository.findUserById(userId);
+    if (!user) {
+      throw new AppError(404, ErrorCode.AUTH_UNAUTHORIZED, 'Không tìm thấy tài khoản.');
+    }
+    const deletedMeasurements = await authRepository.deleteUser3DData(userId);
+    await authRepository.logAuditAction({ userId, actionType: 'USER_DELETE_3D_DATA', ipAddress });
+    return {
+      deletedMeasurements,
+      message: 'Toàn bộ dữ liệu số đo 3D và nhân trắc học đã được xóa theo chuẩn Zero-Retention.',
+    };
+  },
+
+  /**
+   * Khách hàng tự yêu cầu khóa tài khoản (chặn ADMIN / SHOP_OWNER tự khóa) + ghi Audit Log.
+   */
+  async requestAccountLock(userId: string, ipAddress?: string) {
+    const user = await authRepository.findUserById(userId);
+    if (!user) {
+      throw new AppError(404, ErrorCode.AUTH_UNAUTHORIZED, 'Không tìm thấy tài khoản.');
+    }
+    if (user.role !== 'USER') {
+      throw new AppError(
+        403,
+        ErrorCode.FORBIDDEN_INSUFFICIENT_PERMISSIONS,
+        'Chỉ tài khoản khách hàng mới có thể tự yêu cầu khóa. Vui lòng liên hệ Quản trị viên.'
+      );
+    }
+    const locked = await authRepository.lockUserStatus(userId);
+    if (!locked) {
+      throw new AppError(500, ErrorCode.INTERNAL_SERVER_ERROR, 'Không thể khóa tài khoản. Vui lòng thử lại.');
+    }
+    const revokedSessions = await authRepository.revokeAllUserTokens(userId);
+    await authRepository.logAuditAction({ userId, actionType: 'USER_SELF_LOCK', ipAddress });
+    return { revokedSessions, message: 'Tài khoản đã được khóa an toàn theo yêu cầu.' };
   },
 };
 

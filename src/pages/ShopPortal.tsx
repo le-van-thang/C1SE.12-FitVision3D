@@ -43,6 +43,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useI18n } from '@/i18n';
 import { AuthModal } from '@/components/auth/AuthModal';
 import { GeminiAssistantWidget } from '@/components/ai/GeminiAssistantWidget';
+import { OrderRefundBankModal } from '@/components/commerce/OrderRefundBankModal';
 import { ShopSettingsTab } from '@/components/shop/ShopSettingsTab';
 import { ShopProductEditModal } from '@/components/shop/ShopProductEditModal';
 import {
@@ -220,6 +221,7 @@ export const ShopPortal: React.FC = () => {
   const [payoutData, setPayoutData] = useState<ShopPayoutLedgerResponse | null>(null);
   const [products, setProducts] = useState<DbProduct[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
+  const [refundBankOrderId, setRefundBankOrderId] = useState<string | null>(null);
   const [reviews, setReviews] = useState<DbShopReview[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [showAddForm, setShowAddForm] = useState(false);
@@ -2358,6 +2360,14 @@ export const ShopPortal: React.FC = () => {
                                 <span className="text-xs font-mono font-black text-emerald-700">
                                   {formatCurrency(order.total_amount)}
                                 </span>
+                                <button
+                                  type="button"
+                                  onClick={() => setRefundBankOrderId(order.id)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-800 border border-slate-200 hover:border-blue-200 transition cursor-pointer"
+                                >
+                                  <CreditCard size={12} />
+                                  <span>STK hoàn tiền</span>
+                                </button>
                               </div>
                             </div>
                             <p className="text-xs text-slate-500">
@@ -2947,6 +2957,10 @@ export const ShopPortal: React.FC = () => {
         </main>
       </div>
       <AuthModal />
+      <OrderRefundBankModal
+        orderId={refundBankOrderId}
+        onClose={() => setRefundBankOrderId(null)}
+      />
       <ShopProductEditModal
         product={editingProduct}
         onClose={() => setEditingProduct(null)}

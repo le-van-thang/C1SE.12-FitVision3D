@@ -155,11 +155,17 @@ export const AuthModal: React.FC = () => {
       if (lower.includes('quá số lần') || lower.includes('quá nhiều lần') || lower.includes('rate limit') || lower.includes('đợi 1-2 phút') || lower.includes('đợi 10 phút')) {
         return t('app.authErrors.AUTH_RATE_LIMIT_EXCEEDED');
       }
-      if (lower.includes('tạm khóa') || lower.includes('bị khóa') || lower.includes('locked')) {
-        return t('app.authErrors.AUTH_ACCOUNT_LOCKED');
-      }
-      if (lower.includes('tạm ngưng') || lower.includes('bị vô hiệu') || lower.includes('banned')) {
+      if (lower.includes('tạm ngưng') || lower.includes('đình chỉ') || lower.includes('vi phạm') || lower.includes('bị vô hiệu') || lower.includes('banned')) {
         return t('app.authErrors.AUTH_ACCOUNT_BANNED');
+      }
+      if ((lower.includes('quản trị viên') || lower.includes('admin')) && lower.includes('google')) {
+        return rawMsg;
+      }
+      if (lower.includes('tạm khóa') || lower.includes('tạm thời bị khóa') || lower.includes('nhập sai quá nhiều') || lower.includes('nhập sai mật khẩu nhiều')) {
+        return t('app.authErrors.AUTH_ACCOUNT_TEMP_LOCKED');
+      }
+      if (lower.includes('bị khóa') || lower.includes('locked')) {
+        return t('app.authErrors.AUTH_ACCOUNT_LOCKED');
       }
       if (lower.includes('mã otp') || lower.includes('hết hạn') || lower.includes('otp')) {
         return t('app.authErrors.AUTH_OTP_INVALID');

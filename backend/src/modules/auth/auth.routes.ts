@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { authController } from './auth.controller.js';
 import { requireAuth, requireRole } from '../../middlewares/authGuard.js';
-import { registerRateLimiter } from '../../middlewares/rateLimiter.js';
+import { registerRateLimiter, sensitiveActionRateLimiter } from '../../middlewares/rateLimiter.js';
 import { sendSuccess } from '../../utils/responseEnvelope.js';
 
 export const authRouter = Router();
@@ -46,7 +46,7 @@ authRouter.post('/logout', authController.logout);
 authRouter.get('/me', requireAuth, authController.getMe);
 
 // 6b. Đổi / Tạo mật khẩu & Đăng xuất khỏi tất cả thiết bị (bảo vệ bằng Rate Limiter)
-authRouter.post('/change-password', requireAuth, registerRateLimiter, authController.changePassword);
+authRouter.post('/change-password', requireAuth, registerRateLimiter, sensitiveActionRateLimiter, authController.changePassword);
 authRouter.post('/logout-all', requireAuth, registerRateLimiter, authController.logoutAll);
 
 // 7. Endpoint Demo kiểm tra phân quyền ADMIN
@@ -64,4 +64,11 @@ authRouter.get('/shop-studio', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), 
     user: req.user,
   });
 });
+
+// 10. Xóa toàn bộ dữ liệu số đo 3D cá nhân (GDPR & Zero-Retention)
+authRouter.delete('/my-3d-data', requireAuth, authController.deleteMy3DData);
+
+// 11. Yêu cầu khóa tài khoản (chỉ khách hàng)
+authRouter.post('/request-lock', requireAuth, authController.requestAccountLock);
+
 
