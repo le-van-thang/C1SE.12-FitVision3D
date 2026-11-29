@@ -6,9 +6,11 @@ import { AppError } from '@fitvision3d/service-kit';
 import { ErrorCode } from '@fitvision3d/service-kit';
 import {
   convertVndToUsd,
+  extractPayPalCaptureIdFromWebhookEvent,
   extractPayPalErrorReason,
   resolvePayPalPayoutItemOutcome,
 } from '../payout.helpers.js';
+import { authInternalClient } from '../../../services/internalClients.js';
 import { membershipRepository } from './membership.repository.js';
 import { orderRepository } from './order.repository.js';
 
@@ -186,6 +188,127 @@ export const paypalRepository = {
       if (paypalOrderId) {
         const orders = await paypalRepository.finalizePayPalOrdersAsPaid(String(paypalOrderId), captureId, feeUsd);
         return { handled: true, eventType, updatedOrdersCount: orders.length };
+      }
+    }
+
+    if (eventType === 'PAYMENT.CAPTURE.REFUNDED' || eventType === 'PAYMENT.CAPTURE.REVERSED') {
+      const captureId = extractPayPalCaptureIdFromWebhookEvent(eventType, resource);
+      if (captureId) {
+        const invoiceOrderId = String(resource?.invoice_id || resource?.custom_id || '').trim();
+        let affected: Array<{ id: string; payout_status: string | null }> = [];
+
+        if (eventType === 'PAYMENT.CAPTURE.REFUNDED') {
+          if (invoiceOrderId) {
+            // Partial or per-suborder refund tagged with invoice_id = orderId
+            affected = await query<{ id: string; payout_status: string | null }>(
+              `UPDATE orders
+               SET payment_status = 'refunded',
+                   payout_status = CASE
+                     WHEN COALESCE(payout_status, 'PENDING_DELIVERY') IN ('PAID_OUT', 'PROCESSING') THEN payout_status
+                     ELSE 'EXCLUDED'
+                   END,
+                   updated_at = NOW()
+               WHERE id = $1 AND paypal_capture_id = $2 AND payment_status <> 'refunded'
+               RETURNING id, payout_status`,
+              [invoiceOrderId, captureId]
+            );
+          } else {
+            // Dashboard/manual refund without invoice_id: only refund all if single-order OR full capture amount
+            const groupOrders = await query<{
+              id: string;
+              payment_status: string;
+              paid_amount_usd: number | null;
+              total_amount: number;
+              exchange_rate_vnd: number | null;
+            }>(
+              `SELECT id, payment_status, paid_amount_usd::float, total_amount, exchange_rate_vnd
+               FROM orders WHERE paypal_capture_id = $1`,
+              [captureId]
+            );
+            const refundedUsd = Number(resource?.amount?.value ?? 0) || 0;
+            const totalCaptureUsd = groupOrders.reduce((sum, o) => {
+              const rate = Number(o.exchange_rate_vnd || env.PAYPAL_VND_RATE);
+              const usd =
+                o.paid_amount_usd != null && Number(o.paid_amount_usd) > 0
+                  ? Number(o.paid_amount_usd)
+                  : convertVndToUsd(Number(o.total_amount || 0), rate);
+              return sum + usd;
+            }, 0);
+            const isFullRefund =
+              groupOrders.length <= 1 ||
+              (refundedUsd > 0 && Math.abs(refundedUsd - totalCaptureUsd) <= 0.01);
+
+            if (isFullRefund) {
+              affected = await query<{ id: string; payout_status: string | null }>(
+                `UPDATE orders
+                 SET payment_status = 'refunded',
+                     payout_status = CASE
+                       WHEN COALESCE(payout_status, 'PENDING_DELIVERY') IN ('PAID_OUT', 'PROCESSING') THEN payout_status
+                       ELSE 'EXCLUDED'
+                     END,
+                     updated_at = NOW()
+                 WHERE paypal_capture_id = $1 AND payment_status <> 'refunded'
+                 RETURNING id, payout_status`,
+                [captureId]
+              );
+            } else {
+              // Ambiguous manual partial refund: only update orders explicitly awaiting refund, never healthy sibling shops
+              affected = await query<{ id: string; payout_status: string | null }>(
+                `UPDATE orders
+                 SET payment_status = 'refunded',
+                     payout_status = CASE
+                       WHEN COALESCE(payout_status, 'PENDING_DELIVERY') IN ('PAID_OUT', 'PROCESSING') THEN payout_status
+                       ELSE 'EXCLUDED'
+                     END,
+                     updated_at = NOW()
+                 WHERE paypal_capture_id = $1 AND payment_status = 'refund_pending'
+                 RETURNING id, payout_status`,
+                [captureId]
+              );
+              if (affected.length === 0) {
+                void authInternalClient
+                  .writeAuditLog({
+                    actionType: `PAYPAL_MANUAL_PARTIAL_REFUND_REVIEW:${captureId}`.slice(0, 120),
+                    ipAddressHash: 'paypal-webhook',
+                  })
+                  .catch(() => undefined);
+              }
+            }
+          }
+        } else {
+          // PAYMENT.CAPTURE.REVERSED (chargeback / full reversal) affects the entire capture
+          affected = await query<{ id: string; payout_status: string | null }>(
+            `UPDATE orders
+             SET payment_status = 'refunded',
+                 payout_status = CASE
+                   WHEN COALESCE(payout_status, 'PENDING_DELIVERY') IN ('PAID_OUT', 'PROCESSING') THEN payout_status
+                   ELSE 'EXCLUDED'
+                 END,
+                 updated_at = NOW()
+             WHERE paypal_capture_id = $1 AND payment_status <> 'refunded'
+             RETURNING id, payout_status`,
+            [captureId]
+          );
+        }
+
+        const alreadyDisbursedIds = affected
+          .filter((o) => ['PAID_OUT', 'PROCESSING'].includes(String(o.payout_status || '')))
+          .map((o) => o.id);
+        if (alreadyDisbursedIds.length > 0) {
+          void authInternalClient
+            .writeAuditLog({
+              actionType: `PAYPAL_CAPTURE_REVERSED_AFTER_PAYOUT:${alreadyDisbursedIds.join(',')}`.slice(0, 120),
+              ipAddressHash: 'paypal-webhook',
+            })
+            .catch(() => undefined);
+        }
+        return {
+          handled: true,
+          eventType,
+          captureId,
+          invoiceOrderId: invoiceOrderId || null,
+          updatedOrdersCount: affected.length,
+        };
       }
     }
 
