@@ -22,6 +22,9 @@ import {
   Check,
   Upload,
   Crown,
+  Lock,
+  CreditCard,
+  Bell,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useOrders } from '@/context/OrderContext';
@@ -150,7 +153,7 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
   const isApprovedStore = userRole === 'store' || currentStore?.status === 'APPROVED';
   const membership = computeMembershipSummary(userOrders, userBody);
 
-  const openSettingsTab = (tabKey: 'profile' | 'addresses' | 'privacy') => {
+  const openSettingsTab = (tabKey: 'profile' | 'security' | 'addresses' | 'bank' | 'privacy') => {
     onClose();
     navigate(`/settings?tab=${tabKey}`);
   };
@@ -396,39 +399,9 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
         {/* Tab Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-4 bg-slate-50/70">
           
-          {/* TAB 1: THÔNG TIN CÁ NHÂN & CHỈNH SỬA PROFILE ĐẦY ĐỦ */}
+          {/* TAB 1: THÔNG TIN CÁ NHÂN (Đọc tóm tắt đồng bộ 1 nguồn từ /settings) */}
           {activeTab === 'profile' && (
             <div className="space-y-4">
-              {/* Account Settings Entry — chỉ hiển thị cho tài khoản khách hàng */}
-              {userRole === 'user' && (
-                <div className="p-4 rounded-card bg-[#26356B] text-white border border-[#1B274F] shadow-card flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold text-white flex items-center gap-1.5">
-                        <ShieldCheck size={14} className="text-[#C9D2F5]" />
-                        {locale === 'en' ? 'Account Settings & Security' : 'Cài Đặt Tài Khoản & Bảo Mật'}
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-white/80">
-                      {locale === 'en'
-                        ? 'Address Book, Refund Bank Account, Password, Sessions & 3D Privacy.'
-                        : 'Sổ Địa Chỉ nhận hàng, Ngân hàng hoàn tiền, Đổi mật khẩu, Phiên đăng nhập & Quyền riêng tư 3D.'}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onClose();
-                      navigate('/settings');
-                    }}
-                    className="px-3.5 py-2 rounded-control bg-white text-[#26356B] hover:bg-[#F1ECE2] active:scale-98 text-xs font-bold flex items-center justify-center gap-1.5 shrink-0 transition-all cursor-pointer"
-                  >
-                    <span>{locale === 'en' ? 'Open Settings' : 'Mở Cài Đặt'}</span>
-                    <ChevronRight size={14} />
-                  </button>
-                </div>
-              )}
-
               {/* Mini Atelier Membership Shortcut Card */}
               <button
                 type="button"
@@ -571,25 +544,85 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                 </div>
               </div>
 
-              {/* Shortcut to Notification & 3D Privacy in /settings */}
+              {/* Cài Đặt Tài Khoản & Bảo Mật: 3 lối tắt rạch ròi tới /settings?tab=* */}
               {userRole === 'user' && (
-                <button
-                  type="button"
-                  onClick={() => openSettingsTab('privacy')}
-                  className="w-full p-3.5 rounded-2xl bg-slate-50 hover:bg-slate-100 border border-slate-200 flex items-center justify-between text-left cursor-pointer transition-colors"
-                >
-                  <div>
-                    <span className="text-[11px] font-black uppercase text-slate-900 tracking-wider block">
-                      {t('profileW1.settingsTitle')}
+                <div className="rounded-2xl bg-white border border-slate-200 overflow-hidden shadow-2xs">
+                  <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                    <span className="text-[11px] font-black uppercase text-slate-800 tracking-wider">
+                      {locale === 'en' ? 'Account Settings & Security' : 'Cài Đặt Tài Khoản & Bảo Mật'}
                     </span>
-                    <span className="text-[11px] text-slate-600 font-medium">
-                      {locale === 'en'
-                        ? 'Manage order notifications, ease fit preferences & 3D Zero-Retention privacy'
-                        : 'Quản lý thông báo đơn hàng, độ ôm trang phục & quyền riêng tư dữ liệu 3D'}
+                    <span className="text-[10px] font-semibold text-slate-500">
+                      {locale === 'en' ? 'Quick shortcuts' : 'Truy cập nhanh'}
                     </span>
                   </div>
-                  <ChevronRight size={16} className="text-slate-500 shrink-0" />
-                </button>
+
+                  <div className="divide-y divide-slate-100">
+                    <button
+                      type="button"
+                      onClick={() => openSettingsTab('security')}
+                      className="w-full px-4 py-3 hover:bg-slate-50 flex items-center justify-between gap-3 text-left cursor-pointer transition-colors"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center shrink-0 border border-blue-200">
+                          <Lock size={15} />
+                        </div>
+                        <div className="min-w-0">
+                          <span className="text-xs font-bold text-slate-900 block">
+                            {locale === 'en' ? 'Security, Password & Login Sessions' : 'Bảo mật, Mật khẩu & Phiên đăng nhập'}
+                          </span>
+                          <span className="text-[11px] text-slate-500 block truncate">
+                            {locale === 'en' ? 'Update password, Google sign-in, device list' : 'Đổi mật khẩu, liên kết Google, quản lý thiết bị'}
+                          </span>
+                        </div>
+                      </div>
+                      <ChevronRight size={15} className="text-slate-400 shrink-0" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => openSettingsTab('bank')}
+                      className="w-full px-4 py-3 hover:bg-slate-50 flex items-center justify-between gap-3 text-left cursor-pointer transition-colors"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0 border border-emerald-200">
+                          <CreditCard size={15} />
+                        </div>
+                        <div className="min-w-0">
+                          <span className="text-xs font-bold text-slate-900 block">
+                            {locale === 'en' ? 'Refund Bank Account' : 'Ngân hàng nhận hoàn tiền'}
+                          </span>
+                          <span className="text-[11px] text-slate-500 block truncate">
+                            {locale === 'en' ? 'Manage payout bank details for order refunds' : 'Tài khoản nhận hoàn tiền khi hủy hoặc trả hàng'}
+                          </span>
+                        </div>
+                      </div>
+                      <ChevronRight size={15} className="text-slate-400 shrink-0" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => openSettingsTab('privacy')}
+                      className="w-full px-4 py-3 hover:bg-slate-50 flex items-center justify-between gap-3 text-left cursor-pointer transition-colors"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-700 flex items-center justify-center shrink-0 border border-indigo-200">
+                          <Bell size={15} />
+                        </div>
+                        <div className="min-w-0">
+                          <span className="text-xs font-bold text-slate-900 block">
+                            {t('profileW1.settingsTitle')}
+                          </span>
+                          <span className="text-[11px] text-slate-500 block truncate">
+                            {locale === 'en'
+                              ? 'Order notifications, fit ease preference & 3D Zero-Retention'
+                              : 'Thông báo đơn hàng, độ ôm mặc định & quyền riêng tư 3D'}
+                          </span>
+                        </div>
+                      </div>
+                      <ChevronRight size={15} className="text-slate-400 shrink-0" />
+                    </button>
+                  </div>
+                </div>
               )}
 
               <div className="p-3.5 rounded-2xl bg-white border-[1.5px] border-slate-300/85 flex items-center justify-between shadow-2xs">

@@ -199,11 +199,14 @@ describe('AI 3D Fallback — Calculator Estimator & 60s Timeout Guard', () => {
 });
 
 describe('Profile UX Consolidation & Shopee-Style Checkout Address Sync', () => {
-  it('TC-BF-05: CustomerProfileModal delegates editing & settings to /settings?tab=* without duplicate edit form', () => {
+  it('TC-BF-05: CustomerProfileModal separates Profile/Address shortcuts from Security/Bank/Privacy without bare /settings overlap', () => {
     const modalSrc = readRel('apps/web/src/features/ecommerce/CustomerProfileModal.tsx');
     assert.ok(modalSrc.includes('navigate(`/settings?tab=${tabKey}`)'));
+    assert.ok(!modalSrc.includes("navigate('/settings')"));
     assert.ok(modalSrc.includes("openSettingsTab('profile')"));
     assert.ok(modalSrc.includes("openSettingsTab('addresses')"));
+    assert.ok(modalSrc.includes("openSettingsTab('security')"));
+    assert.ok(modalSrc.includes("openSettingsTab('bank')"));
     assert.ok(modalSrc.includes("openSettingsTab('privacy')"));
     assert.ok(modalSrc.includes('defaultAddress'));
     assert.ok(!modalSrc.includes('<form onSubmit={handleSaveProfile}'));
