@@ -132,13 +132,92 @@ Cloudflare sẽ in ra một đường link HTTPS dạng:
 
 ---
 
-## Bước 6 — Cách Tắt/Bật Khi Không Dùng Để Giữ `$100` Suốt 1 Năm
+## Bước 6 — Cách Tắt / Bật Web Khi Không Dùng (Cầm Tay Chỉ Việc Để Giữ `$100` Suốt 1 Năm)
 
-- **Khi test / thuyết trình xong:**
-  1. Vào **Azure Portal** → chọn VM `vm-fitvision3d` → bấm nút **Stop**.
-  2. Chờ tới khi mục *Status* hiện rõ **`Stopped (deallocated)`** → lúc này Azure **ngừng tính tiền giờ VM (`$0/giờ`)**.
-  3. ⚠️ *Tuyệt đối không dùng lệnh `sudo shutdown` trong Ubuntu vì máy chỉ tắt OS chứ Azure vẫn tính tiền giờ giữ RAM!*
-- **Trước buổi thuyết trình ~5 phút:**
-  1. Vào **Azure Portal** → bấm **Start**.
-  2. Đợi ~1–2 phút cho VM khởi động xong toàn bộ Docker containers (`restart: unless-stopped`), rồi SSH chạy lại `./cloudflared tunnel --url http://localhost:80` (nếu dùng Quick Tunnel). Dữ liệu database PostgreSQL và weights AI vẫn còn nguyên vẹn 100%!
+### 1. Tìm đúng màn hình Máy ảo (tránh nhầm sang trang IP!)
+> [!WARNING]
+> Trong `rg-fitvision3d` có 2 tài nguyên tên gần giống nhau:
+> - **`vm-fitvision3d-ip`** (Type: *Public IP address*) → **KHÔNG có nút Stop**.
+> - **`vm-fitvision3d`** (Type: *Virtual machine*) → **MỚI CÓ nút Start / Restart / Stop**.
+
+Cách mở đúng máy ảo:
+1. Vào **Azure Portal** (`https://portal.azure.com`).
+2. Ở ô tìm kiếm trên cùng, gõ **`vm-fitvision3d`** → bấm vào dòng có chữ nhỏ bên dưới là **`Virtual machine`** (biểu tượng màn hình máy tính). Hoặc bấm vào **Resource groups** → **`rg-fitvision3d`** → chọn **`vm-fitvision3d`** (Type = *Virtual machine*).
+3. Ở menu bên trái, đảm bảo đang đứng tại mục **`Overview`**. Thanh công cụ ngang trên cùng sẽ có: **Connect | Start | Restart | Stop** *(nếu màn hình nhỏ bị ẩn bớt, bấm dấu **`...`** ở cuối thanh công cụ để thấy nút **Stop**)*.
+
+### 2. Khi KHÔNG DÙNG NỮA (Tắt hẳn về `$0/giờ`)
+1. Ở cửa sổ terminal đang chạy `./cloudflared tunnel ...`: nhấn **`Ctrl + C`** để đóng tunnel.
+2. Trên Azure Portal tại màn hình **`Overview`** của **`vm-fitvision3d`**: bấm **Stop** → **Yes / OK**.
+3. Đợi ~1 phút rồi bấm **Refresh** trên trang Overview, nhìn mục **Status** hiện rõ **`Stopped (deallocated)`** là xong.
+4. ⚠️ *Tuyệt đối không tắt bằng lệnh `sudo shutdown` trong Ubuntu vì máy chỉ tắt OS chứ Azure vẫn tính tiền giữ RAM!*
+5. *(Dữ liệu PostgreSQL và 800 MB model AI nằm trên ổ cứng `64 GiB`, nên tắt đi hoàn toàn không bị mất.)*
+
+### 3. Khi MUỐN BẬT LẠI WEB (Trước khi test / thuyết trình ~5 phút)
+1. Vào lại **`vm-fitvision3d`** → bấm **Start** → đợi ~1–2 phút cho *Status* thành **`Running`**.
+2. Kiểm tra mục **Public IP address** trên màn hình *Overview* xem có đổi IP mới không (Azure thường đổi IP sau khi `deallocated`).
+3. Mở **Windows Terminal / PowerShell**, SSH vào VM bằng IP hiện tại:
+   ```powershell
+   ssh -i "$HOME\Downloads\vm-fitvision3d_key.pem" azureuser@<IP_PUBLIC_HIEN_TAI>
+   ```
+4. Vì `docker-compose.yml` đã đặt `restart: unless-stopped`, toàn bộ 7 container tự bật lại theo VM. Bạn kiểm tra nhanh:
+   ```bash
+   cd ~/C1SE.12-FitVision3D
+   docker compose -f infra/docker-compose.yml ps
+   ```
+5. Bật lại HTTPS Tunnel miễn phí:
+   ```bash
+   ./cloudflared tunnel --url http://localhost:80
+   ```
+   - Cloudflare in ra link mới dạng `https://xxxx.trycloudflare.com`.
+   - Nếu cần đăng nhập/cookie & checkout ổn định với link mới, mở `infra/.env` sửa dòng `CLIENT_ORIGIN=https://xxxx.trycloudflare.com`, rồi chạy:
+     ```bash
+     docker compose -f infra/docker-compose.yml --env-file infra/.env up -d api-gateway auth-service commerce-service measurement-assistant-service
+     ```
+   - Nếu có dùng **Google Login**, cần thêm link mới vào *Authorized JavaScript origins* trên Google Cloud Console *(hoặc dùng tên miền `.me` miễn phí từ GitHub Student Pack + Cloudflare Zero Trust Tunnel để link không bao giờ đổi)*.
+
+---
+
+## Bước 7 — Chia Sẻ Cho Nhóm Tự Cập Nhật Code & Bật/Tắt VM (Không Cần Bạn Sửa Tay)
+
+Không cần đưa mật khẩu tài khoản Azure/Microsoft cá nhân cho người khác. Có 3 cách phối hợp an toàn cho nhóm:
+
+### Cách 1: Tự động Deploy bằng GitHub Actions (Khuyên dùng — Bạn cùng nhóm chỉ cần `git push`)
+Repo đã có sẵn workflow [`.github/workflows/deploy-azure-vm.yml`](../.github/workflows/deploy-azure-vm.yml) và script [`scripts/vm-update.sh`](../scripts/vm-update.sh).
+1. Bạn vào GitHub repo `le-van-thang/C1SE.12-FitVision3D` → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**, tạo 3 secrets:
+   - `AZURE_VM_HOST`: IP Public hiện tại của `vm-fitvision3d` *(cần cập nhật lại secret này nếu IP VM đổi sau khi Stop/Start; hoặc dùng static IP / DNS)*.
+   - `AZURE_VM_USER`: `azureuser`
+   - `AZURE_VM_SSH_KEY`: toàn bộ nội dung file `.pem` (`vm-fitvision3d_key.pem`).
+2. Từ đó, mỗi khi bất kỳ thành viên nào push code lên nhánh `refactor/microservices-architecture` (hoặc bấm nút **Run workflow** trong tab **Actions** trên GitHub), GitHub sẽ tự SSH vào VM chạy `bash scripts/vm-update.sh` để pull code và rebuild tự động.
+
+### Cách 2: Thêm SSH Key cho bạn cùng nhóm chạy 1 lệnh trên VM
+1. Bảo bạn cùng nhóm gửi file public key trên máy họ (nội dung `cat ~/.ssh/id_ed25519.pub` hoặc tạo mới bằng `ssh-keygen`).
+2. Bạn SSH vào VM và nối key đó vào danh sách được phép truy cập:
+   ```bash
+   echo "ssh-ed25519 AAAA...ten-key-cua-ban..." >> ~/.ssh/authorized_keys
+   ```
+3. Khi code xong và push lên GitHub, bạn của bạn tự SSH vào VM và chỉ cần gõ đúng **1 lệnh**:
+   ```bash
+   cd ~/C1SE.12-FitVision3D && bash scripts/vm-update.sh
+   ```
+   *(Hoặc rebuild riêng 1–2 service cho nhanh, ví dụ: `bash scripts/vm-update.sh web commerce-service`.)*
+
+### Cách 3: Cho đồng đội tự bấm Start/Stop VM mà không thấy tài khoản `$100`
+1. Vào **Azure Portal** → **Resource groups** → **`rg-fitvision3d`** → menu trái chọn **Access control (IAM)**.
+2. Bấm **+ Add** → **Add role assignment** → chọn role **`Virtual Machine Contributor`** → **Next** → **+ Select members** → nhập email Microsoft của đồng đội → **Review + assign**.
+3. Đồng đội chỉ bật/tắt được đúng VM trong `rg-fitvision3d`, hoàn toàn không xem được ví `$100` hay tài khoản cá nhân của bạn.
+
+---
+
+## Bước 8 — Bản Đồ Model AI SMPLer-X vs Các File Công Thức Trong Dự Án
+
+Để tránh nhầm lẫn khi nhóm hỏi *"đang chạy Model AI thật hay công thức tính tay?"*:
+
+| Thành phần | Đang chạy lúc quét 3D? | Vị trí file | Vai trò thực tế |
+| :--- | :--- | :--- | :--- |
+| **Detector người (Faster R-CNN)** | ✅ **Đang chạy** | `services/ai-worker/run_measurement.py` | Phát hiện khung người toàn thân trong ảnh |
+| **Model AI SMPLer-X S32 (ViTPose)** | ✅ **Đang chạy** | `services/ai-worker/app.py`, `run_measurement.py`, `main/SMPLer_X.py` | Suy luận vector hình thể 3D `betas` từ ảnh thật |
+| **Đo cắt lát lưới 3D SMPL-X (10.475 đỉnh)** | ✅ **Đang chạy** | `run_measurement.py` (`compute_measurements`), `data/SHAPY/.../body_measurements.py` | Tối ưu `Adam 70 bước` + cắt mặt phẳng lưới 3D lấy 13 số đo ISO 8559 |
+| **Công thức gợi ý Size Áo/Quần** | ✅ **Đang chạy** | `services/ai-worker/garment_sizing.py`, `apps/web/src/utils/garmentSizeCalculator.ts` | Quy đổi 13 số đo cm thành size S/M/L/XL (Á/US/EU/UK) |
+| **Công thức 2D cũ (Ramanujan / Volume Penalty)** | ❌ **Không còn dùng** | `apps/web/src/features/anthropometry/calculator.ts`, `apps/web/src/core/biometrics/ramanujanEllipse.ts` | Code 2D cũ trước khi nâng cấp lên SMPLer-X; không còn được import trong luồng quét |
+
 
