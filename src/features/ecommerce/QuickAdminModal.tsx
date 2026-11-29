@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useOrders } from '@/context/OrderContext';
+import { useI18n } from '@/i18n';
 import type { OrderStatus } from './types';
 
 interface QuickAdminModalProps {
@@ -28,6 +29,7 @@ interface QuickAdminModalProps {
 }
 
 export const QuickAdminModal: React.FC<QuickAdminModalProps> = ({ isOpen, onClose }) => {
+  const { t } = useI18n();
   const { profiles, stores, approveStore, rejectStore, switchDemoRole } = useAuth();
   const { orders, updateOrderStatus, cancelOrder } = useOrders();
   const [activeTab, setActiveTab] = useState<'users' | 'stores' | 'orders' | 'system'>('users');
@@ -43,11 +45,11 @@ export const QuickAdminModal: React.FC<QuickAdminModalProps> = ({ isOpen, onClos
   };
 
   const mockUsersList = [
-    { id: 'u-1', name: 'Lê Văn Thắng', email: 'thang.le@fitvision3d.com', role: 'Khách hàng', status: 'Hoạt động', joinDate: '10/11/2026' },
-    { id: 'u-2', name: 'Nguyễn Văn Long (Sartoria Shop)', email: 'long.owner@sartoria.vn', role: 'Chủ shop B2B', status: 'Hoạt động', joinDate: '08/11/2026' },
-    { id: 'u-3', name: 'TS. Lê Minh Thái', email: 'admin@fitvision3d.com', role: 'Quản trị viên sàn', status: 'Hoạt động', joinDate: '01/10/2026' },
-    { id: 'u-4', name: 'Trần Thị Mai', email: 'mai.tran@gmail.com', role: 'Khách hàng', status: 'Hoạt động', joinDate: '11/11/2026' },
-    { id: 'u-5', name: 'Hoàng Minh Quân (Sartoria Hà Nội)', email: 'quan.hm@sartoriahanoi.vn', role: 'Chủ shop B2B', status: 'Chờ duyệt', joinDate: '12/11/2026' },
+    { id: 'u-1', name: 'Lê Văn Thắng', email: 'thang.le@fitvision3d.com', roleType: 'customer' as const, role: t('quickAdminW3.roleCustomer'), status: t('quickAdminW3.statusActive'), joinDate: '10/11/2026' },
+    { id: 'u-2', name: 'Nguyễn Văn Long (Sartoria Shop)', email: 'long.owner@sartoria.vn', roleType: 'shop' as const, role: t('quickAdminW3.roleShopOwner'), status: t('quickAdminW3.statusActive'), joinDate: '08/11/2026' },
+    { id: 'u-3', name: 'TS. Lê Minh Thái', email: 'admin@fitvision3d.com', roleType: 'admin' as const, role: t('quickAdminW3.roleAdmin'), status: t('quickAdminW3.statusActive'), joinDate: '01/10/2026' },
+    { id: 'u-4', name: 'Trần Thị Mai', email: 'mai.tran@gmail.com', roleType: 'customer' as const, role: t('quickAdminW3.roleCustomer'), status: t('quickAdminW3.statusActive'), joinDate: '11/11/2026' },
+    { id: 'u-5', name: 'Hoàng Minh Quân (Sartoria Hà Nội)', email: 'quan.hm@sartoriahanoi.vn', roleType: 'shop' as const, role: t('quickAdminW3.roleShopOwner'), status: t('quickAdminW3.statusPending'), joinDate: '12/11/2026' },
   ];
 
   const pendingStoresList = [
@@ -56,18 +58,18 @@ export const QuickAdminModal: React.FC<QuickAdminModalProps> = ({ isOpen, onClos
       brandName: 'Sartoria Hà Nội',
       owner: 'Hoàng Minh Quân',
       phone: '0988 123 456',
-      specialty: 'Vest & Blazer Phom Ý Chuẩn Size 3D',
+      specialty: t('quickAdminW3.specialty1'),
       status: 'PENDING',
-      date: 'Hôm nay, 14:20',
+      date: t('quickAdminW3.dateToday'),
     },
     {
       id: 'store-102',
       brandName: 'Atelier Lụa Tự Nhiên Sài Gòn',
       owner: 'Nguyễn Bích Ngọc',
       phone: '0912 345 678',
-      specialty: 'Đầm Lụa Tơ Tằm & Áo Dài Cao Cấp',
+      specialty: t('quickAdminW3.specialty2'),
       status: 'PENDING',
-      date: 'Hôm qua, 09:15',
+      date: t('quickAdminW3.dateYesterday'),
     },
   ];
 
@@ -91,14 +93,14 @@ export const QuickAdminModal: React.FC<QuickAdminModalProps> = ({ isOpen, onClos
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-base font-extrabold tracking-tight">
-                  Bảng Quản Trị Hệ Thống FitVision 3D
+                  {t('quickAdminW3.title')}
                 </h2>
                 <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/40">
-                  Phân Quyền Admin
+                  {t('quickAdminW3.adminBadge')}
                 </span>
               </div>
               <p className="text-xs text-indigo-200">
-                Quản lý tài khoản người dùng, phê duyệt đối tác gian hàng và giám sát hệ thống
+                {t('quickAdminW3.subtitle')}
               </p>
             </div>
           </div>
@@ -107,9 +109,9 @@ export const QuickAdminModal: React.FC<QuickAdminModalProps> = ({ isOpen, onClos
             <a
               href="/admin"
               className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-bold flex items-center gap-1.5 border border-white/20 transition-colors"
-              title="Mở toàn màn hình cổng admin"
+              title={t('quickAdminW3.openFullPortalTitle')}
             >
-              <span>Cổng Admin Đầy Đủ</span>
+              <span>{t('quickAdminW3.openFullPortal')}</span>
               <ExternalLink size={13} />
             </a>
             <button
@@ -142,7 +144,7 @@ export const QuickAdminModal: React.FC<QuickAdminModalProps> = ({ isOpen, onClos
             }`}
           >
             <Users size={15} />
-            <span>Quản Lý Tài Khoản (5)</span>
+            <span>{t('quickAdminW3.tabUsers', { count: 5 })}</span>
           </button>
 
           <button
@@ -155,7 +157,7 @@ export const QuickAdminModal: React.FC<QuickAdminModalProps> = ({ isOpen, onClos
             }`}
           >
             <Store size={15} />
-            <span>Phê Duyệt Gian Hàng ({pendingStoresList.length} chờ duyệt)</span>
+            <span>{t('quickAdminW3.tabStores', { count: pendingStoresList.length })}</span>
           </button>
 
           <button
@@ -168,7 +170,7 @@ export const QuickAdminModal: React.FC<QuickAdminModalProps> = ({ isOpen, onClos
             }`}
           >
             <ShoppingBag size={15} />
-            <span>Đơn Hàng Toàn Sàn ({orders.length})</span>
+            <span>{t('quickAdminW3.tabOrders', { count: orders.length })}</span>
           </button>
 
           <button
@@ -181,7 +183,7 @@ export const QuickAdminModal: React.FC<QuickAdminModalProps> = ({ isOpen, onClos
             }`}
           >
             <Activity size={15} />
-            <span>Giám Sát 3D & Máy Chủ</span>
+            <span>{t('quickAdminW3.tabSystem')}</span>
           </button>
         </div>
 
@@ -198,12 +200,12 @@ export const QuickAdminModal: React.FC<QuickAdminModalProps> = ({ isOpen, onClos
                     type="text"
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
-                    placeholder="Tìm theo tên hoặc email người dùng..."
+                    placeholder={t('quickAdminW3.searchUsersPlaceholder')}
                     className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-stone-300 focus:outline-none focus:border-indigo-600 bg-stone-50"
                   />
                 </div>
                 <div className="text-xs text-stone-500 font-medium">
-                  Tổng: <strong className="text-stone-800">5 tài khoản</strong>
+                  {t('quickAdminW3.totalLabel')} <strong className="text-stone-800">{t('quickAdminW3.totalAccounts', { count: 5 })}</strong>
                 </div>
               </div>
 
@@ -211,11 +213,11 @@ export const QuickAdminModal: React.FC<QuickAdminModalProps> = ({ isOpen, onClos
                 <table className="w-full text-left text-xs">
                   <thead className="bg-stone-100 text-stone-700 font-extrabold border-b border-stone-200">
                     <tr>
-                      <th className="py-2.5 px-3">Người Dùng</th>
+                      <th className="py-2.5 px-3">{t('quickAdminW3.colUser')}</th>
                       <th className="py-2.5 px-3">Email</th>
-                      <th className="py-2.5 px-3">Vai Trò</th>
-                      <th className="py-2.5 px-3">Trạng Thái</th>
-                      <th className="py-2.5 px-3 text-right">Tác Vụ Admin</th>
+                      <th className="py-2.5 px-3">{t('quickAdminW3.colRole')}</th>
+                      <th className="py-2.5 px-3">{t('quickAdminW3.colStatus')}</th>
+                      <th className="py-2.5 px-3 text-right">{t('quickAdminW3.colActions')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-stone-200">
@@ -229,9 +231,9 @@ export const QuickAdminModal: React.FC<QuickAdminModalProps> = ({ isOpen, onClos
                         </td>
                         <td className="py-2.5 px-3">
                           <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
-                            u.role === 'Quản trị viên sàn'
+                            u.roleType === 'admin'
                               ? 'bg-indigo-100 text-indigo-900 border border-indigo-300'
-                              : u.role === 'Chủ shop B2B'
+                              : u.roleType === 'shop'
                               ? 'bg-amber-100 text-amber-900 border border-amber-300'
                               : 'bg-blue-100 text-blue-900 border border-blue-300'
                           }`}>
@@ -247,19 +249,19 @@ export const QuickAdminModal: React.FC<QuickAdminModalProps> = ({ isOpen, onClos
                         <td className="py-2.5 px-3 text-right space-x-1.5">
                           <button
                             type="button"
-                            onClick={() => showNotification(`Đã phân lại quyền tài khoản ${u.name}`)}
+                            onClick={() => showNotification(t('quickAdminW3.notifyRoleUpdated', { name: u.name }))}
                             className="px-2 py-1 rounded bg-stone-100 hover:bg-stone-200 text-stone-700 text-[11px] font-bold border border-stone-300 cursor-pointer"
                           >
-                            Đổi Quyền
+                            {t('quickAdminW3.changeRoleBtn')}
                           </button>
                           <button
                             type="button"
-                            onClick={() => showNotification(`Đã cập nhật trạng thái bảo mật cho ${u.name}`)}
+                            onClick={() => showNotification(t('quickAdminW3.notifySecurityUpdated', { name: u.name }))}
                             className="px-2 py-1 rounded bg-stone-100 hover:bg-rose-50 text-stone-600 hover:text-rose-600 text-[11px] font-bold border border-stone-300 cursor-pointer"
-                            title="Khóa/Mở tài khoản"
+                            title={t('quickAdminW3.lockTooltip')}
                           >
                             <Lock size={12} className="inline mr-0.5" />
-                            Khóa
+                            {t('quickAdminW3.lockBtn')}
                           </button>
                         </td>
                       </tr>
@@ -274,8 +276,8 @@ export const QuickAdminModal: React.FC<QuickAdminModalProps> = ({ isOpen, onClos
           {activeTab === 'stores' && (
             <div className="space-y-4">
               <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-center justify-between">
-                <span>Hiện có <strong>2 gian hàng</strong> đang nộp hồ sơ xin mở shop B2B trên FitVision 3D.</span>
-                <span className="font-bold text-[11px] text-amber-700">Yêu cầu kiểm tra bảng size và hồ sơ đối tác</span>
+                <span>{t('quickAdminW3.pendingStoresBanner', { count: pendingStoresList.length })}</span>
+                <span className="font-bold text-[11px] text-amber-700">{t('quickAdminW3.pendingStoresHint')}</span>
               </div>
 
               <div className="space-y-3">
@@ -287,40 +289,40 @@ export const QuickAdminModal: React.FC<QuickAdminModalProps> = ({ isOpen, onClos
                           {st.brandName}
                         </h4>
                         <p className="text-xs text-stone-600 mt-0.5">
-                          Đại diện: <strong>{st.owner}</strong> • SĐT: <span className="font-mono">{st.phone}</span>
+                          {t('quickAdminW3.repLabel')} <strong>{st.owner}</strong> • {t('quickAdminW3.phoneLabel')} <span className="font-mono">{st.phone}</span>
                         </p>
                         <p className="text-xs text-indigo-700 font-semibold mt-1">
-                          Chuyên môn: {st.specialty}
+                          {t('quickAdminW3.specialtyLabel')} {st.specialty}
                         </p>
                       </div>
 
                       <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-extrabold">
-                        Chờ Admin duyệt
+                        {t('quickAdminW3.pendingApprovalBadge')}
                       </span>
                     </div>
 
                     <div className="flex items-center justify-end gap-2 pt-2 border-t border-stone-200">
                       <button
                         type="button"
-                        onClick={() => showNotification(`Đã gửi yêu cầu bổ sung hồ sơ tới ${st.brandName}`)}
+                        onClick={() => showNotification(t('quickAdminW3.notifyRequestDocs', { brand: st.brandName }))}
                         className="px-3 py-1.5 rounded-lg bg-stone-200 hover:bg-stone-300 text-stone-800 font-bold text-xs cursor-pointer"
                       >
-                        Yêu Cầu Bổ Sung
+                        {t('quickAdminW3.requestDocsBtn')}
                       </button>
                       <button
                         type="button"
-                        onClick={() => showNotification(`Đã từ chối cấp phép gian hàng ${st.brandName}`)}
+                        onClick={() => showNotification(t('quickAdminW3.notifyRejectedStore', { brand: st.brandName }))}
                         className="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs cursor-pointer"
                       >
-                        Từ Chối
+                        {t('quickAdminW3.rejectBtn')}
                       </button>
                       <button
                         type="button"
-                        onClick={() => showNotification(`ĐÃ PHÊ DUYỆT THÀNH CÔNG gian hàng ${st.brandName}!`)}
+                        onClick={() => showNotification(t('quickAdminW3.notifyApprovedStore', { brand: st.brandName }))}
                         className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-sm flex items-center gap-1.5 cursor-pointer"
                       >
                         <Check size={14} strokeWidth={2.5} />
-                        <span>Phê Duyệt Gian Hàng</span>
+                        <span>{t('quickAdminW3.approveStoreBtn')}</span>
                       </button>
                     </div>
                   </div>
@@ -335,25 +337,25 @@ export const QuickAdminModal: React.FC<QuickAdminModalProps> = ({ isOpen, onClos
               {/* Stats Overview */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                 <div className="p-3 rounded-xl bg-blue-50 border border-blue-200">
-                  <span className="text-[10px] font-bold text-blue-700 uppercase block">TỔNG ĐƠN HÀNG</span>
-                  <span className="text-xl font-black text-blue-950 mt-0.5 block">{orders.length} đơn</span>
+                  <span className="text-[10px] font-bold text-blue-700 uppercase block">{t('quickAdminW3.kpiTotalOrders')}</span>
+                  <span className="text-xl font-black text-blue-950 mt-0.5 block">{t('quickAdminW3.ordersCountUnit', { count: orders.length })}</span>
                 </div>
                 <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
-                  <span className="text-[10px] font-bold text-emerald-700 uppercase block">DOANH THU TOÀN SÀN</span>
+                  <span className="text-[10px] font-bold text-emerald-700 uppercase block">{t('quickAdminW3.kpiPlatformRevenue')}</span>
                   <span className="text-base font-black text-emerald-950 mt-0.5 block font-mono">
                     {orders.reduce((sum, o) => sum + o.total_amount, 0).toLocaleString('vi-VN')} ₫
                   </span>
                 </div>
                 <div className="p-3 rounded-xl bg-amber-50 border border-amber-200">
-                  <span className="text-[10px] font-bold text-amber-700 uppercase block">CHỜ XỬ LÝ</span>
+                  <span className="text-[10px] font-bold text-amber-700 uppercase block">{t('quickAdminW3.kpiPending')}</span>
                   <span className="text-xl font-black text-amber-950 mt-0.5 block">
-                    {orders.filter((o) => o.status === 'pending').length} đơn
+                    {t('quickAdminW3.ordersCountUnit', { count: orders.filter((o) => o.status === 'pending').length })}
                   </span>
                 </div>
                 <div className="p-3 rounded-xl bg-indigo-50 border border-indigo-200">
-                  <span className="text-[10px] font-bold text-indigo-700 uppercase block">ĐANG GIAO</span>
+                  <span className="text-[10px] font-bold text-indigo-700 uppercase block">{t('quickAdminW3.kpiShipping')}</span>
                   <span className="text-xl font-black text-indigo-950 mt-0.5 block">
-                    {orders.filter((o) => o.status === 'shipping').length} đơn
+                    {t('quickAdminW3.ordersCountUnit', { count: orders.filter((o) => o.status === 'shipping').length })}
                   </span>
                 </div>
               </div>
@@ -361,12 +363,12 @@ export const QuickAdminModal: React.FC<QuickAdminModalProps> = ({ isOpen, onClos
               {/* Status Filters */}
               <div className="flex gap-1.5 overflow-x-auto scrollbar-none pb-1">
                 {[
-                  { id: 'all', label: 'Tất cả' },
-                  { id: 'pending', label: 'Chờ duyệt' },
-                  { id: 'confirmed', label: 'Đã xác nhận' },
-                  { id: 'shipping', label: 'Đang giao' },
-                  { id: 'completed', label: 'Hoàn thành' },
-                  { id: 'cancelled', label: 'Đã hủy' },
+                  { id: 'all', label: t('quickAdminW3.filterAll') },
+                  { id: 'pending', label: t('quickAdminW3.filterPending') },
+                  { id: 'confirmed', label: t('quickAdminW3.filterConfirmed') },
+                  { id: 'shipping', label: t('quickAdminW3.filterShipping') },
+                  { id: 'completed', label: t('quickAdminW3.filterCompleted') },
+                  { id: 'cancelled', label: t('quickAdminW3.filterCancelled') },
                 ].map((f) => (
                   <button
                     key={f.id}
@@ -391,15 +393,15 @@ export const QuickAdminModal: React.FC<QuickAdminModalProps> = ({ isOpen, onClos
                     const getBadge = () => {
                       switch (order.status) {
                         case 'pending':
-                          return { label: '⏳ Chờ duyệt', cls: 'bg-amber-100 text-amber-900 border-amber-300' };
+                          return { label: t('quickAdminW3.badgePending'), cls: 'bg-amber-100 text-amber-900 border-amber-300' };
                         case 'confirmed':
-                          return { label: '✓ Đã xác nhận', cls: 'bg-blue-100 text-blue-900 border-blue-300' };
+                          return { label: t('quickAdminW3.badgeConfirmed'), cls: 'bg-blue-100 text-blue-900 border-blue-300' };
                         case 'shipping':
-                          return { label: '🚚 Đang giao', cls: 'bg-purple-100 text-purple-900 border-purple-300' };
+                          return { label: t('quickAdminW3.badgeShipping'), cls: 'bg-purple-100 text-purple-900 border-purple-300' };
                         case 'completed':
-                          return { label: '✓ Hoàn thành', cls: 'bg-emerald-100 text-emerald-900 border-emerald-300' };
+                          return { label: t('quickAdminW3.badgeCompleted'), cls: 'bg-emerald-100 text-emerald-900 border-emerald-300' };
                         case 'cancelled':
-                          return { label: '✕ Đã hủy', cls: 'bg-rose-100 text-rose-900 border-rose-300' };
+                          return { label: t('quickAdminW3.badgeCancelled'), cls: 'bg-rose-100 text-rose-900 border-rose-300' };
                         default:
                           return { label: order.status, cls: 'bg-stone-100 text-stone-800 border-stone-300' };
                       }
@@ -432,16 +434,16 @@ export const QuickAdminModal: React.FC<QuickAdminModalProps> = ({ isOpen, onClos
                         {/* Order Items & Shop */}
                         <div className="text-[11px] text-stone-600 flex flex-wrap items-center justify-between gap-2 bg-white p-2 rounded-xl border border-stone-200">
                           <div>
-                            <span className="text-stone-400">Gian hàng:</span>{' '}
+                            <span className="text-stone-400">{t('quickAdminW3.storeLabel')}</span>{' '}
                             <strong className="text-amber-800">{order.store_name}</strong>
                             {' · '}
-                            <span className="text-stone-400">Sản phẩm:</span>{' '}
+                            <span className="text-stone-400">{t('quickAdminW3.productsLabel')}</span>{' '}
                             <span className="font-semibold text-stone-800">
                               {order.items.map((i) => `${i.product.name} (${i.variant.size_label} x${i.quantity})`).join(', ')}
                             </span>
                           </div>
                           <span className="text-[10px] font-bold text-blue-700">
-                            {order.payment_status === 'paid' ? '🌐 PayPal Đã Trả' : '⏳ PayPal Chờ TT'}
+                            {order.payment_status === 'paid' ? t('quickAdminW3.paypalPaid') : t('quickAdminW3.paypalPending')}
                           </span>
                         </div>
 
@@ -452,11 +454,11 @@ export const QuickAdminModal: React.FC<QuickAdminModalProps> = ({ isOpen, onClos
                               type="button"
                               onClick={() => {
                                 updateOrderStatus(order.id, 'confirmed');
-                                showNotification(`Đã duyệt đơn ${order.id}`);
+                                showNotification(t('quickAdminW3.notifyOrderApproved', { id: order.id }));
                               }}
                               className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-[11px] cursor-pointer"
                             >
-                              Duyệt Đơn
+                              {t('quickAdminW3.approveOrderBtn')}
                             </button>
                           )}
 
@@ -465,12 +467,12 @@ export const QuickAdminModal: React.FC<QuickAdminModalProps> = ({ isOpen, onClos
                               type="button"
                               onClick={() => {
                                 updateOrderStatus(order.id, 'shipping');
-                                showNotification(`Đã bàn giao đơn ${order.id} cho shipper`);
+                                showNotification(t('quickAdminW3.notifyOrderShipped', { id: order.id }));
                               }}
                               className="px-2.5 py-1 rounded-lg bg-purple-600 hover:bg-purple-700 text-white font-bold text-[11px] cursor-pointer flex items-center gap-1"
                             >
                               <Truck size={12} />
-                              <span>Giao Hàng</span>
+                              <span>{t('quickAdminW3.shipOrderBtn')}</span>
                             </button>
                           )}
 
@@ -479,11 +481,11 @@ export const QuickAdminModal: React.FC<QuickAdminModalProps> = ({ isOpen, onClos
                               type="button"
                               onClick={() => {
                                 updateOrderStatus(order.id, 'completed');
-                                showNotification(`Đơn ${order.id} đã hoàn thành`);
+                                showNotification(t('quickAdminW3.notifyOrderCompleted', { id: order.id }));
                               }}
                               className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] cursor-pointer"
                             >
-                              Đã Giao Xong
+                              {t('quickAdminW3.completeOrderBtn')}
                             </button>
                           )}
 
@@ -491,14 +493,14 @@ export const QuickAdminModal: React.FC<QuickAdminModalProps> = ({ isOpen, onClos
                             <button
                               type="button"
                               onClick={() => {
-                                if (confirm(`Bạn có chắc muốn hủy đơn ${order.id}?`)) {
+                                if (confirm(t('quickAdminW3.confirmCancelOrder', { id: order.id }))) {
                                   cancelOrder(order.id);
-                                  showNotification(`Đã hủy đơn ${order.id}`);
+                                  showNotification(t('quickAdminW3.notifyOrderCancelled', { id: order.id }));
                                 }
                               }}
                               className="px-2 py-1 rounded-lg border border-rose-300 text-rose-600 hover:bg-rose-50 font-bold text-[11px] cursor-pointer"
                             >
-                              Hủy
+                              {t('quickAdminW3.cancelBtn')}
                             </button>
                           )}
                         </div>
@@ -514,45 +516,45 @@ export const QuickAdminModal: React.FC<QuickAdminModalProps> = ({ isOpen, onClos
             <div className="space-y-4">
               <div className="grid grid-cols-3 gap-3">
                 <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200">
-                  <span className="text-[10px] font-bold text-blue-700 uppercase block">LƯỢT QUÉT 3D ISO 8559</span>
+                  <span className="text-[10px] font-bold text-blue-700 uppercase block">{t('quickAdminW3.sysScansTitle')}</span>
                   <span className="text-xl font-black text-blue-950 mt-1 block">4,890</span>
-                  <span className="text-[10px] text-blue-600 mt-0.5 block">13 thông số trích xuất/lần</span>
+                  <span className="text-[10px] text-blue-600 mt-0.5 block">{t('quickAdminW3.sysScansSub')}</span>
                 </div>
 
                 <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200">
-                  <span className="text-[10px] font-bold text-emerald-700 uppercase block">BẢO MẬT ẢNH 100%</span>
+                  <span className="text-[10px] font-bold text-emerald-700 uppercase block">{t('quickAdminW3.sysPrivacyTitle')}</span>
                   <span className="text-xl font-black text-emerald-950 mt-1 block">Zero-Retention</span>
-                  <span className="text-[10px] text-emerald-600 mt-0.5 block">Xóa ảnh ngay sau xử lý</span>
+                  <span className="text-[10px] text-emerald-600 mt-0.5 block">{t('quickAdminW3.sysPrivacySub')}</span>
                 </div>
 
                 <div className="p-3.5 rounded-xl bg-purple-50 border border-purple-200">
-                  <span className="text-[10px] font-bold text-purple-700 uppercase block">ĐƠN HÀNG CHUẨN 3D</span>
-                  <span className="text-xl font-black text-purple-950 mt-1 block">342 đơn</span>
-                  <span className="text-[10px] text-purple-600 mt-0.5 block">Tỷ lệ vừa vặn 98.4%</span>
+                  <span className="text-[10px] font-bold text-purple-700 uppercase block">{t('quickAdminW3.sysOrders3dTitle')}</span>
+                  <span className="text-xl font-black text-purple-950 mt-1 block">{t('quickAdminW3.ordersCountUnit', { count: 342 })}</span>
+                  <span className="text-[10px] text-purple-600 mt-0.5 block">{t('quickAdminW3.sysOrders3dSub')}</span>
                 </div>
               </div>
 
               <div className="p-4 rounded-xl bg-stone-50 border border-stone-200 space-y-2">
                 <h4 className="font-extrabold text-xs text-stone-900">
-                  Trạng Thái Dịch Vụ Hệ Thống (Live Health)
+                  {t('quickAdminW3.liveHealthTitle')}
                 </h4>
                 <div className="space-y-1.5 text-xs">
                   <div className="flex items-center justify-between p-2 rounded-lg bg-white border border-stone-200">
                     <span className="font-medium text-stone-700">PostgreSQL Database (Docker port 5432)</span>
                     <span className="font-bold text-emerald-600 flex items-center gap-1">
-                      <span className="w-2 h-2 rounded-full bg-emerald-500" /> Sẵn sàng
+                      <span className="w-2 h-2 rounded-full bg-emerald-500" /> {t('quickAdminW3.healthReady')}
                     </span>
                   </div>
                   <div className="flex items-center justify-between p-2 rounded-lg bg-white border border-stone-200">
                     <span className="font-medium text-stone-700">FastAPI 3D Anthropometry Service (Port 5000)</span>
                     <span className="font-bold text-emerald-600 flex items-center gap-1">
-                      <span className="w-2 h-2 rounded-full bg-emerald-500" /> Hoạt động ổn định
+                      <span className="w-2 h-2 rounded-full bg-emerald-500" /> {t('quickAdminW3.healthStable')}
                     </span>
                   </div>
                   <div className="flex items-center justify-between p-2 rounded-lg bg-white border border-stone-200">
-                    <span className="font-medium text-stone-700">Trợ Lý Ảo Gemini 2.5 Fashion Assistant API</span>
+                    <span className="font-medium text-stone-700">{t('quickAdminW3.healthGeminiName')}</span>
                     <span className="font-bold text-emerald-600 flex items-center gap-1">
-                      <span className="w-2 h-2 rounded-full bg-emerald-500" /> Kết nối trực tiếp
+                      <span className="w-2 h-2 rounded-full bg-emerald-500" /> {t('quickAdminW3.healthConnected')}
                     </span>
                   </div>
                 </div>
@@ -565,14 +567,14 @@ export const QuickAdminModal: React.FC<QuickAdminModalProps> = ({ isOpen, onClos
         {/* Footer */}
         <div className="p-4 bg-stone-100 border-t border-stone-200 flex items-center justify-between flex-shrink-0">
           <span className="text-xs text-stone-500 font-medium">
-            FitVision 3D Capstone C1SE.12 • Phân luồng Quản Trị Viên Sàn
+            {t('quickAdminW3.footerNote')}
           </span>
           <button
             type="button"
             onClick={onClose}
             className="px-4 py-2 rounded-xl bg-stone-900 hover:bg-black text-white text-xs font-extrabold transition-colors cursor-pointer"
           >
-            Đóng Bảng Quản Trị
+            {t('quickAdminW3.closeBtn')}
           </button>
         </div>
 

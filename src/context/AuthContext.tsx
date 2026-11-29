@@ -13,6 +13,7 @@ import { authApi } from '@/services/authApi';
 import { adminApi } from '@/services/adminApi';
 import { showGlobalToast } from '@/components/common/GlobalToastHost';
 import { clearTransientStudioPrivacyState } from '@/utils/bodyProfileStorage';
+import { translate } from '@/i18n';
 
 const STORAGE_KEY_PROFILES = 'fv3d_auth_profiles_v1';
 const STORAGE_KEY_STORES = 'fv3d_auth_stores_v1';
@@ -301,7 +302,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const signIn = useCallback(
     async (emailInput: string, passwordInput = '', website_trap = '', adminOtp?: string) => {
       if (checkHoneypot(website_trap)) {
-        return { success: false, errorCode: 'BOT_DETECTED', error: 'Phát hiện hoạt động bot đáng ngờ (Honeypot Triggered).' };
+        return { success: false, errorCode: 'BOT_DETECTED', error: translate('authCtxW3.botDetected') };
       }
 
       const limit = RateLimiter.checkLimit('login', 5, 30);
@@ -309,7 +310,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return {
           success: false,
           errorCode: 'AUTH_RATE_LIMIT_EXCEEDED',
-          error: limit.message || `Đăng nhập quá 5 lần cho phép. Vui lòng thử lại sau ${limit.waitSeconds || 30} giây.`,
+          error: limit.message || translate('authCtxW3.loginRateLimit', { seconds: limit.waitSeconds || 30 }),
         };
       }
 
@@ -319,8 +320,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (res.success && res.data?.requiresAdmin2fa) {
         showGlobalToast({
           type: 'info',
-          title: 'Yêu cầu xác thực 2 lớp Admin',
-          message: res.data.message || 'Vui lòng nhập mã OTP 6 số vừa gửi về Gmail quản trị.',
+          title: translate('authCtxW3.admin2faTitle'),
+          message: res.data.message || translate('authCtxW3.admin2faMsg'),
         });
         return {
           success: false,
@@ -342,8 +343,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         syncMyStoreFromBackend(profile.id);
         showGlobalToast({
           type: 'success',
-          title: 'Đăng nhập thành công!',
-          message: `Chào mừng ${profile.full_name} quay lại FitVision 3D.`,
+          title: translate('authCtxW3.loginSuccessTitle'),
+          message: translate('authCtxW3.loginSuccessMsg', { name: profile.full_name }),
         });
         if (profile.role === 'admin') {
           navigate('/admin', { replace: true });
@@ -357,7 +358,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return {
           success: false,
           errorCode: 'AUTH_EMAIL_NOT_VERIFIED',
-          error: res.error.message || 'Tài khoản chưa được kích hoạt email.',
+          error: res.error.message || translate('authCtxW3.emailNotVerified'),
         };
       }
 
@@ -366,7 +367,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         errorCode: res.error?.code || 'NETWORK_ERROR',
         error:
           res.error?.message ||
-          'Không thể kết nối máy chủ xác thực. Vui lòng kiểm tra kết nối và thử lại.',
+          translate('authCtxW3.authServerUnavailable'),
       };
     },
     []
@@ -376,12 +377,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const register = useCallback(
     async (payload: RegisterPayload) => {
       if (checkHoneypot(payload.website_trap)) {
-        return { success: false, errorCode: 'BOT_DETECTED', error: 'Phát hiện bot tự động đăng ký (Honeypot Triggered).' };
+        return { success: false, errorCode: 'BOT_DETECTED', error: translate('authCtxW3.botRegisterDetected') };
       }
 
       const cleanFullName = (payload.fullName || '').trim();
       if (cleanFullName.length < 2) {
-        return { success: false, errorCode: 'AUTH_NAME_REQUIRED', error: 'Họ và tên phải có tối thiểu 2 ký tự.' };
+        return { success: false, errorCode: 'AUTH_NAME_REQUIRED', error: translate('authCtxW3.nameMinLength') };
       }
 
       const passResult = validatePassword(payload.password);
@@ -390,7 +391,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
 
       if (payload.confirmPassword !== undefined && payload.password !== payload.confirmPassword) {
-        return { success: false, errorCode: 'AUTH_PASSWORD_MISMATCH', error: 'Mật khẩu xác nhận không trùng khớp với mật khẩu đã nhập.' };
+        return { success: false, errorCode: 'AUTH_PASSWORD_MISMATCH', error: translate('authCtxW3.passwordMismatch') };
       }
 
       const limit = RateLimiter.checkLimit('register', 5, 30);
@@ -398,7 +399,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return {
           success: false,
           errorCode: 'AUTH_RATE_LIMIT_EXCEEDED',
-          error: limit.message || `Quá 5 lần đăng ký cho phép. Vui lòng đợi ${limit.waitSeconds || 30} giây trước khi thử lại.`,
+          error: limit.message || translate('authCtxW3.registerRateLimit', { seconds: limit.waitSeconds || 30 }),
         };
       }
 
@@ -413,12 +414,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (res.success) {
         showGlobalToast({
           type: 'info',
-          title: 'Đăng ký tài khoản thành công!',
-          message: 'Vui lòng kiểm tra hộp thư Gmail để lấy mã OTP kích hoạt.',
+          title: translate('authCtxW3.registerSuccessTitle'),
+          message: translate('authCtxW3.registerSuccessToastMsg'),
         });
         return {
           success: true,
-          message: res.data?.message || 'Đăng ký thành công! Hãy kiểm tra email để kích hoạt tài khoản.',
+          message: res.data?.message || translate('authCtxW3.registerSuccessMsg'),
           devOtp: res.data?.devOtp,
         };
       }
@@ -426,7 +427,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return {
         success: false,
         errorCode: res.error?.code,
-        error: res.error?.message || 'Đăng ký thất bại. Vui lòng thử lại.',
+        error: res.error?.message || translate('authCtxW3.registerFailed'),
       };
     },
     []
@@ -438,17 +439,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (res.success) {
       showGlobalToast({
         type: 'success',
-        title: 'Xác thực email thành công!',
-        message: 'Tài khoản đã được kích hoạt, bạn có thể đăng nhập ngay.',
+        title: translate('authCtxW3.verifySuccessTitle'),
+        message: translate('authCtxW3.verifySuccessToastMsg'),
       });
       return {
         success: true,
-        message: res.data?.message || 'Kích hoạt tài khoản thành công! Bạn có thể đăng nhập ngay.',
+        message: res.data?.message || translate('authCtxW3.verifySuccessMsg'),
       };
     }
     return {
       success: false,
-      error: res.error?.message || 'Kích hoạt thất bại. Vui lòng kiểm tra lại mã OTP.',
+      error: res.error?.message || translate('authCtxW3.verifyFailed'),
     };
   }, []);
 
@@ -458,13 +459,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (res.success) {
       return {
         success: true,
-        message: res.data?.message || 'Đã gửi mã xác nhận đặt lại mật khẩu đến email.',
+        message: res.data?.message || translate('authCtxW3.forgotSuccessMsg'),
         devOtp: res.data?.devOtp,
       };
     }
     return {
       success: false,
-      error: res.error?.message || 'Không thể gửi yêu cầu đặt lại mật khẩu.',
+      error: res.error?.message || translate('authCtxW3.forgotFailed'),
     };
   }, []);
 
@@ -476,7 +477,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return { success: false, error: passResult.error };
       }
       if (payload.confirmPassword && payload.newPassword !== payload.confirmPassword) {
-        return { success: false, error: 'Mật khẩu xác nhận không khớp.' };
+        return { success: false, error: translate('authCtxW3.resetPasswordMismatch') };
       }
 
       const res = await authApi.resetPassword({
@@ -489,17 +490,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (res.success) {
         showGlobalToast({
           type: 'success',
-          title: 'Đặt lại mật khẩu thành công!',
-          message: 'Bạn có thể đăng nhập bằng mật khẩu mới ngay bây giờ.',
+          title: translate('authCtxW3.resetSuccessTitle'),
+          message: translate('authCtxW3.resetSuccessToastMsg'),
         });
         return {
           success: true,
-          message: res.data?.message || 'Đặt lại mật khẩu thành công! Bạn có thể đăng nhập bằng mật khẩu mới.',
+          message: res.data?.message || translate('authCtxW3.resetSuccessMsg'),
         };
       }
       return {
         success: false,
-        error: res.error?.message || 'Đặt lại mật khẩu thất bại. Vui lòng kiểm tra mã OTP.',
+        error: res.error?.message || translate('authCtxW3.resetFailed'),
       };
     },
     []
@@ -521,8 +522,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         syncMyStoreFromBackend(prof.id);
         showGlobalToast({
           type: 'success',
-          title: data.mode === 'register' ? 'Đăng ký Google thành công!' : 'Đăng nhập Google thành công!',
-          message: `Xin chào ${prof.full_name} · Chúc bạn trải nghiệm FitVision 3D.`,
+          title: data.mode === 'register' ? translate('authCtxW3.googleRegisterSuccess') : translate('authCtxW3.googleLoginSuccess'),
+          message: translate('authCtxW3.googleWelcomeMsg', { name: prof.full_name }),
         });
         if (prof.role === 'admin') {
           navigate('/admin');
@@ -532,7 +533,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return {
         success: false,
         errorCode: res.error?.code,
-        error: res.error?.message || 'Đăng nhập bằng Google thất bại.',
+        error: res.error?.message || translate('authCtxW3.googleLoginFailed'),
       };
     },
     []
@@ -548,8 +549,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch {}
     showGlobalToast({
       type: 'info',
-      title: 'Đã đăng xuất tài khoản',
-      message: 'Phiên đăng nhập của bạn đã được kết thúc an toàn.',
+      title: translate('authCtxW3.signOutTitle'),
+      message: translate('authCtxW3.signOutMsg'),
     });
     try {
       await authApi.logout();
@@ -560,29 +561,29 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const applyMerchant = useCallback(
     async (payload: MerchantOnboardingPayload): Promise<{ success: boolean; error?: string }> => {
       if (!currentUser) {
-        return { success: false, error: 'Vui lòng đăng nhập trước khi nộp hồ sơ mở cửa hàng.' };
+        return { success: false, error: translate('authCtxW3.merchantLoginRequired') };
       }
 
       if (checkHoneypot(payload.website_trap)) {
-        return { success: false, error: 'Phát hiện bot tự động (Honeypot Triggered).' };
+        return { success: false, error: translate('authCtxW3.botDetectedShort') };
       }
 
       const limit = RateLimiter.checkLimit('apply_store', 5, 30);
       if (!limit.allowed) {
         return {
           success: false,
-          error: limit.message || `Bạn đã nộp hồ sơ quá 5 lần. Vui lòng chờ ${limit.waitSeconds || 30} giây trước khi thao tác tiếp.`,
+          error: limit.message || translate('authCtxW3.merchantRateLimit', { seconds: limit.waitSeconds || 30 }),
         };
       }
 
       const brandName = (payload.brandName || '').trim();
       if (brandName.length < 3) {
-        return { success: false, error: 'Tên thương hiệu/cửa hàng phải có ít nhất 3 ký tự.' };
+        return { success: false, error: translate('authCtxW3.brandMinLength') };
       }
 
       const existingBrands = stores.map((s) => s.brand_name.toLowerCase());
       if (existingBrands.includes(brandName.toLowerCase())) {
-        return { success: false, error: 'Tên thương hiệu này đã được sử dụng. Vui lòng chọn tên khác.' };
+        return { success: false, error: translate('authCtxW3.brandDuplicate') };
       }
 
       const existingPhones = stores.map((s) => s.phone);
@@ -593,7 +594,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       const address = (payload.address || '').trim();
       if (address.length < 5) {
-        return { success: false, error: 'Địa chỉ xưởng/cửa hàng phải có ít nhất 5 ký tự.' };
+        return { success: false, error: translate('authCtxW3.addressMinLength') };
       }
 
       const existingStore = stores.find((s) => s.user_id === currentUser.id);
@@ -603,13 +604,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (existingStore.status === 'PENDING') {
           return {
             success: false,
-            error: 'Bạn đã có hồ sơ đang chờ xét duyệt. Vui lòng đợi quản trị viên xử lý trong 24h.',
+            error: translate('authCtxW3.storePendingExists'),
           };
         }
         if (existingStore.status === 'APPROVED') {
           return {
             success: false,
-            error: 'Cửa hàng của bạn đã được phê duyệt.',
+            error: translate('authCtxW3.storeAlreadyApproved'),
           };
         }
       }
@@ -629,7 +630,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           if (errCode !== 'NETWORK_ERROR' && errCode !== 'FETCH_ERROR') {
             return {
               success: false,
-              error: apiRes.error?.message || 'Không thể lưu hồ sơ shop vào cơ sở dữ liệu PostgreSQL.',
+              error: apiRes.error?.message || translate('authCtxW3.storeSaveFailed'),
             };
           }
         } else if (apiRes.data?.id) {
@@ -661,8 +662,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setIsStatusModalOpen(true);
         showGlobalToast({
           type: 'success',
-          title: 'Đã gửi lại hồ sơ mở shop!',
-          message: `Hồ sơ "${brandName}" đã được gửi chờ Admin xét duyệt.`,
+          title: translate('authCtxW3.storeResubmitTitle'),
+          message: translate('authCtxW3.storeResubmitMsg', { brandName }),
         });
         return { success: true };
       }
@@ -686,8 +687,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setIsStatusModalOpen(true);
       showGlobalToast({
         type: 'success',
-        title: 'Đã gửi hồ sơ mở shop!',
-        message: `Hồ sơ "${brandName}" đã được chuyển tới Admin xét duyệt.`,
+        title: translate('authCtxW3.storeSubmitTitle'),
+        message: translate('authCtxW3.storeSubmitMsg', { brandName }),
       });
 
       return { success: true };
@@ -700,7 +701,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     (storeId: string) => {
       const targetStore = stores.find((s) => s.id === storeId);
       if (!targetStore) {
-        return { success: false, error: 'Không tìm thấy hồ sơ cửa hàng.' };
+        return { success: false, error: translate('authCtxW3.storeNotFound') };
       }
 
       const now = new Date().toISOString();
@@ -740,7 +741,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const rejectStore = useCallback((storeId: string, reason: string) => {
     const cleanReason = (reason || '').trim();
     if (!cleanReason) {
-      return { success: false, error: 'Lý do từ chối là bắt buộc để gửi thông báo cho đối tác.' };
+      return { success: false, error: translate('authCtxW3.rejectReasonRequired') };
     }
 
     const now = new Date().toISOString();
@@ -790,7 +791,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const updateUserProfile = useCallback(
     async (data: { full_name?: string; avatar_url?: string } & UserProfileDetails) => {
       if (!currentUserId) {
-        return { success: false, error: 'Vui lòng đăng nhập để cập nhật hồ sơ.' };
+        return { success: false, error: translate('authCtxW3.profileLoginRequired') };
       }
 
       const now = new Date().toISOString();

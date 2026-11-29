@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { X, ChevronLeft, ChevronRight, ShoppingBag, Sparkles, Check, ArrowRight, Eye } from 'lucide-react';
 import { UserBodyProfile } from './types';
+import { useI18n } from '@/i18n';
 
 interface MaisonVellRunwayModalProps {
   isOpen: boolean;
@@ -126,6 +127,7 @@ export const MaisonVellRunwayModal: React.FC<MaisonVellRunwayModalProps> = ({
   userBody,
   onAddToCart,
 }) => {
+  const { t } = useI18n();
   const [currentLookIdx, setCurrentLookIdx] = useState(0);
   const [addedPieceId, setAddedPieceId] = useState<string | null>(null);
   const [touchStartX, setTouchStartX] = useState<number | null>(null);
@@ -177,7 +179,13 @@ export const MaisonVellRunwayModal: React.FC<MaisonVellRunwayModalProps> = ({
             {/* User Body Fit Indicator */}
             <div className="hidden sm:flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span>Vóc dáng: {userBody.height_cm}cm • {userBody.weight_kg}kg (Ngực {userBody.chest_cm}cm)</span>
+              <span>
+                {t('runwayW1.bodySummary', {
+                  height: userBody.height_cm,
+                  weight: userBody.weight_kg,
+                  chest: userBody.chest_cm,
+                })}
+              </span>
             </div>
 
             <button
@@ -299,7 +307,7 @@ export const MaisonVellRunwayModal: React.FC<MaisonVellRunwayModalProps> = ({
                   <ChevronRight size={20} />
                 </button>
                 <span className="text-xs font-mono font-bold text-stone-500 ml-2">
-                  Kéo hoặc bấm để chuyển sàn diễn ({currentLookIdx + 1}/6)
+                  {t('runwayW1.dragOrClickHint', { current: currentLookIdx + 1, total: 6 })}
                 </span>
               </div>
 
@@ -374,7 +382,8 @@ export const MaisonVellRunwayModal: React.FC<MaisonVellRunwayModalProps> = ({
                             {piece.fitScore}%
                           </span>
                           <span className="text-stone-600 font-medium">
-                            Gợi ý: Size <strong className="text-stone-900">{piece.recSize}</strong>
+                            {t('runwayW1.suggestedSizePrefix')}{' '}
+                            <strong className="text-stone-900">{piece.recSize}</strong>
                           </span>
                         </div>
                       </div>
@@ -388,7 +397,7 @@ export const MaisonVellRunwayModal: React.FC<MaisonVellRunwayModalProps> = ({
                             ? 'bg-emerald-600 text-white shadow-md'
                             : 'bg-white hover:bg-stone-900 hover:text-white text-stone-700 border border-stone-200 shadow-xs'
                         }`}
-                        title="Thêm vào giỏ hàng"
+                        title={t('runwayW1.addToCartTitle')}
                       >
                         {isAdded ? <Check size={16} /> : <ShoppingBag size={16} />}
                       </button>
@@ -401,10 +410,13 @@ export const MaisonVellRunwayModal: React.FC<MaisonVellRunwayModalProps> = ({
               <div className="mt-6 p-4 rounded-2xl bg-amber-50/70 border border-amber-200/80 space-y-2">
                 <div className="flex items-center gap-1.5 text-xs font-bold text-amber-900">
                   <Sparkles size={14} className="text-amber-600" />
-                  <span>Dự Đoán Size Chuẩn Phom 3D</span>
+                  <span>{t('runwayW1.fitNotesTitle')}</span>
                 </div>
                 <p className="text-[11px] text-amber-800/90 leading-relaxed font-medium">
-                  Trang phục Maison Vell được tính toán độ rũ và cử động tự nhiên (Ease Allowance +4.5cm). Với vòng ngực {userBody.chest_cm}cm và eo {userBody.waist_cm}cm, bạn sẽ mặc vừa chuẩn phom couture như người mẫu trên sàn catwalk.
+                  {t('runwayW1.fitNotesDesc', {
+                    chest: userBody.chest_cm,
+                    waist: userBody.waist_cm,
+                  })}
                 </p>
               </div>
             </div>
@@ -419,7 +431,7 @@ export const MaisonVellRunwayModal: React.FC<MaisonVellRunwayModalProps> = ({
                 className="w-full py-3.5 px-4 rounded-xl bg-stone-900 hover:bg-black text-white text-xs font-bold shadow-lg flex items-center justify-center gap-2 cursor-pointer transition-all hover:scale-102 active:scale-95"
               >
                 <Sparkles size={14} className="text-amber-400" />
-                <span>Thêm Trọn Bộ Outfit Look {currentLook.lookNumber} (−10%)</span>
+                <span>{t('runwayW1.addWholeLook', { lookNumber: currentLook.lookNumber })}</span>
                 <ArrowRight size={14} />
               </button>
             </div>

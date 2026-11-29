@@ -68,7 +68,7 @@ export const ShopStorefrontPage: React.FC = () => {
       if (res.success && res.data) {
         setData(res.data);
       } else {
-        setError(res.error?.message || 'Không tìm thấy gian hàng này trên sàn FitVision 3D.');
+        setError(res.error?.message || t('shopStorefrontW2.notFoundError'));
       }
       setLoading(false);
     }
@@ -357,7 +357,7 @@ export const ShopStorefrontPage: React.FC = () => {
                           <span className="text-[10px] text-slate-500 ml-0.5 truncate max-w-[110px]">
                             {uniqueColors.length === 1
                               ? uniqueColors[0].name
-                              : `${uniqueColors.length} ${locale === 'en' ? 'colors' : 'màu'}`}
+                              : t('shopStorefrontW2.colorCount', { count: uniqueColors.length })}
                           </span>
                         </div>
                       )}
@@ -384,7 +384,8 @@ export const ShopStorefrontPage: React.FC = () => {
         {reviews.length > 0 && (
           <section className="bg-white rounded-3xl border border-slate-200 p-6 space-y-4">
             <h3 className="text-sm font-black text-slate-950 flex items-center gap-2">
-              <Clock size={16} className="text-blue-600" /> Đánh Giá Gần Đây Về {shop.shop_name}
+              <Clock size={16} className="text-blue-600" />{' '}
+              {t('shopStorefrontW2.recentReviewsTitle', { shopName: shop.shop_name })}
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {reviews.slice(0, 6).map((rev) => (
@@ -399,7 +400,7 @@ export const ShopStorefrontPage: React.FC = () => {
                   <p className="text-xs text-slate-700">{rev.comment}</p>
                   {rev.shop_reply && (
                     <p className="text-[11px] text-slate-600 bg-white rounded-lg p-2 border border-slate-200">
-                      <b>Phản hồi Shop:</b> {rev.shop_reply}
+                      <b>{t('shopStorefrontW2.shopReplyPrefix')}</b> {rev.shop_reply}
                     </p>
                   )}
                 </div>
@@ -419,7 +420,7 @@ export const ShopStorefrontPage: React.FC = () => {
               .map((v) => [
                 `${(v.color_hex || '').toLowerCase()}|${(v.color_name || '').toLowerCase()}`,
                 {
-                  name: v.color_name || (locale === 'en' ? 'Default' : 'Mặc định'),
+                  name: v.color_name || t('shopStorefrontW2.defaultColor'),
                   hex: v.color_hex || '#14171C',
                   imageUrl: (v as any).image_url || selectedProduct.image_url,
                 },
@@ -503,7 +504,7 @@ export const ShopStorefrontPage: React.FC = () => {
                   {uniqueColors.length > 0 && (
                     <div className="space-y-1.5 pt-2 border-t border-slate-100">
                       <p className="text-xs font-bold text-slate-800">
-                        {locale === 'en' ? 'Color' : 'Màu sắc'}:{' '}
+                        {t('shopStorefrontW2.colorLabel')}:{' '}
                         <span className="font-semibold text-slate-600">{activeColor?.name}</span>
                       </p>
                       <div className="flex flex-wrap gap-1.5">
@@ -535,10 +536,10 @@ export const ShopStorefrontPage: React.FC = () => {
                   {uniqueSizes.length > 0 && (
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between text-xs">
-                        <span className="font-bold text-slate-800">Size</span>
+                        <span className="font-bold text-slate-800">{t('shopStorefrontW2.sizeLabel')}</span>
                         {activeVariant && (
                           <span className="text-[11px] font-mono text-emerald-700 font-semibold">
-                            {locale === 'en' ? `In stock: ${activeVariant.stock}` : `Còn hàng: ${activeVariant.stock} chiếc`}
+                            {t('shopStorefrontW2.inStock', { count: activeVariant.stock })}
                           </span>
                         )}
                       </div>
@@ -562,34 +563,32 @@ export const ShopStorefrontPage: React.FC = () => {
                         <div className="mt-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
                           <p className="text-[10px] font-bold text-slate-600 flex items-center gap-1">
                             <Ruler size={11} />
-                            {locale === 'en'
-                              ? `Garment Specs — Size ${activeVariant.size_label}`
-                              : `Thông số kích cỡ Size ${activeVariant.size_label} của Shop`}
+                            {t('shopStorefrontW2.garmentSpecsTitle', { size: activeVariant.size_label })}
                           </p>
                           <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-mono text-slate-800">
                             {Number(activeVariant.spec.chest_cm) > 0 && (
                               <span>
-                                {locale === 'en' ? 'Chest' : 'Ngực'}: <b>{activeVariant.spec.chest_cm}cm</b>
+                                {t('shopStorefrontW2.specChest')}: <b>{activeVariant.spec.chest_cm}cm</b>
                               </span>
                             )}
                             {Number(activeVariant.spec.waist_cm) > 0 && (
                               <span>
-                                {locale === 'en' ? 'Waist' : 'Eo'}: <b>{activeVariant.spec.waist_cm}cm</b>
+                                {t('shopStorefrontW2.specWaist')}: <b>{activeVariant.spec.waist_cm}cm</b>
                               </span>
                             )}
                             {Number(activeVariant.spec.shoulder_cm) > 0 && (
                               <span>
-                                {locale === 'en' ? 'Shoulder' : 'Vai'}: <b>{activeVariant.spec.shoulder_cm}cm</b>
+                                {t('shopStorefrontW2.specShoulder')}: <b>{activeVariant.spec.shoulder_cm}cm</b>
                               </span>
                             )}
                             {Number((activeVariant.spec as any).hip_cm) > 0 && (
                               <span>
-                                {locale === 'en' ? 'Hip' : 'Hông'}: <b>{(activeVariant.spec as any).hip_cm}cm</b>
+                                {t('shopStorefrontW2.specHip')}: <b>{(activeVariant.spec as any).hip_cm}cm</b>
                               </span>
                             )}
                             {Number(activeVariant.spec.length_cm) > 0 && (
                               <span>
-                                {locale === 'en' ? 'Length' : 'Dài'}: <b>{activeVariant.spec.length_cm}cm</b>
+                                {t('shopStorefrontW2.specLength')}: <b>{activeVariant.spec.length_cm}cm</b>
                               </span>
                             )}
                           </div>
@@ -600,7 +599,7 @@ export const ShopStorefrontPage: React.FC = () => {
 
                   {selectedProduct.fabric_material && (
                     <p className="text-xs text-slate-600">
-                      <b>{locale === 'en' ? 'Fabric' : 'Chất liệu'}:</b> {selectedProduct.fabric_material}
+                      <b>{t('shopStorefrontW2.fabricLabel')}:</b> {selectedProduct.fabric_material}
                     </p>
                   )}
 
@@ -624,14 +623,10 @@ export const ShopStorefrontPage: React.FC = () => {
                         className="w-full py-2.5 px-4 rounded-xl bg-[#14171C] hover:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
                       >
                         <Pencil size={13} />
-                        {locale === 'en'
-                          ? 'Manage / Edit Product in Seller Center'
-                          : 'Quản Lý & Chỉnh Sửa tại Kênh Người Bán'}
+                        {t('shopStorefrontW2.manageInSellerCenter')}
                       </Link>
                       <p className="text-[10px] text-center text-slate-400">
-                        {locale === 'en'
-                          ? 'You are previewing your own shop storefront.'
-                          : 'Bạn đang xem trước gian hàng công khai của chính mình.'}
+                        {t('shopStorefrontW2.previewOwnShopHint')}
                       </p>
                     </>
                   ) : (
@@ -641,14 +636,10 @@ export const ShopStorefrontPage: React.FC = () => {
                         className="w-full py-2.5 px-4 rounded-xl bg-[#14171C] hover:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
                       >
                         <ExternalLink size={13} />
-                        {locale === 'en'
-                          ? 'Match Size with 3D Profile & Order'
-                          : 'So Khớp Size Theo Số Đo 3D & Đặt Mua'}
+                        {t('shopStorefrontW2.matchSizeAndOrder')}
                       </Link>
                       <p className="text-[10px] text-center text-slate-400">
-                        {locale === 'en'
-                          ? 'Compares these garment specs against your 3D body measurements on the marketplace.'
-                          : 'Đối chiếu trực tiếp thông số áo ở trên với hồ sơ 3D của bạn tại Sàn.'}
+                        {t('shopStorefrontW2.matchSizeHint')}
                       </p>
                     </>
                   )}

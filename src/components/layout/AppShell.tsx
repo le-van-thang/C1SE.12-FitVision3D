@@ -108,7 +108,7 @@ export const AppShell: React.FC<AppShellProps> = ({
           {/* Role Switcher (Mock Demo Bar) */}
           <div className="space-y-1.5">
             <span className="text-[11px] font-sans text-ink-2 uppercase tracking-wider block">
-              Vai trò (Demo)
+              {t('navW2.roleDemo')}
             </span>
             <div className="grid grid-cols-3 gap-1 p-1 rounded-control bg-kraft/20 border border-kraft/50 text-[11px] font-sans">
               <button
@@ -121,7 +121,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                   role === 'shopper' ? 'bg-paper text-indigo shadow-subtle' : 'text-ink-2 hover:text-ink'
                 }`}
               >
-                Shopper
+                {t('navW2.roleShopperShort')}
               </button>
               <button
                 type="button"
@@ -133,7 +133,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                   role === 'tailor' ? 'bg-paper text-indigo shadow-subtle' : 'text-ink-2 hover:text-ink'
                 }`}
               >
-                Tailor
+                {t('navW2.roleTailorShort')}
               </button>
               <button
                 type="button"
@@ -145,7 +145,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                   role === 'admin' ? 'bg-paper text-indigo shadow-subtle' : 'text-ink-2 hover:text-ink'
                 }`}
               >
-                Admin
+                {t('navW2.roleAdminShort')}
               </button>
             </div>
           </div>
@@ -206,7 +206,7 @@ export const AppShell: React.FC<AppShellProps> = ({
               type="button"
               onClick={toggleDarkMode}
               className="p-1.5 rounded-control text-ink-2 hover:text-ink hover:bg-kraft/20 transition-colors"
-              aria-label="Đổi giao diện sáng tối"
+              aria-label={t('navW2.toggleThemeAria')}
             >
               {isDarkMode ? <Sun className="w-4 h-4 text-ochre" /> : <Moon className="w-4 h-4 text-indigo" />}
             </button>
@@ -220,10 +220,10 @@ export const AppShell: React.FC<AppShellProps> = ({
               </div>
               <div className="overflow-hidden">
                 <span className="text-xs font-medium text-ink block truncate">
-                  Người dùng thử nghiệm
+                  {t('navW2.demoUser')}
                 </span>
                 <span className="text-[10px] text-ink-2 block truncate">
-                  {role === 'shopper' ? 'Khách mua sắm' : role === 'tailor' ? 'Xưởng may' : 'Quản trị viên'}
+                  {role === 'shopper' ? t('navW2.roleShopper') : role === 'tailor' ? t('navW2.roleTailor') : t('navW2.roleAdmin')}
                 </span>
               </div>
             </div>

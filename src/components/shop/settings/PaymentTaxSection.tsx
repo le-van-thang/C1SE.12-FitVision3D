@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Wallet, ShieldCheck, CheckCircle2, KeyRound, Mail, Save } from 'lucide-react';
 import { commerceApi, type DbShopBankAccount, type DbShopProfile } from '@/services/commerceApi';
 import { showGlobalToast } from '@/components/common/GlobalToastHost';
+import { useI18n } from '@/i18n';
 
 interface PaymentTaxSectionProps {
   shop: DbShopProfile;
@@ -22,6 +23,7 @@ export const PaymentTaxSection: React.FC<PaymentTaxSectionProps> = ({
   onShopUpdated,
   onReloadDashboard,
 }) => {
+  const { t } = useI18n();
   const [paypalEmail, setPaypalEmail] = useState(shop.paypal_payout_email || '');
   const [currentPassword, setCurrentPassword] = useState('');
   const [otpCode, setOtpCode] = useState('');
@@ -51,19 +53,19 @@ export const PaymentTaxSection: React.FC<PaymentTaxSectionProps> = ({
       setOtpCooldown(60);
       setOtpSentInfo(
         res.data.devOtp
-          ? `Đã gửi OTP tới ${res.data.maskedEmail} (Dev OTP: ${res.data.devOtp})`
-          : `Đã gửi mã OTP 6 chữ số tới ${res.data.maskedEmail} (hiệu lực 5 phút).`
+          ? t('shopPayPalW2.otpSentDev', { email: res.data.maskedEmail, otp: res.data.devOtp })
+          : t('shopPayPalW2.otpSentProd', { email: res.data.maskedEmail })
       );
       showGlobalToast({
         type: 'success',
-        title: 'Đã gửi mã OTP xác nhận!',
-        message: `Vui lòng kiểm tra hộp thư ${res.data.maskedEmail}.`,
+        title: t('shopPayPalW2.otpSentTitle'),
+        message: t('shopPayPalW2.otpSentMsg', { email: res.data.maskedEmail }),
       });
     } else {
       showGlobalToast({
         type: 'error',
-        title: 'Không thể gửi mã OTP',
-        message: res.error?.message || 'Vui lòng thử lại sau giây lát.',
+        title: t('shopPayPalW2.otpFailedTitle'),
+        message: res.error?.message || t('shopPayPalW2.tryAgainLater'),
       });
     }
   };
@@ -75,8 +77,8 @@ export const PaymentTaxSection: React.FC<PaymentTaxSectionProps> = ({
     if (!cleaned || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleaned)) {
       showGlobalToast({
         type: 'warning',
-        title: 'Email PayPal không hợp lệ',
-        message: 'Vui lòng nhập đúng định dạng email tài khoản PayPal nhận giải ngân.',
+        title: t('shopPayPalW2.invalidEmailTitle'),
+        message: t('shopPayPalW2.invalidEmailMsg'),
       });
       return;
     }
@@ -85,16 +87,16 @@ export const PaymentTaxSection: React.FC<PaymentTaxSectionProps> = ({
       if (!/^\d{6}$/.test(otpCode.trim())) {
         showGlobalToast({
           type: 'warning',
-          title: 'Cần xác thực mã OTP Email',
-          message: 'Tài khoản Google: vui lòng bấm "Gửi mã OTP" và nhập mã 6 chữ số.',
+          title: t('shopPayPalW2.otpRequiredTitle'),
+          message: t('shopPayPalW2.otpRequiredMsg'),
         });
         return;
       }
     } else if (!currentPassword) {
       showGlobalToast({
         type: 'warning',
-        title: 'Cần xác thực mật khẩu',
-        message: 'Vui lòng nhập mật khẩu đăng nhập hiện tại để bảo vệ ví PayPal.',
+        title: t('shopPayPalW2.passwordRequiredTitle'),
+        message: t('shopPayPalW2.passwordRequiredMsg'),
       });
       return;
     }
@@ -114,15 +116,15 @@ export const PaymentTaxSection: React.FC<PaymentTaxSectionProps> = ({
       onShopUpdated?.({ ...shop, paypal_payout_email: res.data.paypal_payout_email });
       showGlobalToast({
         type: 'success',
-        title: 'Đã lưu Email PayPal giải ngân!',
-        message: `Admin sẽ chuyển tiền đối soát qua PayPal về ví ${res.data.paypal_payout_email}.`,
+        title: t('shopPayPalW2.saveSuccessTitle'),
+        message: t('shopPayPalW2.saveSuccessMsg', { email: res.data.paypal_payout_email }),
       });
       void onReloadDashboard();
     } else {
       showGlobalToast({
         type: 'error',
-        title: 'Không thể cập nhật ví PayPal',
-        message: res.error?.message || 'Vui lòng thử lại.',
+        title: t('shopPayPalW2.saveFailedTitle'),
+        message: res.error?.message || t('shopPayPalW2.tryAgain'),
       });
     }
   };
@@ -133,10 +135,10 @@ export const PaymentTaxSection: React.FC<PaymentTaxSectionProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-sm font-black text-slate-950 flex items-center gap-1.5">
-              <ShieldCheck size={16} className="text-blue-600" /> Chính Sách Giải Ngân PayPal Marketplace
+              <ShieldCheck size={16} className="text-blue-600" /> {t('shopPayPalW2.policyTitle')}
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              FitVision 3D sử dụng cơ chế ký quỹ PayPal Escrow — không yêu cầu MST hay giấy phép hộ kinh doanh.
+              {t('shopPayPalW2.policySubtitle')}
             </p>
           </div>
           <span
@@ -147,23 +149,23 @@ export const PaymentTaxSection: React.FC<PaymentTaxSectionProps> = ({
             }`}
           >
             <CheckCircle2 size={12} />
-            {shop.paypal_payout_email ? 'Đã liên kết ví PayPal' : 'Chưa liên kết ví PayPal'}
+            {shop.paypal_payout_email ? t('shopPayPalW2.linkedBadge') : t('shopPayPalW2.unlinkedBadge')}
           </span>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
           <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
-            <p className="text-[11px] text-slate-500">Email PayPal hiện tại</p>
+            <p className="text-[11px] text-slate-500">{t('shopPayPalW2.currentEmailLabel')}</p>
             <p className="font-mono font-bold text-slate-900 mt-1 truncate">
-              {shop.paypal_payout_email || 'Chưa cấu hình'}
+              {shop.paypal_payout_email || t('shopPayPalW2.notConfigured')}
             </p>
           </div>
           <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
-            <p className="text-[11px] text-slate-500">Phương thức xác thực bảo mật</p>
+            <p className="text-[11px] text-slate-500">{t('shopPayPalW2.authMethodLabel')}</p>
             <p className="font-bold text-slate-900 mt-1">
               {isGoogleAccount
-                ? `OTP 6 chữ số qua Email (${userEmail || 'Google'})`
-                : 'Mật khẩu tài khoản Chủ Shop'}
+                ? t('shopPayPalW2.authMethodGoogle', { email: userEmail || 'Google' })
+                : t('shopPayPalW2.authMethodPassword')}
             </p>
           </div>
         </div>
@@ -175,16 +177,16 @@ export const PaymentTaxSection: React.FC<PaymentTaxSectionProps> = ({
       >
         <div>
           <h3 className="text-sm font-black text-slate-950 flex items-center gap-1.5">
-            <Wallet size={16} className="text-[#003087]" /> Cập Nhật Email PayPal Nhận Tiền
+            <Wallet size={16} className="text-[#003087]" /> {t('shopPayPalW2.updateTitle')}
           </h3>
           <p className="text-xs text-slate-500 mt-0.5">
-            Admin FitVision 3D sẽ chuyển USD qua PayPal Payouts API trực tiếp vào địa chỉ email này khi đơn đủ điều kiện.
+            {t('shopPayPalW2.updateSubtitle')}
           </p>
         </div>
 
         <div>
           <label className="text-[11px] font-bold text-slate-800 block mb-1.5">
-            Email PayPal nhận giải ngân *
+            {t('shopPayPalW2.emailInputLabel')}
           </label>
           <input
             type="email"
@@ -192,7 +194,7 @@ export const PaymentTaxSection: React.FC<PaymentTaxSectionProps> = ({
             disabled={!isApproved}
             value={paypalEmail}
             onChange={(e) => setPaypalEmail(e.target.value)}
-            placeholder="VD: sb-shop1@personal.example.com"
+            placeholder={t('shopPayPalW2.emailInputPlaceholder')}
             className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-mono text-slate-950 outline-none focus:border-blue-600 disabled:bg-slate-100"
           />
         </div>
@@ -200,7 +202,7 @@ export const PaymentTaxSection: React.FC<PaymentTaxSectionProps> = ({
         {isGoogleAccount ? (
           <div className="space-y-2">
             <label className="text-[11px] font-bold text-slate-800 flex items-center gap-1">
-              <Mail size={12} /> Mã OTP xác nhận 6 chữ số (Tài khoản Google) *
+              <Mail size={12} /> {t('shopPayPalW2.otpInputLabel')}
             </label>
             <div className="flex flex-col sm:flex-row gap-2">
               <input
@@ -211,7 +213,7 @@ export const PaymentTaxSection: React.FC<PaymentTaxSectionProps> = ({
                 disabled={!isApproved}
                 value={otpCode}
                 onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                placeholder="Nhập 6 chữ số OTP đã gửi về Email"
+                placeholder={t('shopPayPalW2.otpInputPlaceholder')}
                 className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-mono text-slate-950 outline-none focus:border-blue-600 disabled:bg-slate-100"
               />
               <button
@@ -221,10 +223,10 @@ export const PaymentTaxSection: React.FC<PaymentTaxSectionProps> = ({
                 className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-900 text-xs font-bold cursor-pointer disabled:opacity-60 whitespace-nowrap"
               >
                 {sendingOtp
-                  ? 'Đang gửi...'
+                  ? t('shopPayPalW2.sendingOtp')
                   : otpCooldown > 0
-                    ? `Gửi lại (${otpCooldown}s)`
-                    : 'Gửi mã OTP'}
+                    ? t('shopPayPalW2.resendOtp', { seconds: otpCooldown })
+                    : t('shopPayPalW2.sendOtpBtn')}
               </button>
             </div>
             {otpSentInfo && (
@@ -236,7 +238,7 @@ export const PaymentTaxSection: React.FC<PaymentTaxSectionProps> = ({
         ) : (
           <div>
             <label className="text-[11px] font-bold text-slate-800 flex items-center gap-1 mb-1.5">
-              <KeyRound size={12} /> Mật khẩu đăng nhập hiện tại để xác thực *
+              <KeyRound size={12} /> {t('shopPayPalW2.passwordInputLabel')}
             </label>
             <input
               type="password"
@@ -244,7 +246,7 @@ export const PaymentTaxSection: React.FC<PaymentTaxSectionProps> = ({
               disabled={!isApproved}
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
-              placeholder="Nhập mật khẩu tài khoản Shop"
+              placeholder={t('shopPayPalW2.passwordInputPlaceholder')}
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs text-slate-950 outline-none focus:border-blue-600 disabled:bg-slate-100"
             />
           </div>
@@ -256,7 +258,7 @@ export const PaymentTaxSection: React.FC<PaymentTaxSectionProps> = ({
             disabled={!isApproved || saving}
             className="px-5 py-2.5 rounded-xl bg-[#003087] hover:bg-[#002366] disabled:opacity-60 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
           >
-            <Save size={14} /> {saving ? 'Đang lưu...' : 'Lưu Email PayPal'}
+            <Save size={14} /> {saving ? t('shopPayPalW2.savingBtn') : t('shopPayPalW2.saveBtn')}
           </button>
         </div>
       </form>

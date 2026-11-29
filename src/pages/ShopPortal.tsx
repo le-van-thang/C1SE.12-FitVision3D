@@ -393,14 +393,14 @@ export const ShopPortal: React.FC = () => {
       });
       showGlobalToast({
         type: 'success',
-        title: `Đã cập nhật đơn #${orderId}`,
-        message: `Trạng thái mới: ${nextStatus.toUpperCase()}`,
+        title: t('shopPortalW2.orderUpdatedTitle', { id: orderId }),
+        message: t('shopPortalW2.orderUpdatedMsg', { status: nextStatus.toUpperCase() }),
       });
     } else {
       showGlobalToast({
         type: 'error',
-        title: 'Không thể cập nhật trạng thái',
-        message: res.error?.message || 'Vui lòng thử lại.',
+        title: t('shopPortalW2.orderUpdateFailedTitle'),
+        message: res.error?.message || t('shopPortalW2.tryAgain'),
       });
     }
   };
@@ -412,19 +412,19 @@ export const ShopPortal: React.FC = () => {
     if (res.success && res.data) {
       setPaypalOtpHint(
         res.data.devOtp
-          ? `Đã gửi OTP tới ${res.data.maskedEmail} (Dev OTP: ${res.data.devOtp})`
-          : `Đã gửi mã OTP 6 số tới ${res.data.maskedEmail} (hiệu lực 5 phút).`
+          ? t('shopPayPalW2.otpSentDev', { email: res.data.maskedEmail, otp: res.data.devOtp })
+          : t('shopPayPalW2.otpSentProd', { email: res.data.maskedEmail })
       );
       showGlobalToast({
         type: 'success',
-        title: 'Đã gửi mã OTP xác nhận!',
-        message: `Vui lòng kiểm tra email ${res.data.maskedEmail} để nhập mã OTP 6 chữ số.`,
+        title: t('shopPayPalW2.otpSentTitle'),
+        message: t('shopPayPalW2.otpSentMsg', { email: res.data.maskedEmail }),
       });
     } else {
       showGlobalToast({
         type: 'error',
-        title: 'Không thể gửi mã OTP',
-        message: res.error?.message || 'Vui lòng thử lại sau giây lát.',
+        title: t('shopPayPalW2.otpFailedTitle'),
+        message: res.error?.message || t('shopPayPalW2.tryAgainLater'),
       });
     }
   };
@@ -435,8 +435,8 @@ export const ShopPortal: React.FC = () => {
     if (!cleaned || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleaned)) {
       showGlobalToast({
         type: 'warning',
-        title: 'Email PayPal không hợp lệ',
-        message: 'Vui lòng nhập đúng định dạng email tài khoản PayPal nhận giải ngân.',
+        title: t('shopPayPalW2.invalidEmailTitle'),
+        message: t('shopPayPalW2.invalidEmailMsg'),
       });
       return;
     }
@@ -444,16 +444,16 @@ export const ShopPortal: React.FC = () => {
       if (!/^\d{6}$/.test(paypalOtpCode.trim())) {
         showGlobalToast({
           type: 'warning',
-          title: 'Cần xác thực mã OTP Email',
-          message: 'Tài khoản Google: vui lòng bấm "Gửi mã OTP" và nhập mã 6 chữ số đã gửi về Email.',
+          title: t('shopPayPalW2.otpRequiredTitle'),
+          message: t('shopPayPalW2.otpRequiredMsg'),
         });
         return;
       }
     } else if (!paypalCurrentPassword) {
       showGlobalToast({
         type: 'warning',
-        title: 'Cần xác thực mật khẩu',
-        message: 'Vui lòng nhập mật khẩu đăng nhập hiện tại của Shop để bảo vệ ví nhận tiền.',
+        title: t('shopPayPalW2.passwordRequiredTitle'),
+        message: t('shopPayPalW2.passwordRequiredMsg'),
       });
       return;
     }
@@ -472,15 +472,15 @@ export const ShopPortal: React.FC = () => {
       setShop((prev) => (prev ? { ...prev, paypal_payout_email: res.data!.paypal_payout_email } : prev));
       showGlobalToast({
         type: 'success',
-        title: 'Đã lưu Email PayPal giải ngân!',
-        message: `Admin sẽ chuyển tiền đối soát qua PayPal về ví ${res.data.paypal_payout_email}.`,
+        title: t('shopPayPalW2.saveSuccessTitle'),
+        message: t('shopPayPalW2.saveSuccessMsg', { email: res.data.paypal_payout_email }),
       });
       void loadShopData();
     } else {
       showGlobalToast({
         type: 'error',
-        title: 'Không thể lưu Email PayPal',
-        message: res.error?.message || 'Vui lòng thử lại.',
+        title: t('shopPayPalW2.saveFailedTitle'),
+        message: res.error?.message || t('shopPayPalW2.tryAgain'),
       });
     }
   };
@@ -489,7 +489,11 @@ export const ShopPortal: React.FC = () => {
     e.preventDefault();
     const cleanedEmail = profilePaypalEmail.trim().toLowerCase();
     if (cleanedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanedEmail)) {
-      showGlobalToast({ type: 'error', title: 'Email PayPal không hợp lệ', message: 'Vui lòng kiểm tra lại email PayPal.' });
+      showGlobalToast({
+        type: 'error',
+        title: t('shopPayPalW2.invalidEmailTitle'),
+        message: t('shopPayPalW2.checkEmailMsg'),
+      });
       return;
     }
     setIsResubmittingProfile(true);
@@ -504,15 +508,15 @@ export const ShopPortal: React.FC = () => {
     if (res.success) {
       showGlobalToast({
         type: 'success',
-        title: 'Đã cập nhật & gửi lại hồ sơ gian hàng!',
-        message: 'Quản trị viên sẽ kiểm tra và phê duyệt gian hàng của bạn sớm nhất.',
+        title: t('shopPortalW2.resubmitSuccessTitle'),
+        message: t('shopPortalW2.resubmitSuccessMsg'),
       });
       void loadShopData();
     } else {
       showGlobalToast({
         type: 'error',
-        title: 'Không thể cập nhật hồ sơ',
-        message: res.error?.message || 'Vui lòng kiểm tra lại thông tin gian hàng.',
+        title: t('shopPortalW2.resubmitFailedTitle'),
+        message: res.error?.message || t('shopPortalW2.resubmitFailedMsg'),
       });
     }
   };
@@ -523,16 +527,16 @@ export const ShopPortal: React.FC = () => {
     if (!file.type.startsWith('image/')) {
       showGlobalToast({
         type: 'error',
-        title: 'Sai định dạng ảnh',
-        message: 'Chỉ chấp nhận tệp ảnh JPG, PNG hoặc WEBP.',
+        title: t('shopPortalW2.invalidImgFormatTitle'),
+        message: t('shopPortalW2.invalidImgFormatMsg'),
       });
       return;
     }
     if (file.size > MAX_IMAGE_BYTES) {
       showGlobalToast({
         type: 'warning',
-        title: 'Chống Spam Dung Lượng Ảnh',
-        message: 'Ảnh sản phẩm tải lên tối đa 2MB để bảo vệ tốc độ tải trang.',
+        title: t('shopPortalW2.imgTooLargeTitle'),
+        message: t('shopPortalW2.imgTooLargeMsg'),
       });
       return;
     }
@@ -545,8 +549,11 @@ export const ShopPortal: React.FC = () => {
         );
         showGlobalToast({
           type: 'success',
-          title: 'Đã tải ảnh cho màu áo/quần',
-          message: `${file.name} (${(file.size / 1024).toFixed(0)} KB) — Xem trước ngay bên dưới.`,
+          title: t('shopPortalW2.variantImgUploadedTitle'),
+          message: t('shopPortalW2.variantImgUploadedMsg', {
+            name: file.name,
+            kb: (file.size / 1024).toFixed(0),
+          }),
         });
       }
     };
@@ -559,8 +566,8 @@ export const ShopPortal: React.FC = () => {
         if (prev.length === 1) {
           showGlobalToast({
             type: 'warning',
-            title: 'Cần tối thiểu 1 size',
-            message: 'Sản phẩm phải mở bán ít nhất 1 kích cỡ.',
+            title: t('shopPortalW2.minOneSizeTitle'),
+            message: t('shopPortalW2.minOneSizeMsg'),
           });
           return prev;
         }
@@ -639,10 +646,13 @@ export const ShopPortal: React.FC = () => {
       setNewDescription(res.data.description);
       showGlobalToast({
         type: 'success',
-        title: 'AI đã gợi ý mô tả sản phẩm!',
+        title: t('shopPortalW2.aiDescSuccessTitle'),
         message: tone.dominantColor
-          ? `Nhận diện sắc ảnh ${tone.dominantColor} & ${colorVariants.length} phiên bản màu.`
-          : 'Đã tự động soạn mô tả chuẩn sàn TMĐT từ thông số sản phẩm.',
+          ? t('shopPortalW2.aiDescSuccessToneMsg', {
+              color: tone.dominantColor,
+              count: colorVariants.length,
+            })
+          : t('shopPortalW2.aiDescSuccessDefaultMsg'),
       });
     } else {
       // Offline graceful fallback
@@ -652,8 +662,8 @@ export const ShopPortal: React.FC = () => {
       );
       showGlobalToast({
         type: 'info',
-        title: 'Đã tạo mô tả gợi ý nhanh!',
-        message: 'Bạn có thể chỉnh sửa thêm trước khi đăng bán.',
+        title: t('shopPortalW2.aiDescFallbackTitle'),
+        message: t('shopPortalW2.aiDescFallbackMsg'),
       });
     }
   };
@@ -664,16 +674,16 @@ export const ShopPortal: React.FC = () => {
     if (!file.type.startsWith('video/')) {
       showGlobalToast({
         type: 'error',
-        title: 'Sai định dạng Video',
-        message: 'Vui lòng chọn tệp MP4 hoặc WebM hợp lệ.',
+        title: t('shopPortalW2.invalidVideoFormatTitle'),
+        message: t('shopPortalW2.invalidVideoFormatMsg'),
       });
       return;
     }
     if (file.size > MAX_VIDEO_BYTES) {
       showGlobalToast({
         type: 'warning',
-        title: 'Chống Spam & Quá Tải Server',
-        message: `Video tải trực tiếp tối đa 12MB (file hiện tại ${(file.size / 1024 / 1024).toFixed(1)}MB). Với video dài hơn, hãy dán link MP4/YouTube CDN.`,
+        title: t('shopPortalW2.videoTooLargeTitle'),
+        message: t('shopPortalW2.videoTooLargeMsg', { mb: (file.size / 1024 / 1024).toFixed(1) }),
       });
       return;
     }
@@ -684,7 +694,7 @@ export const ShopPortal: React.FC = () => {
         setNewVideoFileName(file.name);
         showGlobalToast({
           type: 'success',
-          title: 'Đã đính kèm Video Review',
+          title: t('shopPortalW2.videoAttachedTitle'),
           message: `${file.name} (${(file.size / 1024 / 1024).toFixed(1)} MB)`,
         });
       }
@@ -717,14 +727,14 @@ export const ShopPortal: React.FC = () => {
           : rawPromo;
 
     if (trimmedName.length < 3) {
-      nextErrors.name = 'Vui lòng nhập tên sản phẩm tối thiểu 3 ký tự.';
+      nextErrors.name = t('shopPortalW2.errNameMin');
     }
     if (!newPrice.trim() || !Number.isFinite(numericPrice) || numericPrice < 1000) {
-      nextErrors.price = 'Vui lòng nhập giá gốc hợp lệ (tối thiểu 1.000₫).';
+      nextErrors.price = t('shopPortalW2.errPriceMin');
     }
     if (rawPromo !== null) {
       if (!Number.isFinite(rawPromo) || rawPromo <= 0) {
-        nextErrors.salePrice = 'Số tiền nhập phải lớn hơn 0.';
+        nextErrors.salePrice = t('shopPortalW2.errPromoPositive');
       } else if (
         resolvedSalePrice === null ||
         resolvedSalePrice < 1000 ||
@@ -732,8 +742,8 @@ export const ShopPortal: React.FC = () => {
       ) {
         nextErrors.salePrice =
           discountMode === 'discount_amount'
-            ? 'Số tiền giảm phải nhỏ hơn giá gốc và giá sau giảm tối thiểu 1.000₫.'
-            : 'Giá sau giảm phải từ 1.000₫ và thấp hơn giá gốc.';
+            ? t('shopPortalW2.errDiscountRange')
+            : t('shopPortalW2.errFinalPriceRange');
       }
     }
 
@@ -741,13 +751,13 @@ export const ShopPortal: React.FC = () => {
       setFieldErrors(nextErrors);
       if (nextErrors.name) {
         focusAndScrollField(nameInputRef);
-        showGlobalToast({ type: 'warning', title: 'Thiếu thông tin sản phẩm', message: nextErrors.name });
+        showGlobalToast({ type: 'warning', title: t('shopPortalW2.toastMissingInfo'), message: nextErrors.name });
       } else if (nextErrors.price) {
         focusAndScrollField(priceInputRef);
-        showGlobalToast({ type: 'warning', title: 'Chưa đúng giá gốc', message: nextErrors.price });
+        showGlobalToast({ type: 'warning', title: t('shopPortalW2.toastInvalidBasePrice'), message: nextErrors.price });
       } else if (nextErrors.salePrice) {
         focusAndScrollField(salePriceInputRef);
-        showGlobalToast({ type: 'warning', title: 'Giá khuyến mãi chưa hợp lệ', message: nextErrors.salePrice });
+        showGlobalToast({ type: 'warning', title: t('shopPortalW2.toastInvalidPromo'), message: nextErrors.salePrice });
       }
       return;
     }
@@ -760,8 +770,8 @@ export const ShopPortal: React.FC = () => {
     if (recentBurst.length >= 4 || recentMinute.length >= 30) {
       showGlobalToast({
         type: 'warning',
-        title: 'Thao tác quá nhanh',
-        message: 'Phát hiện gửi yêu cầu liên tiếp bất thường (Auto-Click). Vui lòng đợi vài giây.',
+        title: t('shopPortalW2.rateLimitTitle'),
+        message: t('shopPortalW2.rateLimitMsg'),
       });
       return;
     }
@@ -769,8 +779,8 @@ export const ShopPortal: React.FC = () => {
     if (products.length >= 50) {
       showGlobalToast({
         type: 'warning',
-        title: 'Đạt giới hạn 50 sản phẩm/Shop',
-        message: 'Vui lòng xóa bớt sản phẩm cũ hoặc liên hệ Admin nâng hạn mức.',
+        title: t('shopPortalW2.maxProductsTitle'),
+        message: t('shopPortalW2.maxProductsMsg'),
       });
       return;
     }
@@ -838,8 +848,12 @@ export const ShopPortal: React.FC = () => {
       setSelectedSizes(['S', 'M', 'L', 'XL']);
       showGlobalToast({
         type: 'success',
-        title: 'Đã đăng bán sản phẩm mới!',
-        message: `"${res.data.name}" (${cleanColors.length} màu, ${selectedSizes.length} size) đã hiển thị trên sàn FitVision.`,
+        title: t('shopPortalW2.productCreatedTitle'),
+        message: t('shopPortalW2.productCreatedMsg', {
+          name: res.data.name,
+          colors: cleanColors.length,
+          sizes: selectedSizes.length,
+        }),
       });
       void loadShopData();
     } else {
@@ -848,8 +862,8 @@ export const ShopPortal: React.FC = () => {
       }
       showGlobalToast({
         type: 'error',
-        title: 'Không thể đăng sản phẩm',
-        message: res.error?.message || 'Vui lòng kiểm tra lại dữ liệu hoặc đăng nhập lại.',
+        title: t('shopPortalW2.productCreateFailedTitle'),
+        message: res.error?.message || t('shopPortalW2.productCreateFailedMsg'),
       });
     }
   };
@@ -859,7 +873,7 @@ export const ShopPortal: React.FC = () => {
     if (res.success) {
       showGlobalToast({
         type: 'info',
-        title: p.is_hidden ? 'Đã mở bán lại' : 'Đã tạm ẩn sản phẩm',
+        title: p.is_hidden ? t('shopPortalW2.productShownTitle') : t('shopPortalW2.productHiddenTitle'),
         message: p.name,
       });
       void loadShopData();
@@ -869,7 +883,7 @@ export const ShopPortal: React.FC = () => {
   const handleDeleteProduct = async (p: DbProduct) => {
     const res = await commerceApi.deleteShopProduct(p.id);
     if (res.success) {
-      showGlobalToast({ type: 'warning', title: 'Đã xóa sản phẩm', message: p.name });
+      showGlobalToast({ type: 'warning', title: t('shopPortalW2.productDeletedTitle'), message: p.name });
       void loadShopData();
     }
   };
@@ -884,15 +898,15 @@ export const ShopPortal: React.FC = () => {
       setReplyDraft('');
       showGlobalToast({
         type: 'success',
-        title: 'Đã phản hồi đánh giá!',
-        message: 'Câu trả lời của Shop đã hiển thị ngay dưới bình luận khách hàng.',
+        title: t('shopPortalW2.replySuccessTitle'),
+        message: t('shopPortalW2.replySuccessMsg'),
       });
       void loadShopData();
     } else {
       showGlobalToast({
         type: 'error',
-        title: 'Gửi phản hồi thất bại',
-        message: res.error?.message || 'Vui lòng thử lại.',
+        title: t('shopPortalW2.replyFailedTitle'),
+        message: res.error?.message || t('shopPortalW2.tryAgain'),
       });
     }
   };
@@ -921,18 +935,15 @@ export const ShopPortal: React.FC = () => {
       setShop(res.data);
       showGlobalToast({
         type: 'success',
-        title: locale === 'en' ? '3D Size Chart saved to database!' : 'Đã lưu Bảng Size Chuẩn 3D vào hệ thống!',
-        message:
-          locale === 'en'
-            ? 'All shop products now use these specs for AI 3D size matching.'
-            : 'Toàn bộ sản phẩm của Shop đã được đồng bộ thông số S/M/L/XL này cho hệ thống AI chọn size.',
+        title: t('shopPortalW2.sizeChartSavedTitle'),
+        message: t('shopPortalW2.sizeChartSavedMsg'),
       });
       void loadShopData();
     } else {
       showGlobalToast({
         type: 'error',
-        title: locale === 'en' ? 'Could not save size chart' : 'Không thể lưu Bảng Size',
-        message: res.error?.message || (locale === 'en' ? 'Please try again.' : 'Vui lòng thử lại.'),
+        title: t('shopPortalW2.sizeChartSaveFailedTitle'),
+        message: res.error?.message || t('shopPortalW2.tryAgain'),
       });
     }
   };
@@ -945,9 +956,9 @@ export const ShopPortal: React.FC = () => {
             <Store size={30} />
           </div>
           <div>
-            <h1 className="text-xl font-black text-slate-950">Kênh Người Bán FitVision</h1>
+            <h1 className="text-xl font-black text-slate-950">{t('shopPortalW2.gateTitle')}</h1>
             <p className="text-xs text-slate-500 mt-1.5 leading-relaxed">
-              Vui lòng đăng nhập bằng tài khoản Chủ Shop đã được Admin cấp quyền để quản lý gian hàng, sản phẩm &amp; video trên sàn.
+              {t('shopPortalW2.gateDesc')}
             </p>
           </div>
           <div className="flex flex-col gap-2.5">
@@ -958,14 +969,14 @@ export const ShopPortal: React.FC = () => {
                   onClick={openSignIn}
                   className="w-full py-3 rounded-xl bg-[#14171C] hover:bg-blue-600 text-white text-xs font-bold cursor-pointer transition-colors"
                 >
-                  Đăng nhập tài khoản Shop
+                  {t('shopPortalW2.gateSignInBtn')}
                 </button>
                 <button
                   type="button"
                   onClick={openOnboarding}
                   className="w-full py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 text-xs font-bold cursor-pointer transition-colors"
                 >
-                  Đăng Ký Mở Gian Hàng Shop (Miễn phí · PayPal)
+                  {t('shopPortalW2.gateRegisterBtn')}
                 </button>
               </>
             )}
@@ -973,7 +984,7 @@ export const ShopPortal: React.FC = () => {
               href="/"
               className="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold flex items-center justify-center gap-1.5"
             >
-              <ArrowLeft size={14} /> Về Trang Chủ Mua Sắm
+              <ArrowLeft size={14} /> {t('shopPortalW2.gateBackHomeBtn')}
             </a>
           </div>
         </div>
@@ -1063,7 +1074,7 @@ export const ShopPortal: React.FC = () => {
               }`}
             >
               <span className="flex items-center gap-2.5">
-                <Wallet size={15} /> Ví &amp; Đối Soát PayPal
+                <Wallet size={15} /> {t('shopPayPalW2.navLabel')}
               </span>
               <span className="text-[10px] font-mono opacity-80">
                 {payoutData?.summary?.readyVnd
@@ -1189,10 +1200,10 @@ export const ShopPortal: React.FC = () => {
                 <KeyRound size={18} className="text-rose-600 flex-shrink-0 mt-0.5" />
                 <div>
                   <p className="text-xs font-black text-rose-950">
-                    Phiên xác thực Access Token đã hết hạn hoặc bị mất khi chuyển trang
+                    {t('shopPortalW2.reloginBannerTitle')}
                   </p>
                   <p className="text-[11px] text-rose-800 mt-0.5">
-                    Bấm nút bên cạnh để đăng nhập lại nhanh tài khoản <b>{currentUser?.email}</b> trước khi đăng sản phẩm.
+                    {t('shopPortalW2.reloginBannerDesc', { email: currentUser?.email || '' })}
                   </p>
                 </div>
               </div>
@@ -1201,14 +1212,14 @@ export const ShopPortal: React.FC = () => {
                 onClick={openSignIn}
                 className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer flex-shrink-0"
               >
-                Đăng nhập lại ngay
+                {t('shopPortalW2.reloginBannerBtn')}
               </button>
             </div>
           )}
 
           {isLoading ? (
             <div className="bg-white rounded-3xl border border-slate-200 p-12 text-center text-sm text-slate-500">
-              Đang tải dữ liệu gian hàng từ PostgreSQL...
+              {t('shopPortalW2.loadingData')}
             </div>
           ) : shop && shop.status !== 'APPROVED' ? (
             <div className="space-y-6">
@@ -1232,21 +1243,21 @@ export const ShopPortal: React.FC = () => {
                     </div>
                     <div>
                       <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-white border border-slate-200 text-slate-800">
-                        Trạng thái Gian hàng: {shop.status}
+                        {t('shopPortalW2.shopStatusPrefix', { status: shop.status })}
                       </span>
                       <h2 className="text-lg font-black text-slate-950 mt-1.5">
                         {shop.status === 'PENDING'
-                          ? 'Hồ sơ Gian hàng đang chờ Quản trị viên duyệt mở bán'
+                          ? t('shopPortalW2.statusPendingTitle')
                           : shop.status === 'SUSPENDED'
-                            ? 'Gian hàng hiện đang bị Tạm đình chỉ hoạt động'
-                            : 'Hồ sơ Gian hàng cần chỉnh sửa và gửi lại'}
+                            ? t('shopPortalW2.statusSuspendedTitle')
+                            : t('shopPortalW2.statusRejectedTitle')}
                       </h2>
                       <p className="text-xs text-slate-600 mt-0.5">
-                        Tính năng đăng sản phẩm &amp; xử lý đơn sẽ tự động mở khóa ngay sau khi Admin phê duyệt gian hàng của bạn.
+                        {t('shopPortalW2.statusPendingDesc')}
                       </p>
                       {shop.rejection_reason && (
                         <div className="mt-2.5 px-3.5 py-2.5 rounded-xl bg-white border border-rose-200 text-xs text-rose-800 font-semibold">
-                          Lý do từ Admin: {shop.rejection_reason}
+                          {t('shopPortalW2.rejectionReasonPrefix', { reason: shop.rejection_reason })}
                         </div>
                       )}
                     </div>
@@ -1255,21 +1266,23 @@ export const ShopPortal: React.FC = () => {
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs bg-white rounded-2xl border border-slate-200 p-4">
                   <div>
-                    <div className="text-[10px] font-bold uppercase text-slate-400">Tên Gian Hàng</div>
+                    <div className="text-[10px] font-bold uppercase text-slate-400">{t('shopPortalW2.cardShopName')}</div>
                     <div className="font-bold text-slate-900 mt-1">{shop.shop_name}</div>
-                    <div className="text-slate-600">Chủ shop: {currentUser?.full_name || currentUser?.email}</div>
+                    <div className="text-slate-600">
+                      {t('shopPortalW2.cardOwnerPrefix', { owner: currentUser?.full_name || currentUser?.email || '' })}
+                    </div>
                   </div>
                   <div>
-                    <div className="text-[10px] font-bold uppercase text-slate-400">Liên Hệ &amp; Địa Chỉ</div>
+                    <div className="text-[10px] font-bold uppercase text-slate-400">{t('shopPortalW2.cardContactAddress')}</div>
                     <div className="font-mono font-bold text-slate-900 mt-1">{shop.phone_number}</div>
                     <div className="text-slate-600">{shop.shop_address}</div>
                   </div>
                   <div>
-                    <div className="text-[10px] font-bold uppercase text-slate-400">Email PayPal Nhận Tiền</div>
+                    <div className="text-[10px] font-bold uppercase text-slate-400">{t('shopPortalW2.cardPaypalEmail')}</div>
                     {shop.paypal_payout_email ? (
                       <div className="font-mono font-bold text-blue-700 mt-1">{shop.paypal_payout_email}</div>
                     ) : (
-                      <div className="text-amber-700 font-semibold mt-1">Chưa gắn Email PayPal (cập nhật bên dưới)</div>
+                      <div className="text-amber-700 font-semibold mt-1">{t('shopPortalW2.cardPaypalUnlinked')}</div>
                     )}
                   </div>
                 </div>
@@ -1282,16 +1295,16 @@ export const ShopPortal: React.FC = () => {
                 >
                   <div className="border-b border-slate-100 pb-3">
                     <h3 className="text-sm font-black text-slate-950 flex items-center gap-1.5">
-                      <ShieldCheck size={16} className="text-blue-600" /> Cập Nhật Thông Tin Gian Hàng &amp; Ví PayPal
+                      <ShieldCheck size={16} className="text-blue-600" /> {t('shopPortalW2.resubmitFormTitle')}
                     </h3>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      Không yêu cầu MST hay giấy phép hộ kinh doanh — chỉ cần thông tin liên hệ chuẩn và Email PayPal nhận tiền đối soát.
+                      {t('shopPortalW2.resubmitFormSubtitle')}
                     </p>
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     <div>
-                      <label className="text-[11px] font-bold text-slate-700 block mb-1">Tên Thương Hiệu / Shop *</label>
+                      <label className="text-[11px] font-bold text-slate-700 block mb-1">{t('shopPortalW2.fieldBrandName')}</label>
                       <input
                         required
                         value={profileName}
@@ -1300,7 +1313,7 @@ export const ShopPortal: React.FC = () => {
                       />
                     </div>
                     <div>
-                      <label className="text-[11px] font-bold text-slate-700 block mb-1">Hotline CSKH Shop *</label>
+                      <label className="text-[11px] font-bold text-slate-700 block mb-1">{t('shopPortalW2.fieldHotline')}</label>
                       <input
                         required
                         value={profilePhone}
@@ -1309,7 +1322,7 @@ export const ShopPortal: React.FC = () => {
                       />
                     </div>
                     <div>
-                      <label className="text-[11px] font-bold text-slate-700 block mb-1">Địa Chỉ Kho / Cửa Hàng *</label>
+                      <label className="text-[11px] font-bold text-slate-700 block mb-1">{t('shopPortalW2.fieldAddress')}</label>
                       <input
                         required
                         value={profileAddress}
@@ -1319,13 +1332,13 @@ export const ShopPortal: React.FC = () => {
                     </div>
                     <div>
                       <label className="text-[11px] font-bold text-slate-700 block mb-1">
-                        <CreditCard size={11} className="inline mr-1" /> Email PayPal Nhận Giải Ngân
+                        <CreditCard size={11} className="inline mr-1" /> {t('shopPortalW2.fieldPaypalEmail')}
                       </label>
                       <input
                         type="email"
                         value={profilePaypalEmail}
                         onChange={(e) => setProfilePaypalEmail(e.target.value)}
-                        placeholder="vd: shop1-sandbox@personal.example.com"
+                        placeholder={t('shopPayPalW2.emailInputPlaceholder')}
                         className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono"
                       />
                     </div>
@@ -1337,7 +1350,7 @@ export const ShopPortal: React.FC = () => {
                       disabled={isResubmittingProfile}
                       className="px-5 py-2.5 rounded-xl bg-[#14171C] hover:bg-blue-600 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
                     >
-                      {isResubmittingProfile ? 'Đang gửi lại...' : 'Lưu & Gửi Lại Admin Duyệt'}
+                      {isResubmittingProfile ? t('shopPortalW2.resubmitSending') : t('shopPortalW2.resubmitBtn')}
                     </button>
                   </div>
                 </form>
@@ -1455,22 +1468,22 @@ export const ShopPortal: React.FC = () => {
                           </p>
                         </div>
                         <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
-                          <p className="text-[11px] text-slate-500">Địa chỉ &amp; Trạng thái</p>
+                          <p className="text-[11px] text-slate-500">{t('shopPortalW2.summaryAddrStatus')}</p>
                           <p className="font-bold text-slate-900 mt-1 truncate" title={shop.shop_address}>
-                            {shop.shop_address || 'Chưa cập nhật địa chỉ'}
+                            {shop.shop_address || t('shopPortalW2.summaryNoAddr')}
                           </p>
                           <p
                             className={`text-[11px] font-semibold mt-0.5 ${
                               shop.operational_mode === 'VACATION' ? 'text-amber-700' : 'text-emerald-700'
                             }`}
                           >
-                            {shop.operational_mode === 'VACATION' ? 'Tạm nghỉ (Vacation)' : 'Đang hoạt động'}
+                            {shop.operational_mode === 'VACATION' ? t('shopPortalW2.summaryVacation') : t('shopPortalW2.summaryActive')}
                           </p>
                         </div>
                         <div className="p-3.5 rounded-2xl bg-blue-50/70 border border-blue-200 flex flex-col justify-between gap-2">
                           <div>
                             <p className="text-[11px] text-slate-500 flex items-center gap-1">
-                              <Wallet size={12} className="text-blue-700" /> Ví PayPal Giải Ngân
+                              <Wallet size={12} className="text-blue-700" /> {t('shopPayPalW2.summaryWalletTitle')}
                             </p>
                             {shop.paypal_payout_email ? (
                               <p className="font-bold font-mono text-blue-800 mt-1 truncate" title={shop.paypal_payout_email}>
@@ -1478,7 +1491,7 @@ export const ShopPortal: React.FC = () => {
                               </p>
                             ) : (
                               <p className="text-[11px] text-amber-700 font-semibold mt-1">
-                                Chưa liên kết ví PayPal
+                                {t('shopPayPalW2.unlinkedBadge')}
                               </p>
                             )}
                           </div>
@@ -1487,7 +1500,7 @@ export const ShopPortal: React.FC = () => {
                             onClick={() => setActiveTab('PAYOUTS')}
                             className="self-start px-2.5 py-1 rounded-lg bg-white border border-blue-300 hover:bg-blue-100 text-blue-800 text-[11px] font-bold cursor-pointer"
                           >
-                            Mở Ví &amp; Đối Soát PayPal →
+                            {t('shopPayPalW2.openWalletBtn')}
                           </button>
                         </div>
                       </div>
@@ -1563,7 +1576,7 @@ export const ShopPortal: React.FC = () => {
                             <option value="polo">{t('shopPortal.sizeCatPolo')}</option>
                             <option value="pants">{t('shopPortal.sizeCatPants')}</option>
                             <option value="dress">{t('shopPortal.sizeCatDress')}</option>
-                            <option value="blazer">Vest &amp; Blazer</option>
+                            <option value="blazer">{t('shopPortalW2.catBlazer')}</option>
                           </select>
                         </div>
                       </div>
@@ -1631,7 +1644,7 @@ export const ShopPortal: React.FC = () => {
                                   discountMode === 'final_price' ? 'bg-white text-slate-950 shadow-2xs' : 'text-slate-600'
                                 }`}
                               >
-                                Giá bán cuối
+                                {t('shopPortalW2.discountModeFinal')}
                               </button>
                             </div>
                           </div>
@@ -1641,8 +1654,8 @@ export const ShopPortal: React.FC = () => {
                             min={1000}
                             placeholder={
                               discountMode === 'discount_amount'
-                                ? 'VD: 5000 (trừ 5k vào giá gốc)'
-                                : 'VD: 45000 (giá bán cuối)'
+                                ? t('shopPortalW2.promoPlaceholderOff')
+                                : t('shopPortalW2.promoPlaceholderFinal')
                             }
                             value={newSalePrice}
                             onChange={(e) => {
@@ -1664,10 +1677,15 @@ export const ShopPortal: React.FC = () => {
                             if (finalVnd >= 1000 && finalVnd < orig) {
                               return (
                                 <p className="text-[11px] mt-1 font-medium text-emerald-700">
-                                  Hiển thị trang chủ:{' '}
+                                  {t('shopPortalW2.homepagePreviewPrefix')}{' '}
                                   <span className="line-through text-slate-400 font-mono">{orig.toLocaleString('vi-VN')}₫</span>{' '}
                                   ➔ <b className="font-mono text-rose-600">{finalVnd.toLocaleString('vi-VN')}₫</b>{' '}
-                                  <span className="text-[10px]">(-{pct}% • giảm {discountVnd.toLocaleString('vi-VN')}₫)</span>
+                                  <span className="text-[10px]">
+                                    {t('shopPortalW2.discountSummary', {
+                                      pct,
+                                      amount: discountVnd.toLocaleString('vi-VN'),
+                                    })}
+                                  </span>
                                 </p>
                               );
                             }
@@ -1678,15 +1696,15 @@ export const ShopPortal: React.FC = () => {
                           )}
                         </div>
                         <div>
-                          <label className="text-[11px] font-bold text-slate-800 block mb-1">Độ Co Giãn</label>
+                          <label className="text-[11px] font-bold text-slate-800 block mb-1">{t('shopPortalW2.stretchLabel')}</label>
                           <select
                             value={newStretch}
                             onChange={(e) => setNewStretch(e.target.value)}
                             className="w-full px-3.5 py-2.5 rounded-xl border border-slate-400 bg-white text-xs font-medium text-slate-950 outline-none focus:border-slate-950 focus:ring-2 focus:ring-slate-900/10"
                           >
-                            <option value="Không co giãn">Không co giãn</option>
-                            <option value="Co giãn nhẹ (2-3%)">Co giãn nhẹ (2-3%)</option>
-                            <option value="Co giãn tốt (4-way)">Co giãn tốt (4-way)</option>
+                            <option value="Không co giãn">{t('shopPortalW2.stretchNone')}</option>
+                            <option value="Co giãn nhẹ (2-3%)">{t('shopPortalW2.stretchLight')}</option>
+                            <option value="Co giãn tốt (4-way)">{t('shopPortalW2.stretchFourWay')}</option>
                           </select>
                         </div>
                       </div>
@@ -1699,7 +1717,7 @@ export const ShopPortal: React.FC = () => {
                           <input
                             value={newFabric}
                             onChange={(e) => setNewFabric(e.target.value)}
-                            placeholder="VD: 100% Cotton Bamboo"
+                            placeholder={t('shopPortalW2.fabricPlaceholder')}
                             className="w-full px-3.5 py-2.5 rounded-xl border border-slate-400 bg-white text-xs font-medium text-slate-950 placeholder:text-slate-400 outline-none focus:border-slate-950 focus:ring-2 focus:ring-slate-900/10"
                           />
                         </div>
@@ -1768,7 +1786,9 @@ export const ShopPortal: React.FC = () => {
                                   key={sz}
                                   className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 focus-within:border-slate-950"
                                 >
-                                  <span className="text-[11px] font-mono font-black text-slate-900">Size {sz}</span>
+                                  <span className="text-[11px] font-mono font-black text-slate-900">
+                                    {t('shopPortalW2.sizePrefix', { size: sz })}
+                                  </span>
                                   <div className="flex items-center gap-1">
                                     <input
                                       type="text"
@@ -1836,7 +1856,7 @@ export const ShopPortal: React.FC = () => {
                                 onChange={(e) => setPrimaryProductImage(e.target.value)}
                                 placeholder={
                                   primaryProductImage.startsWith('data:image')
-                                    ? '✓ Local photo selected'
+                                    ? t('shopPortalW2.localPhotoSelected')
                                     : t('shopPortal.pasteImageUrl')
                                 }
                                 className="flex-1 min-w-0 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-[11px] text-slate-900 outline-none focus:border-slate-950"
@@ -1942,7 +1962,7 @@ export const ShopPortal: React.FC = () => {
                                   if (result.status === 'duplicate') {
                                     showGlobalToast({
                                       type: 'warning',
-                                      title: locale === 'en' ? 'Color already exists' : 'Màu này đã có trong danh sách',
+                                      title: t('shopPortalW2.duplicateColorTitle'),
                                       message: cleanName,
                                     });
                                     return;
@@ -2053,7 +2073,7 @@ export const ShopPortal: React.FC = () => {
                         <div className="flex items-center justify-between">
                           <label className="text-[11px] font-bold text-slate-900 flex items-center gap-1.5">
                             <Video size={14} className="text-blue-600" />
-                            Video Giới Thiệu / Thử Đồ Thực Tế (Tùy chọn • MP4 / WebM / YouTube)
+                            {t('shopPortalW2.videoSectionLabel')}
                           </label>
                           {newVideoUrl && (
                             <button
@@ -2064,22 +2084,26 @@ export const ShopPortal: React.FC = () => {
                               }}
                               className="text-[10px] font-bold text-rose-600 hover:underline cursor-pointer"
                             >
-                              Gỡ video
+                              {t('shopPortalW2.removeVideoBtn')}
                             </button>
                           )}
                         </div>
                         <div className="flex flex-col sm:flex-row gap-2">
                           <input
-                            value={newVideoUrl.startsWith('data:video') ? `✓ Video tải lên: ${newVideoFileName}` : newVideoUrl}
+                            value={
+                              newVideoUrl.startsWith('data:video')
+                                ? t('shopPortalW2.uploadedVideoPrefix', { name: newVideoFileName })
+                                : newVideoUrl
+                            }
                             onChange={(e) => {
                               setNewVideoUrl(e.target.value);
                               setNewVideoFileName('');
                             }}
-                            placeholder="Dán link video (.mp4 / YouTube) hoặc bấm nút Upload MP4 bên phải (tối đa 12MB)..."
+                            placeholder={t('shopPortalW2.videoPlaceholder')}
                             className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-400 bg-white text-xs text-slate-950 placeholder:text-slate-400 outline-none focus:border-slate-950"
                           />
                           <label className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer flex-shrink-0">
-                            <Upload size={13} /> Chọn File Video (&le;12MB)
+                            <Upload size={13} /> {t('shopPortalW2.chooseVideoBtn')}
                             <input
                               type="file"
                               accept="video/mp4,video/webm"
@@ -2101,7 +2125,7 @@ export const ShopPortal: React.FC = () => {
                       <div>
                         <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
                           <label className="text-[11px] font-bold text-slate-800">
-                            Mô Tả Chi Tiết Sản Phẩm
+                            {t('shopPortalW2.descLabel')}
                           </label>
                           <button
                             type="button"
@@ -2110,14 +2134,14 @@ export const ShopPortal: React.FC = () => {
                             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-300 text-[11px] font-bold cursor-pointer transition-colors disabled:opacity-60"
                           >
                             <Wand2 size={12} />
-                            {isGeneratingDesc ? 'AI đang phân tích ảnh...' : '✨ AI Gợi Ý Mô Tả Từ Ảnh & Thông Số'}
+                            {isGeneratingDesc ? t('shopPortalW2.aiSuggestingBtn') : t('shopPortalW2.aiSuggestBtn')}
                           </button>
                         </div>
                         <textarea
                           rows={4}
                           value={newDescription}
                           onChange={(e) => setNewDescription(e.target.value)}
-                          placeholder="Bấm nút 'AI Gợi Ý Mô Tả Từ Ảnh' bên trên để tự động viết mô tả chuẩn SEO sàn TMĐT hoặc tự gõ tại đây..."
+                          placeholder={t('shopPortalW2.descPlaceholder')}
                           className="w-full px-3.5 py-2.5 rounded-xl border border-slate-400 bg-white text-xs text-slate-950 placeholder:text-slate-400 outline-none leading-relaxed focus:border-slate-950 focus:ring-2 focus:ring-slate-900/10"
                         />
                       </div>
@@ -2128,7 +2152,7 @@ export const ShopPortal: React.FC = () => {
                           onClick={() => setShowAddForm(false)}
                           className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold cursor-pointer"
                         >
-                          Hủy
+                          {t('shopPortalW2.cancelBtn')}
                         </button>
                         <button
                           type="submit"
@@ -2155,7 +2179,7 @@ export const ShopPortal: React.FC = () => {
                               .map((v) => [
                                 `${(v.color_hex || '').toLowerCase()}|${(v.color_name || '').toLowerCase()}`,
                                 {
-                                  name: v.color_name || 'Mặc định',
+                                  name: v.color_name || t('shopPortalW2.defaultColor'),
                                   hex: v.color_hex || '#CBD5E1',
                                 },
                               ])
@@ -2224,7 +2248,7 @@ export const ShopPortal: React.FC = () => {
                               )}
                               {uniqueSizes.length > 0 && (
                                 <div className="flex flex-wrap items-center gap-1 text-[10px] font-mono text-slate-500">
-                                  <span className="font-sans font-semibold text-slate-400">Size:</span>
+                                  <span className="font-sans font-semibold text-slate-400">{t('shopPortalW2.sizeTagLabel')}</span>
                                   {uniqueSizes.map((sz) => (
                                     <span
                                       key={sz}
@@ -2479,9 +2503,9 @@ export const ShopPortal: React.FC = () => {
                 <div className="space-y-6">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
-                      <h2 className="text-lg font-black text-slate-950">Ví PayPal &amp; Đối Soát Doanh Thu Từng Đơn</h2>
+                      <h2 className="text-lg font-black text-slate-950">{t('shopPayPalW2.tabTitle')}</h2>
                       <p className="text-xs text-slate-500 mt-0.5">
-                        Cấu hình Email PayPal Sandbox/Live nhận giải ngân và theo dõi chính xác tiền hàng sau phí sàn 5% &amp; phí PayPal.
+                        {t('shopPayPalW2.tabSubtitle')}
                       </p>
                     </div>
                   </div>
@@ -2494,10 +2518,10 @@ export const ShopPortal: React.FC = () => {
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <h3 className="text-sm font-black text-slate-950 flex items-center gap-1.5">
-                          <Wallet size={16} className="text-blue-600" /> Email PayPal Nhận Giải Ngân Của Shop
+                          <Wallet size={16} className="text-blue-600" /> {t('shopPayPalW2.bindingTitle')}
                         </h3>
                         <p className="text-[11px] text-slate-500 mt-0.5">
-                          Khi đủ điều kiện giải ngân, Admin FitVision 3D sẽ chuyển USD qua <b>PayPal Payouts API</b> trực tiếp vào địa chỉ email này.
+                          {t('shopPayPalW2.bindingDesc')}
                         </p>
                       </div>
                       <span
@@ -2507,7 +2531,7 @@ export const ShopPortal: React.FC = () => {
                             : 'bg-amber-50 text-amber-800 border-amber-200'
                         }`}
                       >
-                        {shop?.paypal_payout_email ? '✓ Đã liên kết ví PayPal' : '⏳ Chưa gắn ví PayPal'}
+                        {shop?.paypal_payout_email ? t('shopPayPalW2.linkedCheckBadge') : t('shopPayPalW2.unlinkedPendingBadge')}
                       </span>
                     </div>
 
@@ -2517,7 +2541,7 @@ export const ShopPortal: React.FC = () => {
                         required
                         value={profilePaypalEmail}
                         onChange={(e) => setProfilePaypalEmail(e.target.value)}
-                        placeholder="Nhập Email PayPal nhận tiền (VD: sb-shop1@personal.example.com)"
+                        placeholder={t('shopPayPalW2.emailPlaceholderLong')}
                         className="md:col-span-5 px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-mono outline-none focus:border-blue-600"
                       />
                       {isGoogleShopOwner ? (
@@ -2529,7 +2553,7 @@ export const ShopPortal: React.FC = () => {
                             required
                             value={paypalOtpCode}
                             onChange={(e) => setPaypalOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                            placeholder="Nhập mã OTP 6 số gửi qua Email *"
+                            placeholder={t('shopPayPalW2.otpPlaceholderShort')}
                             className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-mono outline-none focus:border-blue-600"
                           />
                           <button
@@ -2538,7 +2562,7 @@ export const ShopPortal: React.FC = () => {
                             onClick={() => void handleRequestPayPalOtp()}
                             className="px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-900 text-xs font-bold whitespace-nowrap cursor-pointer disabled:opacity-60"
                           >
-                            {isSendingPaypalOtp ? 'Đang gửi...' : 'Gửi mã OTP'}
+                            {isSendingPaypalOtp ? t('shopPayPalW2.sendingOtp') : t('shopPayPalW2.sendOtpBtn')}
                           </button>
                         </div>
                       ) : (
@@ -2547,7 +2571,7 @@ export const ShopPortal: React.FC = () => {
                           required
                           value={paypalCurrentPassword}
                           onChange={(e) => setPaypalCurrentPassword(e.target.value)}
-                          placeholder="Mật khẩu đăng nhập hiện tại để xác thực *"
+                          placeholder={t('shopPayPalW2.passwordPlaceholderShort')}
                           className="md:col-span-5 px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs outline-none focus:border-blue-600"
                         />
                       )}
@@ -2556,7 +2580,7 @@ export const ShopPortal: React.FC = () => {
                         disabled={isSavingPaypalEmail}
                         className="md:col-span-2 px-4 py-2.5 rounded-xl bg-[#003087] hover:bg-[#002366] text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
                       >
-                        <Save size={14} /> {isSavingPaypalEmail ? 'Đang lưu...' : 'Lưu Email PayPal'}
+                        <Save size={14} /> {isSavingPaypalEmail ? t('shopPayPalW2.savingBtn') : t('shopPayPalW2.saveBtn')}
                       </button>
                     </div>
                     {isGoogleShopOwner && paypalOtpHint && (
@@ -2569,7 +2593,7 @@ export const ShopPortal: React.FC = () => {
                   {/* 4 Financial KPIs */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                     <div className="bg-white p-5 rounded-2xl border border-emerald-200 shadow-2xs">
-                      <p className="text-[11px] font-bold uppercase text-slate-400">Sẵn sàng giải ngân</p>
+                      <p className="text-[11px] font-bold uppercase text-slate-400">{t('shopPayPalW2.kpiReadyTitle')}</p>
                       <p className="text-xl font-black text-emerald-700 mt-2">
                         {formatCurrency(payoutData?.summary?.readyVnd || 0)}
                       </p>
@@ -2578,23 +2602,23 @@ export const ShopPortal: React.FC = () => {
                       </p>
                     </div>
                     <div className="bg-white p-5 rounded-2xl border border-amber-200 shadow-2xs">
-                      <p className="text-[11px] font-bold uppercase text-slate-400">Đang tạm giữ (Escrow)</p>
+                      <p className="text-[11px] font-bold uppercase text-slate-400">{t('shopPayPalW2.kpiEscrowTitle')}</p>
                       <p className="text-xl font-black text-amber-700 mt-2">
                         {formatCurrency(payoutData?.summary?.escrowHoldVnd || 0)}
                       </p>
                       <p className="text-[11px] text-slate-500 mt-1">
-                        Chờ giao hoàn tất + {payoutData?.policy?.holdDays ?? 0} ngày hold
+                        {t('shopPayPalW2.kpiEscrowSub', { days: payoutData?.policy?.holdDays ?? 0 })}
                       </p>
                     </div>
                     <div className="bg-white p-5 rounded-2xl border border-blue-200 shadow-2xs">
-                      <p className="text-[11px] font-bold uppercase text-slate-400">Đã giải ngân về PayPal</p>
+                      <p className="text-[11px] font-bold uppercase text-slate-400">{t('shopPayPalW2.kpiPaidOutTitle')}</p>
                       <p className="text-xl font-black text-blue-700 mt-2">
                         {formatCurrency(payoutData?.summary?.paidOutVnd || 0)}
                       </p>
-                      <p className="text-[11px] text-slate-500 mt-1">Đã hoàn tất chuyển Payout</p>
+                      <p className="text-[11px] text-slate-500 mt-1">{t('shopPayPalW2.kpiPaidOutSub')}</p>
                     </div>
                     <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs">
-                      <p className="text-[11px] font-bold uppercase text-slate-400">Tổng Phí Sàn + PayPal</p>
+                      <p className="text-[11px] font-bold uppercase text-slate-400">{t('shopPayPalW2.kpiFeesTitle')}</p>
                       <p className="text-xl font-black text-slate-800 mt-2">
                         {formatCurrency(
                           (payoutData?.summary?.totalPlatformFeeVnd || 0) +
@@ -2602,7 +2626,9 @@ export const ShopPortal: React.FC = () => {
                         )}
                       </p>
                       <p className="text-[11px] text-slate-500 mt-1">
-                        Sàn {Math.round((payoutData?.policy?.platformFeeRate ?? 0.05) * 100)}% + Phí cổng PayPal
+                        {t('shopPayPalW2.kpiFeesSub', {
+                          pct: Math.round((payoutData?.policy?.platformFeeRate ?? 0.05) * 100),
+                        })}
                       </p>
                     </div>
                   </div>
@@ -2611,11 +2637,13 @@ export const ShopPortal: React.FC = () => {
                   <div className="p-4 rounded-2xl bg-slate-900 text-slate-100 text-xs flex flex-wrap items-center justify-between gap-3">
                     <div className="space-y-1">
                       <div className="font-black text-amber-300">
-                        Quy Tắc Đối Soát: Hoa hồng Sàn {Math.round((payoutData?.policy?.platformFeeRate ?? 0.05) * 100)}% · Tỷ giá quy đổi 1 USD ={' '}
-                        {(payoutData?.policy?.exchangeRateVnd ?? 25400).toLocaleString('vi-VN')} ₫
+                        {t('shopPayPalW2.policyRuleHeader', {
+                          pct: Math.round((payoutData?.policy?.platformFeeRate ?? 0.05) * 100),
+                          rate: (payoutData?.policy?.exchangeRateVnd ?? 25400).toLocaleString('vi-VN'),
+                        })}
                       </div>
                       <p className="text-[11px] text-slate-300">
-                        Đủ 4 điều kiện giải ngân: (1) Khách đã thanh toán PayPal · (2) Đơn đã giao thành công (`completed`) · (3) Đã qua thời hạn hold ({payoutData?.policy?.holdDays ?? 0} ngày) · (4) Shop đã gắn Email PayPal. Phí sàn chưa bao gồm VAT của Shop (Shop tự kê khai).
+                        {t('shopPayPalW2.policyRuleBody', { days: payoutData?.policy?.holdDays ?? 0 })}
                       </p>
                     </div>
                   </div>
@@ -2624,27 +2652,27 @@ export const ShopPortal: React.FC = () => {
                   <div className="bg-white rounded-3xl border border-slate-200 overflow-hidden shadow-2xs">
                     <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
                       <h3 className="text-sm font-black text-slate-950">
-                        Sao Kê Chi Tiết Từng Đơn Hàng ({payoutData?.orderLedgers?.length || 0})
+                        {t('shopPayPalW2.ledgerTitle', { count: payoutData?.orderLedgers?.length || 0 })}
                       </h3>
-                      <span className="text-[11px] text-slate-500">Minh bạch từng sản phẩm đã bán</span>
+                      <span className="text-[11px] text-slate-500">{t('shopPayPalW2.ledgerSubtitle')}</span>
                     </div>
                     <div className="overflow-x-auto">
                       <table className="w-full text-left text-xs">
                         <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] font-bold border-b border-slate-200">
                           <tr>
-                            <th className="py-3 px-4">Mã Đơn &amp; Sản Phẩm</th>
-                            <th className="py-3 px-4">Doanh Thu Đơn</th>
-                            <th className="py-3 px-4">Phí Sàn (5%)</th>
-                            <th className="py-3 px-4">Phí PayPal</th>
-                            <th className="py-3 px-4">Shop Thực Nhận</th>
-                            <th className="py-3 px-4">Điều Kiện Giải Ngân</th>
+                            <th className="py-3 px-4">{t('shopPayPalW2.colOrderProduct')}</th>
+                            <th className="py-3 px-4">{t('shopPayPalW2.colGross')}</th>
+                            <th className="py-3 px-4">{t('shopPayPalW2.colPlatformFee')}</th>
+                            <th className="py-3 px-4">{t('shopPayPalW2.colPaypalFee')}</th>
+                            <th className="py-3 px-4">{t('shopPayPalW2.colNetPayout')}</th>
+                            <th className="py-3 px-4">{t('shopPayPalW2.colEligibility')}</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
                           {!payoutData?.orderLedgers?.length ? (
                             <tr>
                               <td colSpan={6} className="py-8 text-center text-slate-500">
-                                Chưa có giao dịch PayPal nào phát sinh cho gian hàng này.
+                                {t('shopPayPalW2.emptyLedger')}
                               </td>
                             </tr>
                           ) : (
@@ -2656,7 +2684,10 @@ export const ShopPortal: React.FC = () => {
                                     {item.itemsSummary.map((it) => `${it.name} (${it.size} ×${it.qty})`).join(', ')}
                                   </div>
                                   <div className="text-[10px] text-slate-400">
-                                    Trạng thái đơn: {item.orderStatus} · Payout: {item.payoutStatus}
+                                    {t('shopPayPalW2.orderStatusMeta', {
+                                      orderStatus: item.orderStatus,
+                                      payoutStatus: item.payoutStatus,
+                                    })}
                                   </div>
                                 </td>
                                 <td className="py-3 px-4 font-mono font-bold text-slate-900">
@@ -2676,19 +2707,19 @@ export const ShopPortal: React.FC = () => {
                                 <td className="py-3 px-4">
                                   {item.payoutStatus === 'PAID_OUT' ? (
                                     <span className="px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[10px] font-bold">
-                                      ✓ Đã giải ngân PayPal
+                                      {t('shopPayPalW2.statusPaidOut')}
                                     </span>
                                   ) : item.payoutStatus === 'PROCESSING' ? (
                                     <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
-                                      ⏳ Đang xử lý PayPal
+                                      ⏳ {t('shopPayPalW2.statusProcessing', 'Đang xử lý PayPal')}
                                     </span>
                                   ) : item.eligibleForPayout ? (
                                     <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
-                                      ✓ Đủ điều kiện giải ngân
+                                      {t('shopPayPalW2.statusEligible')}
                                     </span>
                                   ) : (
                                     <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold">
-                                      {item.ineligibleReason || 'Chưa đủ điều kiện'}
+                                      {item.ineligibleReason || t('shopPayPalW2.statusIneligible')}
                                     </span>
                                   )}
                                 </td>
@@ -2704,13 +2735,13 @@ export const ShopPortal: React.FC = () => {
                   <div className="bg-white rounded-3xl border border-slate-200 overflow-hidden shadow-2xs">
                     <div className="px-5 py-4 border-b border-slate-100">
                       <h3 className="text-sm font-black text-slate-950">
-                        Lịch Sử Nhận Giải Ngân PayPal Payouts ({payoutData?.payoutBatches?.length || 0})
+                        {t('shopPayPalW2.batchHistoryTitle', { count: payoutData?.payoutBatches?.length || 0 })}
                       </h3>
                     </div>
                     <div className="divide-y divide-slate-100">
                       {!payoutData?.payoutBatches?.length ? (
                         <div className="p-6 text-center text-xs text-slate-500">
-                          Chưa có đợt chi trả PayPal nào được thực hiện.
+                          {t('shopPayPalW2.emptyBatches')}
                         </div>
                       ) : (
                         payoutData.payoutBatches.map((batch) => {
@@ -2724,15 +2755,18 @@ export const ShopPortal: React.FC = () => {
                             <div key={batch.id} className="p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
                               <div>
                                 <div className="font-mono font-bold text-slate-900">
-                                  Batch #{batch.id} · PayPal: {batch.paypal_payout_batch_id || 'N/A'}
+                                  {t('shopPayPalW2.batchIdLine', {
+                                    id: batch.id,
+                                    batchId: batch.paypal_payout_batch_id || 'N/A',
+                                  })}
                                 </div>
                                 <div className="text-[11px] text-slate-500">
-                                  Gửi tới: <b className="font-mono">{batch.recipient_paypal_email}</b> ·{' '}
+                                  {t('shopPayPalW2.sentToPrefix')} <b className="font-mono">{batch.recipient_paypal_email}</b> ·{' '}
                                   {new Date(batch.created_at).toLocaleString('vi-VN')}
                                 </div>
                                 {batch.status === 'FAILED' && batch.note && (
                                   <div className="text-[11px] text-rose-700 font-semibold mt-1">
-                                    Lỗi PayPal: {batch.note} (Vui lòng kiểm tra lại Email PayPal nhận tiền)
+                                    {t('shopPayPalW2.batchFailedNote', { note: batch.note })}
                                   </div>
                                 )}
                               </div>

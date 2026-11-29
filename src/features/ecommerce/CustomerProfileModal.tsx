@@ -48,7 +48,6 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
   initialTab = 'profile',
 }) => {
   const { t, locale } = useI18n();
-  const isEn = locale === 'en';
   const {
     currentUser,
     currentStore,
@@ -94,25 +93,25 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
 
   // Bộ sưu tập avatar mẫu thời trang chuẩn 3D sắc nét
   const PRESET_AVATARS = [
-    { id: 'suit-male', label: t('ecommerce.profileModal.preset1', 'Quý Ông Suit'), url: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=200&q=80' },
-    { id: 'chic-female', label: t('ecommerce.profileModal.preset2', 'Quý Cô Silk'), url: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80' },
-    { id: 'atelier-master', label: t('ecommerce.profileModal.preset3', 'Atelier Master'), url: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=200&q=80' },
-    { id: 'blazer-female', label: t('ecommerce.profileModal.preset4', 'Nữ Doanh Nhân'), url: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=200&q=80' },
-    { id: 'minimal-man', label: t('ecommerce.profileModal.preset5', 'Minimalist'), url: 'https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?auto=format&fit=crop&w=200&q=80' },
+    { id: 'suit-male', label: t('profileW1.preset1'), url: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=200&q=80' },
+    { id: 'chic-female', label: t('profileW1.preset2'), url: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80' },
+    { id: 'atelier-master', label: t('profileW1.preset3'), url: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=200&q=80' },
+    { id: 'blazer-female', label: t('profileW1.preset4'), url: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=200&q=80' },
+    { id: 'minimal-man', label: t('profileW1.preset5'), url: 'https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?auto=format&fit=crop&w=200&q=80' },
   ];
 
   const handleAvatarUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.size > 3 * 1024 * 1024) {
-      alert(t('ecommerce.profileModal.avatarSizeLimit', 'Vui lòng chọn ảnh có dung lượng dưới 3MB'));
+      alert(t('profileW1.avatarSizeLimit'));
       return;
     }
     const reader = new FileReader();
     reader.onload = async () => {
       const base64 = reader.result as string;
       await updateUserProfile({ avatar_url: base64 });
-      setSaveSuccessMsg(t('ecommerce.profileModal.avatarSuccess', 'Đã cập nhật ảnh đại diện thành công!'));
+      setSaveSuccessMsg(t('profileW1.avatarSuccess'));
       setShowAvatarPicker(false);
       setTimeout(() => setSaveSuccessMsg(null), 3000);
     };
@@ -121,7 +120,7 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
 
   const handleSelectPresetAvatar = async (url: string) => {
     await updateUserProfile({ avatar_url: url });
-    setSaveSuccessMsg(t('ecommerce.profileModal.avatarSuccess', 'Đã cập nhật ảnh đại diện mới!'));
+    setSaveSuccessMsg(t('profileW1.avatarSuccess'));
     setShowAvatarPicker(false);
     setTimeout(() => setSaveSuccessMsg(null), 3000);
   };
@@ -166,7 +165,7 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
         notes: formData.notes,
       });
       if (res.success) {
-        setSaveSuccessMsg(t('ecommerce.profileModal.saveSuccess', 'Đã cập nhật hồ sơ cá nhân thành công!'));
+        setSaveSuccessMsg(t('profileW1.saveSuccess'));
         setIsEditing(false);
         setTimeout(() => setSaveSuccessMsg(null), 4000);
       }
@@ -204,7 +203,7 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                   type="button"
                   onClick={() => setShowAvatarPicker(!showAvatarPicker)}
                   className="w-16 h-16 rounded-2xl bg-gradient-to-br from-sky-500 to-blue-600 text-white flex items-center justify-center font-black text-2xl shadow-lg border-2 border-white/90 overflow-hidden cursor-pointer relative transition-transform group-hover:scale-105 active:scale-95"
-                  title={isEn ? 'Update profile photo' : 'Cập nhật ảnh đại diện'}
+                  title={t('profileW1.updatePhotoTitle')}
                 >
                   {currentUser.avatar_url ? (
                     <img
@@ -217,7 +216,7 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                   )}
                   <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center text-white transition-opacity">
                     <Camera size={16} />
-                    <span className="text-[8.5px] font-bold mt-0.5">{isEn ? 'Photo' : 'Ảnh'}</span>
+                    <span className="text-[8.5px] font-bold mt-0.5">{t('profileW1.photoShort')}</span>
                   </div>
                 </button>
 
@@ -225,7 +224,7 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                   type="button"
                   onClick={() => setShowAvatarPicker(!showAvatarPicker)}
                   className="absolute -bottom-1.5 -right-1.5 w-6 h-6 rounded-full bg-white border-[1.5px] border-slate-300 flex items-center justify-center text-slate-900 shadow-md cursor-pointer hover:bg-sky-50 transition-colors"
-                  title={isEn ? 'Change portrait photo' : 'Cập nhật ảnh đại diện'}
+                  title={t('profileW1.updatePhotoTitle')}
                 >
                   <Camera size={11} />
                 </button>
@@ -234,7 +233,7 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="text-lg sm:text-xl font-extrabold tracking-tight text-white leading-tight truncate">
-                    {currentUser.full_name || t('ecommerce.sidebar.customerDefault', 'Khách Hàng')}
+                    {currentUser.full_name || t('profileW1.customerDefault')}
                   </h3>
                   <button
                     type="button"
@@ -242,7 +241,7 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                     className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/15 hover:bg-white/25 border border-white/30 text-[10.5px] font-bold text-white shadow-2xs cursor-pointer transition-all"
                   >
                     <Camera size={10} />
-                    <span>{isEn ? 'Update photo' : 'Cập nhật ảnh'}</span>
+                    <span>{t('profileW1.updatePhotoBtn')}</span>
                   </button>
                 </div>
 
@@ -261,12 +260,12 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                       : 'bg-white/15 text-white border-white/25'
                   }`}>
                     {userRole === 'admin'
-                      ? '🛡️ Super Admin'
+                      ? t('profileW1.roleAdmin')
                       : isApprovedStore
-                      ? t('ecommerce.profileModal.roleStore', '🏪 Đối Tác Gian Hàng B2B')
+                      ? t('profileW1.roleStore')
                       : isPendingStore
-                      ? t('ecommerce.profileModal.rolePending', '⏳ Chờ Admin Duyệt Mở Shop')
-                      : t('ecommerce.profileModal.roleCustomer', 'Khách Hàng Atelier')}
+                      ? t('profileW1.rolePending')
+                      : t('profileW1.roleCustomer')}
                   </span>
 
                   <button
@@ -275,7 +274,7 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                     className="inline-flex items-center gap-1 text-[10px] font-extrabold px-2.5 py-0.5 rounded-full border border-amber-300/60 bg-amber-300/20 hover:bg-amber-300/30 text-amber-200 cursor-pointer transition-all"
                   >
                     <Crown size={10} className="text-amber-300" />
-                    <span>{isEn ? membership.currentTier.nameEn : membership.currentTier.nameVi}</span>
+                    <span>{t(membership.currentTier.nameKey)}</span>
                   </button>
                 </div>
               </div>
@@ -285,7 +284,7 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
               type="button"
               onClick={onClose}
               className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer transition-colors border border-white/25 shadow-2xs shrink-0"
-              title={t('ecommerce.profileModal.close', 'Đóng')}
+              title={t('profileW1.close')}
             >
               <X size={17} />
             </button>
@@ -296,14 +295,14 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
             <div className="mt-4 p-3.5 bg-white/95 rounded-2xl border border-stone-200 shadow-sm space-y-2.5 animate-in slide-in-from-top-2 duration-150">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-bold text-stone-800 uppercase tracking-wider text-[11px]">
-                  {isEn ? 'Choose Profile Portrait' : 'Cập Nhật Ảnh Đại Diện'}
+                  {t('profileW1.choosePortraitTitle')}
                 </span>
                 <button
                   type="button"
                   onClick={() => setShowAvatarPicker(false)}
                   className="text-stone-500 hover:text-stone-900 text-xs font-semibold cursor-pointer bg-transparent border-0"
                 >
-                  {t('ecommerce.profileModal.close', 'Đóng')}
+                  {t('profileW1.close')}
                 </button>
               </div>
 
@@ -313,12 +312,12 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                 className="w-full py-2 px-3 rounded-xl bg-[#14171C] hover:bg-stone-800 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-xs border-0 cursor-pointer transition-colors"
               >
                 <Upload size={14} />
-                <span>{t('ecommerce.profileModal.uploadFromDevice', 'Tải ảnh từ máy tính / điện thoại')}</span>
+                <span>{t('profileW1.uploadFromDevice')}</span>
               </button>
 
               <div>
                 <span className="text-[10px] text-stone-500 block mb-1.5 font-bold uppercase tracking-wider">
-                  {t('ecommerce.profileModal.orChoosePreset', 'Hoặc chọn nhanh chân dung mẫu:')}
+                  {t('profileW1.orChoosePreset')}
                 </span>
                 <div className="flex items-center gap-2.5 overflow-x-auto pb-1">
                   {PRESET_AVATARS.map((av) => (
@@ -357,7 +356,7 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
             }`}
           >
             <User size={13} />
-            <span>{t('ecommerce.profileModal.tabPersonal', 'Cá Nhân')}</span>
+            <span>{t('profileW1.tabPersonal')}</span>
           </button>
 
           <button
@@ -370,7 +369,7 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
             }`}
           >
             <Crown size={13} />
-            <span>{isEn ? 'Club VIP' : 'Hội Viên'}</span>
+            <span>{t('profileW1.tabMembership')}</span>
           </button>
 
           <button
@@ -383,7 +382,7 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
             }`}
           >
             <Ruler size={13} />
-            <span>{t('ecommerce.profileModal.tabMeasurements', 'Số Đo 3D')}</span>
+            <span>{t('profileW1.tabMeasurements')}</span>
           </button>
 
           <button
@@ -396,7 +395,7 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
             }`}
           >
             <ShoppingBag size={13} />
-            <span>{t('ecommerce.profileModal.tabOrders', 'Đơn Hàng')} ({userOrders.length})</span>
+            <span>{t('profileW1.tabOrders')} ({userOrders.length})</span>
           </button>
 
           <button
@@ -409,7 +408,7 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
             }`}
           >
             <Store size={13} />
-            <span>{t('ecommerce.profileModal.tabRegisterShop', 'Đăng Ký Shop')}</span>
+            <span>{t('profileW1.tabRegisterShop')}</span>
           </button>
         </div>
 
@@ -431,21 +430,20 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                     <span>FitVision Atelier Club</span>
                   </div>
                   <div className="text-sm font-black mt-0.5 truncate">
-                    {isEn ? membership.currentTier.nameEn : membership.currentTier.nameVi} ·{' '}
+                    {t(membership.currentTier.nameKey)} ·{' '}
                     <span className="font-mono">{membership.earnedPoints.toLocaleString('vi-VN')} pts</span>
                   </div>
                   <div className="text-[11px] opacity-80 mt-0.5 truncate">
                     {membership.nextTier
-                      ? isEn
-                        ? `${membership.remainingToNext.toLocaleString('vi-VN')}₫ more to ${membership.nextTier.nameEn}`
-                        : `Chi tiêu thêm ${membership.remainingToNext.toLocaleString('vi-VN')}₫ để lên ${membership.nextTier.nameVi}`
-                      : isEn
-                      ? 'Highest Atelier VIP tier unlocked'
-                      : 'Đang hưởng ưu đãi Atelier VIP cao nhất'}
+                      ? t('profileW1.membershipRemaining', {
+                          amount: membership.remainingToNext.toLocaleString('vi-VN'),
+                          tierName: t(membership.nextTier.nameKey),
+                        })
+                      : t('profileW1.membershipMaxTier')}
                   </div>
                 </div>
                 <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/85 text-[#14171C] text-[11px] font-extrabold shrink-0 border border-black/10">
-                  <span>{isEn ? 'Perks' : 'Đổi ưu đãi'}</span>
+                  <span>{t('profileW1.membershipPerksBtn')}</span>
                   <ChevronRight size={13} />
                 </span>
               </button>
@@ -462,10 +460,10 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
               <div className="flex items-center justify-between pb-2 border-b border-slate-200">
                 <div>
                   <h4 className="font-extrabold text-sm text-slate-900 uppercase tracking-wide">
-                    {t('ecommerce.profileModal.customerProfileTitle', 'Hồ Sơ Khách Hàng')}
+                    {t('profileW1.customerProfileTitle')}
                   </h4>
                   <p className="text-[11px] text-slate-500 font-medium">
-                    {isEditing ? t('ecommerce.profileModal.editSubtitle', 'Nhập thông tin mới và nhấn Lưu để cập nhật') : t('ecommerce.profileModal.viewSubtitle', 'Thông tin dùng để giao nhận trang phục & liên hệ')}
+                    {isEditing ? t('profileW1.editSubtitle') : t('profileW1.viewSubtitle')}
                   </p>
                 </div>
 
@@ -476,7 +474,7 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                     className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#14171C] hover:bg-stone-800 text-white border border-[#14171C] text-xs font-bold transition-all cursor-pointer shadow-2xs"
                   >
                     <Edit3 size={14} />
-                    <span>{t('ecommerce.profileModal.editProfile', 'Chỉnh Sửa Hồ Sơ')}</span>
+                    <span>{t('profileW1.editProfile')}</span>
                   </button>
                 ) : (
                   <button
@@ -484,7 +482,7 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                     onClick={() => setIsEditing(false)}
                     className="px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-xs font-bold transition-all cursor-pointer"
                   >
-                    {t('ecommerce.profileModal.cancel', 'Hủy Bỏ')}
+                    {t('profileW1.cancelFull')}
                   </button>
                 )}
               </div>
@@ -495,7 +493,7 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                   {/* Họ và Tên */}
                   <div>
                     <label className="text-[11px] font-bold uppercase text-slate-700 block mb-1">
-                      {t('ecommerce.profileModal.fullName', 'Họ và Tên')} <span className="text-rose-600">*</span>
+                      {t('profileW1.fullName')} <span className="text-rose-600">*</span>
                     </label>
                     <input
                       type="text"
@@ -503,14 +501,14 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                       value={formData.fullName}
                       onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
                       className="w-full px-3 py-2 rounded-xl bg-white border border-slate-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-100 text-xs font-bold text-slate-900 outline-none transition-all"
-                      placeholder={t('ecommerce.profileModal.namePlaceholder', 'Nhập họ và tên đầy đủ...')}
+                      placeholder={t('profileW1.namePlaceholder')}
                     />
                   </div>
 
                   {/* Email (Readonly) */}
                   <div>
                     <label className="text-[11px] font-bold uppercase text-slate-500 block mb-1">
-                      {t('ecommerce.profileModal.emailFixed', 'Email Tài Khoản (Cố Định)')}
+                      {t('profileW1.emailFixed')}
                     </label>
                     <input
                       type="email"
@@ -523,7 +521,7 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                   {/* Số điện thoại */}
                   <div>
                     <label className="text-[11px] font-bold uppercase text-slate-700 block mb-1">
-                      {t('ecommerce.profileModal.phoneNumber', 'Số Điện Thoại Nhận Hàng')} <span className="text-rose-600">*</span>
+                      {t('profileW1.phoneNumber')} <span className="text-rose-600">*</span>
                     </label>
                     <input
                       type="tel"
@@ -531,14 +529,14 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                       value={formData.phone}
                       onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
                       className="w-full px-3 py-2 rounded-xl bg-white border border-slate-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-100 text-xs font-mono font-bold text-slate-900 outline-none transition-all"
-                      placeholder={t('ecommerce.profileModal.phonePlaceholder', 'Ví dụ: 0988 123 456')}
+                      placeholder={t('profileW1.phonePlaceholder')}
                     />
                   </div>
 
                   {/* Tỉnh / Thành Phố */}
                   <div>
                     <label className="text-[11px] font-bold uppercase text-slate-700 block mb-1">
-                      {t('ecommerce.profileModal.city', 'Tỉnh / Thành Phố')} <span className="text-rose-600">*</span>
+                      {t('profileW1.city')} <span className="text-rose-600">*</span>
                     </label>
                     <select
                       value={formData.city}
@@ -552,14 +550,14 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                       <option value="Hải Phòng">Hải Phòng</option>
                       <option value="Huế">Thừa Thiên Huế</option>
                       <option value="Quảng Nam">Quảng Nam</option>
-                      <option value="Khác">{t('ecommerce.profileModal.cityOther', 'Tỉnh / Thành khác')}</option>
+                      <option value="Khác">{t('profileW1.cityOther')}</option>
                     </select>
                   </div>
 
                   {/* Địa chỉ chi tiết */}
                   <div>
                     <label className="text-[11px] font-bold uppercase text-slate-700 block mb-1">
-                      {t('ecommerce.profileModal.detailedAddress', 'Địa Chỉ Chi Tiết (Số Nhà, Đường, Phường)')} <span className="text-rose-600">*</span>
+                      {t('profileW1.detailedAddress')} <span className="text-rose-600">*</span>
                     </label>
                     <input
                       type="text"
@@ -567,7 +565,7 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                       value={formData.address}
                       onChange={(e) => setFormData({ ...formData, address: e.target.value })}
                       className="w-full px-3 py-2 rounded-xl bg-white border border-slate-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-100 text-xs font-bold text-slate-900 outline-none transition-all"
-                      placeholder={t('ecommerce.profileModal.addressPlaceholder', 'Ví dụ: 123 Nguyễn Văn Linh, P. Nam Dương, Q. Hải Châu')}
+                      placeholder={t('profileW1.addressPlaceholder')}
                     />
                   </div>
 
@@ -578,7 +576,7 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                       onClick={() => setIsEditing(false)}
                       className="flex-1 py-2.5 px-4 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-xs transition-colors cursor-pointer"
                     >
-                      {t('ecommerce.profileModal.cancel', 'Hủy')}
+                      {t('profileW1.cancel')}
                     </button>
                     <button
                       type="submit"
@@ -586,7 +584,7 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                       className="flex-2 py-2.5 px-4 rounded-xl bg-[#14171C] hover:bg-stone-800 active:scale-98 text-white font-bold text-xs shadow-sm border border-[#14171C] flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50"
                     >
                       <Save size={15} />
-                      <span>{isSaving ? t('ecommerce.profileModal.saving', 'Đang Lưu...') : t('ecommerce.profileModal.saveChanges', 'Lưu Thay Đổi')}</span>
+                      <span>{isSaving ? t('profileW1.saving') : t('profileW1.saveChanges')}</span>
                     </button>
                   </div>
                 </form>
@@ -599,10 +597,10 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                     </div>
                     <div className="min-w-0">
                       <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">
-                        {t('ecommerce.profileModal.fullName', 'Họ và Tên')}
+                        {t('profileW1.fullName')}
                       </span>
                       <span className="text-sm font-bold text-slate-900 block truncate">
-                        {currentUser.full_name || formData.fullName || t('ecommerce.sidebar.customerDefault', 'Khách Hàng')}
+                        {currentUser.full_name || formData.fullName || t('profileW1.customerDefault')}
                       </span>
                     </div>
                   </div>
@@ -613,7 +611,7 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                     </div>
                     <div className="min-w-0">
                       <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">
-                        {t('ecommerce.profileModal.email', 'Email Tài Khoản')}
+                        {t('profileW1.email')}
                       </span>
                       <span className="text-xs font-mono font-bold text-slate-900 block truncate">{currentUser.email}</span>
                     </div>
@@ -625,7 +623,7 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                     </div>
                     <div className="min-w-0">
                       <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">
-                        {t('ecommerce.profileModal.phone', 'Số Điện Thoại')}
+                        {t('profileW1.phone')}
                       </span>
                       <span className="text-xs font-mono font-bold text-slate-900 block">{formData.phone}</span>
                     </div>
@@ -637,7 +635,7 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                     </div>
                     <div className="min-w-0">
                       <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">
-                        {t('ecommerce.profileModal.deliveryAddress', 'Địa Chỉ Nhận Hàng')}
+                        {t('profileW1.deliveryAddress')}
                       </span>
                       <span className="text-xs font-bold text-slate-900 block leading-tight">{formData.address}, {formData.city}</span>
                     </div>
@@ -648,27 +646,27 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
               {/* Tùy chọn tài khoản & bảo mật */}
               <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
                 <span className="text-[11px] font-black uppercase text-slate-900 tracking-wider block">
-                  {t('ecommerce.profileModal.settingsTitle', '⚙️ Cài Đặt & Tùy Chọn Tài Khoản')}
+                  {t('profileW1.settingsTitle')}
                 </span>
                 
                 <div className="space-y-2 text-xs">
                   <label className="flex items-center justify-between p-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 cursor-pointer transition-colors">
                     <span className="font-extrabold text-slate-900">
-                      {t('ecommerce.profileModal.optEase', 'Tự động so khớp Ease Allowance (Độ cử động 3D)')}
+                      {t('profileW1.optEase')}
                     </span>
                     <input type="checkbox" defaultChecked className="w-4 h-4 text-blue-600 rounded cursor-pointer" />
                   </label>
 
                   <label className="flex items-center justify-between p-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 cursor-pointer transition-colors">
                     <span className="font-extrabold text-slate-900">
-                      {t('ecommerce.profileModal.optEmail', 'Nhận thông báo trạng thái đơn hàng qua Email')}
+                      {t('profileW1.optEmail')}
                     </span>
                     <input type="checkbox" defaultChecked className="w-4 h-4 text-blue-600 rounded cursor-pointer" />
                   </label>
 
                   <label className="flex items-center justify-between p-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 cursor-pointer transition-colors">
                     <span className="font-extrabold text-slate-900">
-                      {t('ecommerce.profileModal.optBadge', 'Hiển thị huy hiệu khách hàng Atelier')}
+                      {t('profileW1.optBadge')}
                     </span>
                     <input type="checkbox" defaultChecked className="w-4 h-4 text-blue-600 rounded cursor-pointer" />
                   </label>
@@ -679,7 +677,7 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                 <div className="flex items-center gap-2">
                   <ShieldCheck size={18} className="text-emerald-700" />
                   <span className="text-xs text-slate-900 font-bold">
-                    {t('ecommerce.profileModal.securityTitle', 'Bảo Mật Dữ Liệu Nhân Trắc Học')}
+                    {t('profileW1.securityTitle')}
                   </span>
                 </div>
                 <span className="text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-slate-100 border border-slate-300 text-slate-800 font-bold">
@@ -693,7 +691,7 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
           {activeTab === 'membership' && (
             <MembershipTab
               userId={currentUser.id}
-              userName={currentUser.full_name || formData.fullName || t('ecommerce.sidebar.customerDefault', 'Khách Hàng')}
+              userName={currentUser.full_name || formData.fullName || t('profileW1.customerDefault')}
               orders={userOrders}
               userBody={userBody}
               locale={locale}
@@ -707,12 +705,10 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                 <div className="p-6 rounded-2xl bg-amber-50 border border-amber-300 text-center space-y-2.5">
                   <Sparkles size={26} className="text-amber-600 mx-auto" />
                   <h4 className="text-sm font-black text-amber-950">
-                    {isEn ? 'No 3D Body Measurements Recorded' : 'Bạn chưa có hồ sơ số đo 3D'}
+                    {t('profileW1.noMeasurementsTitle')}
                   </h4>
                   <p className="text-xs text-amber-900 leading-relaxed">
-                    {isEn
-                      ? 'Scan 1 photo in the 3D Lab or enter your measurements manually to personalize size recommendations.'
-                      : 'Hãy quét 1 ảnh ở Phòng Đo 3D hoặc nhập số đo cá nhân để AI tư vấn size chuẩn cho bạn.'}
+                    {t('profileW1.noMeasurementsDesc')}
                   </p>
                 </div>
               ) : (
@@ -720,28 +716,28 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                   <div className="p-3.5 rounded-2xl bg-white border-[1.5px] border-slate-300/85 shadow-2xs">
                     <span className="text-[10px] font-bold text-slate-600 uppercase tracking-wider flex items-center gap-1.5">
                       <span className="w-2 h-2 rounded-full bg-sky-500" />
-                      {t('ecommerce.sidebar.height', 'CHIỀU CAO')}
+                      {t('profileW1.height')}
                     </span>
                     <span className="text-xl font-black font-mono text-slate-950 block mt-1">{userBody.height_cm} cm</span>
                   </div>
                   <div className="p-3.5 rounded-2xl bg-white border-[1.5px] border-slate-300/85 shadow-2xs">
                     <span className="text-[10px] font-bold text-slate-600 uppercase tracking-wider flex items-center gap-1.5">
                       <span className="w-2 h-2 rounded-full bg-violet-500" />
-                      {t('ecommerce.sidebar.weight', 'CÂN NẶNG')}
+                      {t('profileW1.weight')}
                     </span>
                     <span className="text-xl font-black font-mono text-slate-950 block mt-1">{userBody.weight_kg} kg</span>
                   </div>
                   <div className="p-3.5 rounded-2xl bg-white border-[1.5px] border-slate-300/85 shadow-2xs">
                     <span className="text-[10px] font-bold text-slate-600 uppercase tracking-wider flex items-center gap-1.5">
                       <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                      {t('ecommerce.sidebar.chest', 'VÒNG NGỰC')}
+                      {t('profileW1.chest')}
                     </span>
                     <span className="text-xl font-black font-mono text-slate-950 block mt-1">{userBody.chest_cm} cm</span>
                   </div>
                   <div className="p-3.5 rounded-2xl bg-white border-[1.5px] border-slate-300/85 shadow-2xs">
                     <span className="text-[10px] font-bold text-slate-600 uppercase tracking-wider flex items-center gap-1.5">
                       <span className="w-2 h-2 rounded-full bg-amber-500" />
-                      {t('ecommerce.sidebar.waist', 'VÒNG EO')}
+                      {t('profileW1.waist')}
                     </span>
                     <span className="text-xl font-black font-mono text-slate-950 block mt-1">{userBody.waist_cm} cm</span>
                   </div>
@@ -750,13 +746,13 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
 
               <div className="p-3.5 rounded-2xl bg-white border-[1.5px] border-slate-300/85 space-y-2 shadow-2xs">
                 <span className="text-[11px] font-extrabold text-slate-900 block">
-                  {t('ecommerce.profileModal.easePref', 'Độ Cử Động Yêu Thích (Ease Allowance)')}
+                  {t('profileW1.easePref')}
                 </span>
                 <div className="flex gap-2">
                   {[
-                    { id: 'standard' as const, label: t('ecommerce.profileModal.easeStandard', 'Tiêu Chuẩn (+5cm)') },
-                    { id: 'slim' as const, label: t('ecommerce.profileModal.easeSlim', 'Ôm Sát (+3cm)') },
-                    { id: 'loose' as const, label: t('ecommerce.profileModal.easeLoose', 'Thoải Mái (+7cm)') },
+                    { id: 'standard' as const, label: t('profileW1.easeStandard') },
+                    { id: 'slim' as const, label: t('profileW1.easeSlim') },
+                    { id: 'loose' as const, label: t('profileW1.easeLoose') },
                   ].map((opt) => (
                     <button
                       key={opt.id}
@@ -784,14 +780,14 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                   className="flex-1 py-2.5 px-3 rounded-xl bg-[#14171C] hover:bg-slate-800 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-sm cursor-pointer border-0"
                 >
                   <Ruler size={14} />
-                  <span>{t('ecommerce.profileModal.updateMeasurements', 'Cập Nhật Số Đo')}</span>
+                  <span>{t('profileW1.updateMeasurements')}</span>
                 </button>
                 <a
                   href="/dashboard"
                   className="flex-1 py-2.5 px-3 rounded-xl bg-white hover:bg-slate-100 text-slate-900 border-[1.5px] border-slate-300 text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer text-center"
                 >
                   <Camera size={14} />
-                  <span>{t('ecommerce.profileModal.rescan3D', 'Quét 3D Lại')}</span>
+                  <span>{t('profileW1.rescan3D')}</span>
                 </a>
               </div>
             </div>
@@ -803,12 +799,12 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
               {/* Filter Pills */}
               <div className="flex gap-1.5 overflow-x-auto scrollbar-none pb-1">
                 {[
-                  { id: 'all', label: t('ecommerce.orders.filterAll', 'Tất cả') },
-                  { id: 'pending', label: t('ecommerce.orders.filterPending', 'Chờ duyệt') },
-                  { id: 'confirmed', label: t('ecommerce.orders.filterConfirmed', 'Đã xác nhận') },
-                  { id: 'shipping', label: t('ecommerce.orders.filterShipping', 'Đang giao') },
-                  { id: 'completed', label: t('ecommerce.orders.filterCompleted', 'Hoàn thành') },
-                  { id: 'cancelled', label: t('ecommerce.orders.filterCancelled', 'Đã hủy') },
+                  { id: 'all', label: t('profileW1.orderFilterAll') },
+                  { id: 'pending', label: t('profileW1.orderFilterPending') },
+                  { id: 'confirmed', label: t('profileW1.orderFilterConfirmed') },
+                  { id: 'shipping', label: t('profileW1.orderFilterShipping') },
+                  { id: 'completed', label: t('profileW1.orderFilterCompleted') },
+                  { id: 'cancelled', label: t('profileW1.orderFilterCancelled') },
                 ].map((f) => (
                   <button
                     key={f.id}
@@ -829,8 +825,8 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
               {userOrders.filter((o) => orderFilter === 'all' || o.status === orderFilter).length === 0 ? (
                 <div className="p-8 text-center bg-stone-50 rounded-2xl border-2 border-dashed border-stone-200 space-y-2">
                   <Package size={28} className="text-stone-400 mx-auto" />
-                  <p className="text-xs font-bold text-stone-700">{t('ecommerce.orders.emptyTitle', 'Chưa có đơn hàng nào trong mục này')}</p>
-                  <p className="text-[11px] text-stone-500">{t('ecommerce.orders.emptyDesc', 'Các đơn hàng bạn đã đặt sẽ hiển thị trạng thái xử lý & giao vận tại đây.')}</p>
+                  <p className="text-xs font-bold text-stone-700">{t('profileW1.ordersEmptyTitle')}</p>
+                  <p className="text-[11px] text-stone-500">{t('profileW1.ordersEmptyDesc')}</p>
                 </div>
               ) : (
                 <div className="space-y-3">
@@ -842,15 +838,15 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                       const getStatusBadge = () => {
                         switch (order.status) {
                           case 'pending':
-                            return { label: t('ecommerce.orders.statusPending', '⏳ Chờ xử lý'), cls: 'bg-amber-100 text-amber-900 border-amber-300' };
+                            return { label: t('profileW1.orderStatusPending'), cls: 'bg-amber-100 text-amber-900 border-amber-300' };
                           case 'confirmed':
-                            return { label: t('ecommerce.orders.statusConfirmed', '✓ Đã xác nhận'), cls: 'bg-blue-100 text-blue-900 border-blue-300' };
+                            return { label: t('profileW1.orderStatusConfirmed'), cls: 'bg-blue-100 text-blue-900 border-blue-300' };
                           case 'shipping':
-                            return { label: t('ecommerce.orders.statusShipping', '🚚 Đang giao hàng'), cls: 'bg-purple-100 text-purple-900 border-purple-300' };
+                            return { label: t('profileW1.orderStatusShipping'), cls: 'bg-purple-100 text-purple-900 border-purple-300' };
                           case 'completed':
-                            return { label: t('ecommerce.orders.statusCompleted', '✓ Đã nhận hàng'), cls: 'bg-emerald-100 text-emerald-900 border-emerald-300' };
+                            return { label: t('profileW1.orderStatusCompleted'), cls: 'bg-emerald-100 text-emerald-900 border-emerald-300' };
                           case 'cancelled':
-                            return { label: t('ecommerce.orders.statusCancelled', '✕ Đã hủy'), cls: 'bg-rose-100 text-rose-900 border-rose-300' };
+                            return { label: t('profileW1.orderStatusCancelled'), cls: 'bg-rose-100 text-rose-900 border-rose-300' };
                           default:
                             return { label: order.status, cls: 'bg-stone-100 text-stone-800 border-stone-300' };
                         }
@@ -872,7 +868,7 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                                 <span className="text-[10px] font-bold text-amber-800">{order.store_name}</span>
                               </div>
                               <span className="text-[10px] text-stone-400 block mt-0.5">
-                                {new Date(order.created_at).toLocaleDateString(locale === 'en' ? 'en-US' : 'vi-VN')} {new Date(order.created_at).toLocaleTimeString(locale === 'en' ? 'en-US' : 'vi-VN', { hour: '2-digit', minute: '2-digit' })}
+                                {new Date(order.created_at).toLocaleDateString(t('profileW1.dateLocale'))} {new Date(order.created_at).toLocaleTimeString(t('profileW1.dateLocale'), { hour: '2-digit', minute: '2-digit' })}
                               </span>
                             </div>
 
@@ -885,8 +881,8 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                                 }`}
                               >
                                 {order.payment_status === 'paid'
-                                  ? (isEn ? 'Paid' : 'Đã thanh toán')
-                                  : (isEn ? 'Unpaid' : 'Chưa thanh toán')}
+                                  ? t('profileW1.paymentPaid')
+                                  : t('profileW1.paymentUnpaid')}
                               </span>
                               <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border shadow-2xs ${badge.cls}`}>
                                 {badge.label}
@@ -908,11 +904,11 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                                     {locale === 'en' && it.product.name_en ? it.product.name_en : it.product.name}
                                   </h5>
                                   <div className="flex items-center gap-1.5 text-[10px] text-stone-500">
-                                    <span className="font-semibold text-blue-700">{t('ecommerce.orders.sizePrefix', 'Cỡ:')} {it.variant.size_label}</span>
+                                    <span className="font-semibold text-blue-700">{t('profileW1.orderSizePrefix')} {it.variant.size_label}</span>
                                     <span>·</span>
-                                    <span>{t('ecommerce.orders.qtyPrefix', 'SL:')} {it.quantity}</span>
+                                    <span>{t('profileW1.orderQtyPrefix')} {it.quantity}</span>
                                     {it.is_ai_recommended && (
-                                      <span className="text-emerald-700 font-bold">{t('ecommerce.orders.aiFit', '✓ Vừa vặn AI')}</span>
+                                      <span className="text-emerald-700 font-bold">{t('profileW1.orderAiFit')}</span>
                                     )}
                                   </div>
                                 </div>
@@ -928,28 +924,28 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                             <div className="pt-2.5 border-t border-dashed border-stone-200 space-y-2 text-xs bg-stone-50/80 -mx-4 -mb-3 p-4 rounded-b-2xl">
                               <div className="grid grid-cols-2 gap-2 text-[11px]">
                                 <div>
-                                  <span className="text-stone-500 block">{t('ecommerce.orders.recipient', 'Người nhận:')}</span>
+                                  <span className="text-stone-500 block">{t('profileW1.orderRecipient')}</span>
                                   <strong className="text-stone-900 font-bold">{order.recipient.full_name} ({order.recipient.phone})</strong>
                                 </div>
                                 <div>
-                                  <span className="text-stone-500 block">{t('ecommerce.orders.payment', 'Thanh toán:')}</span>
+                                  <span className="text-stone-500 block">{t('profileW1.orderPayment')}</span>
                                   <strong className="text-stone-900 font-bold">
                                     🌐 PayPal{order.paid_amount_usd ? ` ($${Number(order.paid_amount_usd).toFixed(2)})` : ''}
                                   </strong>
                                 </div>
                                 {order.paypal_capture_id && (
                                   <div className="col-span-2">
-                                    <span className="text-stone-500 block">Mã giao dịch PayPal Capture:</span>
+                                    <span className="text-stone-500 block">{t('profileW1.orderPaypalCaptureId')}</span>
                                     <strong className="font-mono text-blue-700">{order.paypal_capture_id}</strong>
                                   </div>
                                 )}
                                 <div className="col-span-2">
-                                  <span className="text-stone-500 block">{t('ecommerce.orders.deliveryAddress', 'Địa chỉ giao:')}</span>
+                                  <span className="text-stone-500 block">{t('profileW1.orderDeliveryAddress')}</span>
                                   <strong className="text-stone-900 font-bold">{order.recipient.address}, {order.recipient.city}</strong>
                                 </div>
                                 {order.recipient.note && (
                                   <div className="col-span-2">
-                                    <span className="text-stone-500 block">{t('ecommerce.orders.note', 'Ghi chú:')}</span>
+                                    <span className="text-stone-500 block">{t('profileW1.orderNote')}</span>
                                     <span className="text-stone-700 italic">{order.recipient.note}</span>
                                   </div>
                                 )}
@@ -960,15 +956,13 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                           {/* Order Footer & Actions */}
                           <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-stone-100">
                             <div>
-                              <span className="text-[10px] text-stone-500 block">{t('ecommerce.orders.totalAmount', 'Tổng tiền đơn')}</span>
+                              <span className="text-[10px] text-stone-500 block">{t('profileW1.orderTotalAmount')}</span>
                               <strong className="text-sm font-mono font-black text-blue-700">
                                 {order.total_amount.toLocaleString('vi-VN')} ₫
                               </strong>
                               {order.payment_status === 'unpaid' && order.status === 'pending' && (
                                 <span className="block text-[10px] text-amber-700 font-medium mt-0.5">
-                                  {isEn
-                                    ? 'Unpaid PayPal sessions expire & auto-cancel after 20 minutes.'
-                                    : 'Phiên PayPal chưa thanh toán sẽ tự hủy & hoàn kho sau 20 phút.'}
+                                  {t('profileW1.unpaidExpiryNotice')}
                                 </span>
                               )}
                             </div>
@@ -985,14 +979,14 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                                       }}
                                       className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold cursor-pointer"
                                     >
-                                      {isEn ? 'Confirm' : 'Xác nhận hủy'}
+                                      {t('profileW1.confirmCancelOrder')}
                                     </button>
                                     <button
                                       type="button"
                                       onClick={() => setConfirmCancelId(null)}
                                       className="px-2 py-1 rounded-lg bg-stone-100 text-stone-700 text-[11px] font-bold cursor-pointer"
                                     >
-                                      {isEn ? 'Keep' : 'Không'}
+                                      {t('profileW1.keepOrder')}
                                     </button>
                                   </div>
                                 ) : (
@@ -1001,7 +995,7 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                                     onClick={() => setConfirmCancelId(order.id)}
                                     className="px-2.5 py-1 rounded-lg border border-rose-300 text-rose-600 hover:bg-rose-50 text-[11px] font-bold cursor-pointer"
                                   >
-                                    {t('ecommerce.orders.cancelOrder', 'Hủy Đơn')}
+                                    {t('profileW1.cancelOrder')}
                                   </button>
                                 )
                               )}
@@ -1011,7 +1005,7 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                                 onClick={() => setSelectedOrderDetails(isExpanded ? null : order.id)}
                                 className="px-3 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-800 text-[11px] font-bold cursor-pointer transition-colors"
                               >
-                                {isExpanded ? t('ecommerce.orders.collapseDetails', 'Thu gọn') : t('ecommerce.orders.viewDetails', 'Xem chi tiết')}
+                                {isExpanded ? t('profileW1.collapseDetails') : t('profileW1.viewDetails')}
                               </button>
                             </div>
                           </div>
@@ -1033,13 +1027,13 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                   </div>
                   <div>
                     <h4 className="font-black text-sm text-emerald-950">
-                      {t('ecommerce.merchant.approvedTitle', 'Gian Hàng Đã Được Admin Phê Duyệt!')}
+                      {t('profileW1.merchantApprovedTitle')}
                     </h4>
                     <p className="text-xs text-emerald-800 mt-1">
-                      {t('ecommerce.merchant.brandLabel', 'Thương hiệu:')} <strong>{currentStore?.brand_name || 'FitVision Partner'}</strong>
+                      {t('profileW1.merchantBrandLabel')} <strong>{currentStore?.brand_name || 'FitVision Partner'}</strong>
                     </p>
                     <p className="text-[11px] text-emerald-700 mt-0.5">
-                      {t('ecommerce.merchant.approvedDesc', 'Bạn có toàn quyền đăng bán sản phẩm và cấu hình bảng size chuẩn 3D cho shop.')}
+                      {t('profileW1.merchantApprovedDesc')}
                     </p>
                   </div>
                   <a
@@ -1047,7 +1041,7 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                     className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-md transition-all cursor-pointer"
                   >
                     <Store size={15} />
-                    <span>{t('ecommerce.merchant.enterStudio', 'Vào Kênh Quản Lý Shop (/shop)')}</span>
+                    <span>{t('profileW1.merchantEnterStudio')}</span>
                     <ChevronRight size={14} />
                   </a>
                 </div>
@@ -1058,13 +1052,13 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                   </div>
                   <div>
                     <h4 className="font-black text-sm text-amber-950">
-                      {t('ecommerce.merchant.pendingTitle', 'Hồ Sơ Đang Chờ Ban Quản Trị (Admin) Phê Duyệt')}
+                      {t('profileW1.merchantPendingTitle')}
                     </h4>
                     <p className="text-xs text-amber-800 mt-1">
-                      {t('ecommerce.merchant.shopLabel', 'Gian hàng:')} <strong>{currentStore?.brand_name || 'Gian Hàng Đang Chờ'}</strong>
+                      {t('profileW1.merchantShopLabel')} <strong>{currentStore?.brand_name || t('profileW1.merchantPendingShopFallback')}</strong>
                     </p>
                     <p className="text-[11px] text-amber-700 mt-0.5 leading-relaxed">
-                      {t('ecommerce.merchant.pendingDesc', 'Admin đang kiểm tra hồ sơ gian hàng và xác thực thông tin. Sau khi Admin duyệt, bạn sẽ nhận được thông báo để mở Kênh Người Bán.')}
+                      {t('profileW1.merchantPendingDesc')}
                     </p>
                   </div>
                   <button
@@ -1075,7 +1069,7 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                     }}
                     className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white border border-amber-300 text-amber-900 font-extrabold text-xs hover:bg-amber-100 cursor-pointer"
                   >
-                    <span>{t('ecommerce.merchant.viewPending', 'Xem Chi Tiết Hồ Sơ Đang Chờ')}</span>
+                    <span>{t('profileW1.merchantViewPending')}</span>
                   </button>
                 </div>
               ) : (
@@ -1083,21 +1077,21 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                   <div className="flex items-center gap-2">
                     <Store size={20} className="text-amber-700" />
                     <h4 className="font-black text-sm text-amber-950">
-                      {t('ecommerce.merchant.registerTitle', 'Đăng Ký Trở Thành Đối Tác Gian Hàng B2B')}
+                      {t('profileW1.merchantRegisterTitle')}
                     </h4>
                   </div>
                   <p className="text-xs text-amber-800 leading-relaxed">
-                    {t('ecommerce.merchant.registerDesc', 'Bạn là thương hiệu thời trang hoặc cửa hàng B2B? Hãy nộp hồ sơ gian hàng để đăng bán sản phẩm kèm bảng size chuẩn 3D trên FitVision 3D.')}
+                    {t('profileW1.merchantRegisterDesc')}
                   </p>
                   <div className="p-3 rounded-xl bg-white border border-amber-200 text-[11px] text-stone-700 space-y-1">
                     <div className="flex items-center gap-1.5 font-bold text-amber-900">
                       <Sparkles size={13} className="text-amber-600" />
-                      <span>{t('ecommerce.merchant.processHeading', 'Quy trình duyệt qua Ban Quản Trị (Admin):')}</span>
+                      <span>{t('profileW1.merchantProcessHeading')}</span>
                     </div>
                     <p className="text-stone-600 pl-4">
-                      {t('ecommerce.merchant.step1', '1. Gửi hồ sơ tên thương hiệu, SĐT và thông tin gian hàng.')}<br />
-                      {t('ecommerce.merchant.step2', '2. Ban Quản Trị (Admin) xác thực hồ sơ đối tác.')}<br />
-                      {t('ecommerce.merchant.step3', '3. Kích hoạt tài khoản Chủ Shop & mở Kênh Người Bán.')}
+                      {t('profileW1.merchantStep1')}<br />
+                      {t('profileW1.merchantStep2')}<br />
+                      {t('profileW1.merchantStep3')}
                     </p>
                   </div>
 
@@ -1110,7 +1104,7 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                     className="w-full py-2.5 px-4 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-extrabold text-xs shadow-md flex items-center justify-center gap-2 cursor-pointer transition-all"
                   >
                     <Store size={15} />
-                    <span>{t('ecommerce.merchant.submitCta', 'Nộp Đơn Đăng Ký Mở Gian Hàng Shop')}</span>
+                    <span>{t('profileW1.merchantSubmitCta')}</span>
                   </button>
                 </div>
               )}
@@ -1130,7 +1124,7 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
             className="px-4 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 font-bold text-xs flex items-center gap-2 transition-all cursor-pointer"
           >
             <LogOut size={15} />
-            <span>{t('ecommerce.profileModal.signOut', 'Đăng Xuất Tài Khoản')}</span>
+            <span>{t('profileW1.signOut')}</span>
           </button>
 
           <button
@@ -1138,7 +1132,7 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
             onClick={onClose}
             className="px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs border border-slate-900 transition-all cursor-pointer shadow-2xs"
           >
-            {t('ecommerce.profileModal.close', 'Đóng')}
+            {t('profileW1.close')}
           </button>
         </div>
 

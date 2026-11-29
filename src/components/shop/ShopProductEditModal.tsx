@@ -346,7 +346,7 @@ export const ShopProductEditModal: React.FC<ShopProductEditModalProps> = ({
               type="button"
               onClick={onClose}
               className="p-2 rounded-xl hover:bg-slate-100 text-slate-600 cursor-pointer"
-              aria-label="Close"
+              aria-label={t('shopEditW2.closeAria')}
             >
               <X size={18} />
             </button>
@@ -380,7 +380,7 @@ export const ShopProductEditModal: React.FC<ShopProductEditModalProps> = ({
                 <option value="polo">{t('shopPortal.sizeCatPolo')}</option>
                 <option value="pants">{t('shopPortal.sizeCatPants')}</option>
                 <option value="dress">{t('shopPortal.sizeCatDress')}</option>
-                <option value="blazer">Vest &amp; Blazer</option>
+                <option value="blazer">{t('shopEditW2.catBlazer')}</option>
               </select>
             </div>
           </div>
@@ -452,7 +452,7 @@ export const ShopProductEditModal: React.FC<ShopProductEditModalProps> = ({
                 <input
                   value={primaryImage.startsWith('data:image') ? '' : primaryImage}
                   onChange={(e) => setPrimaryImage(e.target.value)}
-                  placeholder={primaryImage.startsWith('data:image') ? '✓ Local photo' : t('shopPortal.pasteImageUrl')}
+                  placeholder={primaryImage.startsWith('data:image') ? t('shopEditW2.localPhotoSelected') : t('shopPortal.pasteImageUrl')}
                   className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-[11px] outline-none focus:border-slate-950"
                 />
               </div>
@@ -471,7 +471,7 @@ export const ShopProductEditModal: React.FC<ShopProductEditModalProps> = ({
               </div>
               <div>
                 <label className="text-xs font-bold text-slate-800 flex items-center gap-1 mb-1">
-                  <Video size={12} /> Video URL
+                  <Video size={12} /> {t('shopEditW2.videoUrlLabel')}
                 </label>
                 <input
                   value={videoUrl.startsWith('data:video') ? '' : videoUrl}
@@ -536,7 +536,9 @@ export const ShopProductEditModal: React.FC<ShopProductEditModalProps> = ({
                   key={sz}
                   className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-slate-300"
                 >
-                  <span className="text-[11px] font-mono font-black text-slate-900">Size {sz}</span>
+                  <span className="text-[11px] font-mono font-black text-slate-900">
+                    {t('shopEditW2.sizeLabel', { size: sz })}
+                  </span>
                   <div className="flex items-center gap-1">
                     <input
                       type="text"
