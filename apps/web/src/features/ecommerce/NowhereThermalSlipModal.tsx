@@ -1,6 +1,7 @@
 import React, { useRef } from 'react';
 import { X, Printer, Download, Check, Sparkles, Scissors, ShieldCheck, QrCode } from 'lucide-react';
 import { UserBodyProfile } from './types';
+import { useI18n } from '@/i18n';
 
 interface NowhereThermalSlipModalProps {
   isOpen: boolean;
@@ -13,23 +14,28 @@ export const NowhereThermalSlipModal: React.FC<NowhereThermalSlipModalProps> = (
   isOpen,
   onClose,
   userBody,
-  userName = 'Khách FitVision 3D',
+  userName,
 }) => {
+  const { t } = useI18n();
   const printRef = useRef<HTMLDivElement>(null);
 
   if (!isOpen) return null;
+
+  const resolvedUserName = userName || t('thermalSlipW1.defaultUserName');
 
   const handlePrint = () => {
     window.print();
   };
 
-  const todayStr = new Date().toLocaleDateString('vi-VN', {
+  const todayStr = new Date().toLocaleDateString(t('thermalSlipW1.dateLocale'), {
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
     hour: '2-digit',
     minute: '2-digit',
   });
+
+  const specCode = Math.floor(100000 + Math.random() * 900000);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/80 backdrop-blur-md animate-in fade-in duration-200">
@@ -40,7 +46,7 @@ export const NowhereThermalSlipModal: React.FC<NowhereThermalSlipModalProps> = (
           <div className="flex items-center gap-2">
             <Scissors size={16} className="text-stone-700" />
             <span className="text-xs font-bold uppercase text-stone-800 tracking-wider">
-              Bảng Số Đo Cơ Thể Chuẩn ISO 8559-1
+              {t('thermalSlipW1.modalHeader')}
             </span>
           </div>
           <button
@@ -67,13 +73,13 @@ export const NowhereThermalSlipModal: React.FC<NowhereThermalSlipModalProps> = (
               FITVISION 3D · ATELIER
             </h2>
             <p className="text-[10px] text-stone-600 uppercase tracking-widest font-sans font-bold">
-              Bảng Số Đo Nhân Trắc Học Chuẩn 3D
+              {t('thermalSlipW1.subtitle')}
             </p>
             <p className="text-[10px] text-stone-500">
-              TIÊU CHUẨN QUỐC TẾ ISO 8559-1:2017
+              {t('thermalSlipW1.standard')}
             </p>
             <div className="pt-2 text-[10px] text-stone-600 flex justify-between items-center px-2">
-              <span>MÃ SỐ ĐO: #FV3D-{Math.floor(100000 + Math.random() * 900000)}</span>
+              <span>{t('thermalSlipW1.codeLabel', { code: specCode })}</span>
               <span>{todayStr}</span>
             </div>
           </div>
@@ -81,56 +87,56 @@ export const NowhereThermalSlipModal: React.FC<NowhereThermalSlipModalProps> = (
           {/* Client Bio */}
           <div className="py-3 border-b border-stone-200 space-y-1 text-[11px]">
             <div className="flex justify-between">
-              <span className="text-stone-500">CLIENT:</span>
-              <span className="font-bold">{userName}</span>
+              <span className="text-stone-500">{t('thermalSlipW1.clientLabel')}</span>
+              <span className="font-bold">{resolvedUserName}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-stone-500">SCAN MODE:</span>
-              <span className="text-blue-700 font-bold">1-SHOT A-POSE AI 3D</span>
+              <span className="text-stone-500">{t('thermalSlipW1.scanModeLabel')}</span>
+              <span className="text-blue-700 font-bold">{t('thermalSlipW1.scanModeValue')}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-stone-500">TOLERANCE:</span>
-              <span className="text-emerald-700 font-bold">± 0.45 CM (ACCURATE)</span>
+              <span className="text-stone-500">{t('thermalSlipW1.toleranceLabel')}</span>
+              <span className="text-emerald-700 font-bold">{t('thermalSlipW1.toleranceValue')}</span>
             </div>
           </div>
 
           {/* Biometrics Table */}
           <div className="py-3 border-b-2 border-dashed border-stone-400 space-y-2">
             <div className="text-[10px] font-black uppercase tracking-wider text-stone-400">
-              CORE 13-POINT BODY MEASUREMENTS
+              {t('thermalSlipW1.coreMeasurementsHeading')}
             </div>
 
             <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-[11px]">
               <div className="flex justify-between">
-                <span className="text-stone-600">Chiều cao:</span>
+                <span className="text-stone-600">{t('thermalSlipW1.height')}</span>
                 <span className="font-bold">{userBody.height_cm} cm</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-stone-600">Cân nặng:</span>
+                <span className="text-stone-600">{t('thermalSlipW1.weight')}</span>
                 <span className="font-bold">{userBody.weight_kg} kg</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-stone-600">Vòng ngực:</span>
+                <span className="text-stone-600">{t('thermalSlipW1.chest')}</span>
                 <span className="font-bold text-blue-700">{userBody.chest_cm} cm</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-stone-600">Vòng eo:</span>
+                <span className="text-stone-600">{t('thermalSlipW1.waist')}</span>
                 <span className="font-bold text-blue-700">{userBody.waist_cm} cm</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-stone-600">Vòng mông:</span>
+                <span className="text-stone-600">{t('thermalSlipW1.hip')}</span>
                 <span className="font-bold">{userBody.hip_cm} cm</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-stone-600">Rộng vai:</span>
+                <span className="text-stone-600">{t('thermalSlipW1.shoulder')}</span>
                 <span className="font-bold">{userBody.shoulder_cm} cm</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-stone-600">Dài tay áo:</span>
+                <span className="text-stone-600">{t('thermalSlipW1.sleeveLength')}</span>
                 <span className="font-bold">58.5 cm</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-stone-600">Vòng cổ:</span>
+                <span className="text-stone-600">{t('thermalSlipW1.neck')}</span>
                 <span className="font-bold">38.0 cm</span>
               </div>
             </div>
@@ -139,19 +145,19 @@ export const NowhereThermalSlipModal: React.FC<NowhereThermalSlipModalProps> = (
           {/* 3D Fit Size Recommendation */}
           <div className="py-3 border-b border-stone-200 space-y-2">
             <div className="text-[10px] font-black uppercase tracking-wider text-stone-400">
-              RECOMMENDED PATTERN SIZING
+              {t('thermalSlipW1.recommendedSizingHeading')}
             </div>
             <div className="space-y-1 text-[11px]">
               <div className="flex justify-between items-center">
-                <span>Áo Sơ Mi / Polo (Shirt):</span>
+                <span>{t('thermalSlipW1.shirtLabel')}</span>
                 <span className="px-2 py-0.5 bg-stone-900 text-white rounded font-bold">SIZE M (48)</span>
               </div>
               <div className="flex justify-between items-center">
-                <span>Quần Tây / Chino (Trousers):</span>
+                <span>{t('thermalSlipW1.trousersLabel')}</span>
                 <span className="px-2 py-0.5 bg-stone-900 text-white rounded font-bold">SIZE 31 (M)</span>
               </div>
               <div className="flex justify-between items-center">
-                <span>Áo Khoác Blazer (Suit Blazer):</span>
+                <span>{t('thermalSlipW1.blazerLabel')}</span>
                 <span className="px-2 py-0.5 bg-stone-900 text-white rounded font-bold">SIZE 48R</span>
               </div>
             </div>
@@ -159,10 +165,10 @@ export const NowhereThermalSlipModal: React.FC<NowhereThermalSlipModalProps> = (
 
           {/* Ease Allowance Formula (Ramanujan Ellipse Fit) */}
           <div className="py-3 border-b-2 border-dashed border-stone-400 text-[10px] text-stone-500 space-y-1">
-            <div className="font-bold text-stone-700">EASE ALLOWANCE MATRIX:</div>
-            <div>• Chest Ease: +5.0 cm (Relaxed Comfort)</div>
-            <div>• Waist Ease: +3.5 cm (Natural Drape)</div>
-            <div>• Ramanujan Cross-Section: Fit Ratio 0.982</div>
+            <div className="font-bold text-stone-700">{t('thermalSlipW1.easeHeading')}</div>
+            <div>{t('thermalSlipW1.chestEase')}</div>
+            <div>{t('thermalSlipW1.waistEase')}</div>
+            <div>{t('thermalSlipW1.ramanujanRatio')}</div>
           </div>
 
           {/* Barcode & Signature */}
@@ -220,14 +226,14 @@ export const NowhereThermalSlipModal: React.FC<NowhereThermalSlipModalProps> = (
             className="flex-1 py-3 px-4 rounded-xl bg-stone-900 hover:bg-black text-white text-xs font-bold shadow-md flex items-center justify-center gap-2 cursor-pointer transition-transform hover:scale-102 active:scale-95"
           >
             <Printer size={15} />
-            <span>In Bảng Số Đo 3D</span>
+            <span>{t('thermalSlipW1.printBtn')}</span>
           </button>
           <button
             type="button"
             onClick={onClose}
             className="py-3 px-4 rounded-xl bg-stone-200 hover:bg-stone-300 text-stone-800 text-xs font-bold cursor-pointer transition-colors"
           >
-            Đóng
+            {t('thermalSlipW1.closeBtn')}
           </button>
         </div>
 

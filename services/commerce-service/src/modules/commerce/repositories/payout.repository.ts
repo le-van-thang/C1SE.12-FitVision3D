@@ -451,15 +451,76 @@ export const payoutRepository = {
     };
   },
 
-  async syncAdminPayoutStatus(payoutId: string) {
+  async syncAdminPayoutStatus(
+    payoutId: string,
+    options?: { paypalPayoutBatchId?: string; markFailedIfNotFoundOnPayPal?: boolean }
+  ) {
     await ensureCommerceTablesAndSeed();
     const rows = await query<any>(`SELECT * FROM shop_payouts WHERE id = $1 LIMIT 1`, [payoutId]);
     const payout = rows[0];
-    if (!payout || !payout.paypal_payout_batch_id) {
+    if (!payout) {
       throw new AppError(404, ErrorCode.RESOURCE_NOT_FOUND, 'Không tìm thấy đợt giải ngân PayPal.');
     }
 
-    const pp = await paypalService.getBatchPayoutStatus(payout.paypal_payout_batch_id);
+    const providedBatchId = String(options?.paypalPayoutBatchId || '').trim();
+    const effectiveBatchId = String(payout.paypal_payout_batch_id || providedBatchId).trim();
+
+    // Recovery path when createBatchPayout timed out before PayPal Batch ID was saved
+    if (!effectiveBatchId) {
+      if (options?.markFailedIfNotFoundOnPayPal) {
+        const client = await pool.connect();
+        try {
+          await client.query('BEGIN');
+          const lockRes = await client.query<any>(
+            `SELECT * FROM shop_payouts WHERE id = $1 FOR UPDATE`,
+            [payoutId]
+          );
+          const lockedPayout = lockRes.rows[0];
+          if (!lockedPayout) {
+            throw new AppError(404, ErrorCode.RESOURCE_NOT_FOUND, 'Không tìm thấy đợt giải ngân PayPal.');
+          }
+          if (lockedPayout.status !== 'PROCESSING') {
+            throw new AppError(
+              409,
+              ErrorCode.VALIDATION_FAILED,
+              `Đợt giải ngân đang ở trạng thái ${lockedPayout.status}, không thể đánh dấu thất bại.`
+            );
+          }
+          const updFailed = await client.query(
+            `UPDATE shop_payouts
+             SET status = 'FAILED'::varchar,
+                 note = CONCAT(COALESCE(note, ''), ' | [ADMIN_RECOVERY] Đã xác nhận chưa có giao dịch trên PayPal.')
+             WHERE id = $1 AND status = 'PROCESSING'
+             RETURNING *`,
+            [payoutId]
+          );
+          const orderIds = Array.isArray(lockedPayout.order_ids)
+            ? lockedPayout.order_ids.map(String)
+            : [];
+          if (orderIds.length > 0) {
+            await client.query(
+              `UPDATE orders SET payout_status = 'READY_FOR_PAYOUT', updated_at = NOW()
+               WHERE id = ANY($1::varchar[]) AND payout_status = 'PROCESSING'`,
+              [orderIds]
+            );
+          }
+          await client.query('COMMIT');
+          return updFailed.rows[0];
+        } catch (err) {
+          await client.query('ROLLBACK');
+          throw err;
+        } finally {
+          client.release();
+        }
+      }
+      throw new AppError(
+        409,
+        ErrorCode.VALIDATION_FAILED,
+        'Đợt giải ngân này bị gián đoạn trước khi nhận PayPal Batch ID. Hãy kiểm tra PayPal Dashboard và nhập Batch ID để đồng bộ, hoặc xác nhận đánh dấu FAILED để giải ngân lại.'
+      );
+    }
+
+    const pp = await paypalService.getBatchPayoutStatus(effectiveBatchId);
     const matchedItem = pp.items.find(
       (it) =>
         (payout.sender_item_id && it.senderItemId === payout.sender_item_id) ||
@@ -476,6 +537,7 @@ export const payoutRepository = {
     const upd = await query(
       `UPDATE shop_payouts
        SET status = $2::varchar,
+           paypal_payout_batch_id = COALESCE(NULLIF($6, ''), paypal_payout_batch_id),
            paypal_payout_item_id = COALESCE($3, paypal_payout_item_id),
            note = CASE WHEN $5::text IS NOT NULL THEN $5 ELSE note END,
            paid_at = CASE WHEN $2::varchar = 'SUCCESS' THEN COALESCE(paid_at, NOW()) ELSE NULL END,
@@ -488,6 +550,7 @@ export const payoutRepository = {
         matchedItem?.payoutItemId || null,
         JSON.stringify(pp.raw),
         outcome.failureReason,
+        effectiveBatchId,
       ]
     );
 

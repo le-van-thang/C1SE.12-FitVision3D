@@ -34,7 +34,7 @@ export async function requireApprovedShop(
         new AppError(
           403,
           ErrorCode.AUTH_SHOP_PENDING_APPROVAL,
-          'Tài khoản chưa hoàn tất hồ sơ KYC & Thuế gian hàng.'
+          'Tài khoản chưa hoàn tất hồ sơ đăng ký gian hàng.'
         )
       );
     }
@@ -43,7 +43,7 @@ export async function requireApprovedShop(
         new AppError(
           403,
           ErrorCode.AUTH_SHOP_PENDING_APPROVAL,
-          'Hồ sơ gian hàng đang chờ Quản trị viên thẩm định KYC & Thuế.'
+          'Hồ sơ gian hàng đang chờ Quản trị viên phê duyệt mở gian hàng.'
         )
       );
     }
@@ -54,7 +54,7 @@ export async function requireApprovedShop(
           ErrorCode.FORBIDDEN_INSUFFICIENT_PERMISSIONS,
           shop.rejection_reason
             ? `Hồ sơ gian hàng bị từ chối: ${shop.rejection_reason}`
-            : 'Hồ sơ gian hàng bị từ chối. Vui lòng cập nhật lại giấy tờ KYC.'
+            : 'Hồ sơ gian hàng bị từ chối. Vui lòng cập nhật lại hồ sơ gian hàng.'
         )
       );
     }

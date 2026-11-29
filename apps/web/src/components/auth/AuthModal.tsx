@@ -155,11 +155,17 @@ export const AuthModal: React.FC = () => {
       if (lower.includes('quá số lần') || lower.includes('quá nhiều lần') || lower.includes('rate limit') || lower.includes('đợi 1-2 phút') || lower.includes('đợi 10 phút')) {
         return t('app.authErrors.AUTH_RATE_LIMIT_EXCEEDED');
       }
-      if (lower.includes('tạm khóa') || lower.includes('bị khóa') || lower.includes('locked')) {
-        return t('app.authErrors.AUTH_ACCOUNT_LOCKED');
-      }
-      if (lower.includes('tạm ngưng') || lower.includes('bị vô hiệu') || lower.includes('banned')) {
+      if (lower.includes('tạm ngưng') || lower.includes('đình chỉ') || lower.includes('vi phạm') || lower.includes('bị vô hiệu') || lower.includes('banned')) {
         return t('app.authErrors.AUTH_ACCOUNT_BANNED');
+      }
+      if ((lower.includes('quản trị viên') || lower.includes('admin')) && lower.includes('google')) {
+        return rawMsg;
+      }
+      if (lower.includes('tạm khóa') || lower.includes('tạm thời bị khóa') || lower.includes('nhập sai quá nhiều') || lower.includes('nhập sai mật khẩu nhiều')) {
+        return t('app.authErrors.AUTH_ACCOUNT_TEMP_LOCKED');
+      }
+      if (lower.includes('bị khóa') || lower.includes('locked')) {
+        return t('app.authErrors.AUTH_ACCOUNT_LOCKED');
       }
       if (lower.includes('mã otp') || lower.includes('hết hạn') || lower.includes('otp')) {
         return t('app.authErrors.AUTH_OTP_INVALID');
@@ -213,7 +219,6 @@ export const AuthModal: React.FC = () => {
   if (!isAuthModalOpen) return null;
 
   // ── Shared Live Field Validation (Reusing @/lib/validationRules.ts) ──
-  const isEnLocale = locale === 'en';
   const emailValidation = validateEmail(email);
   const passwordValidation = validatePassword(password);
   const trimmedName = fullName.trim();
@@ -221,9 +226,7 @@ export const AuthModal: React.FC = () => {
   const shouldValidateName = submitAttempted || fullName.length > 0;
   const nameError =
     shouldValidateName && trimmedName.length < 2
-      ? isEnLocale
-        ? 'Full name must be at least 2 characters.'
-        : 'Họ và tên phải có tối thiểu 2 ký tự.'
+      ? t('authW1.nameMinLengthError')
       : null;
 
   const shouldValidateEmail = submitAttempted || email.trim().length > 0;
@@ -231,29 +234,26 @@ export const AuthModal: React.FC = () => {
   const emailError = shouldValidateEmail && !emailValidation.valid
     ? (() => {
         if (emailValidation.code === 'EMAIL_REQUIRED') {
-          return t('app.authErrors.AUTH_EMAIL_REQUIRED', 'Vui lòng nhập địa chỉ email của bạn.');
+          return t('authW1.emailRequired');
         }
         if (emailValidation.code === 'AUTH_DISPOSABLE_EMAIL') {
-          return t('app.authErrors.AUTH_DISPOSABLE_EMAIL', 'Không chấp nhận email tạm thời / email rác.');
+          return t('authW1.disposableEmail');
         }
         if (emailValidation.code === 'EMAIL_TOO_LONG') {
-          return isEnLocale ? 'Email must not exceed 254 characters.' : 'Email không được vượt quá 254 ký tự.';
+          return t('authW1.emailTooLong');
         }
-        if (isEnLocale) {
-          if (emailValidation.code === 'EMAIL_DOMAIN_TYPO') {
-            return emailSuggestion
-              ? `Possible domain typo. Did you mean ${emailSuggestion}?`
-              : 'Invalid top-level domain (check for typos like .con or .cpm).';
-          }
-          if (emailValidation.code === 'EMAIL_GMAIL_INVALID') {
-            return 'Gmail usernames can only contain letters (a-z), numbers (0-9), and periods (.).';
-          }
-          if (emailValidation.code === 'EMAIL_GMAIL_LENGTH') {
-            return 'Standard Gmail usernames must be between 6 and 30 characters long.';
-          }
-          return 'Invalid email format (e.g. name@gmail.com).';
+        if (emailValidation.code === 'EMAIL_DOMAIN_TYPO') {
+          return emailSuggestion
+            ? t('authW1.emailDomainTypoSuggest', { suggestion: emailSuggestion })
+            : t('authW1.emailDomainTypo');
         }
-        return emailValidation.error || 'Email chưa đúng định dạng (ví dụ: ten@gmail.com).';
+        if (emailValidation.code === 'EMAIL_GMAIL_INVALID') {
+          return t('authW1.emailGmailInvalid');
+        }
+        if (emailValidation.code === 'EMAIL_GMAIL_LENGTH') {
+          return t('authW1.emailGmailLength');
+        }
+        return t('authW1.emailInvalidFormat');
       })()
     : null;
 
@@ -262,15 +262,15 @@ export const AuthModal: React.FC = () => {
   const shouldValidatePassword = submitAttempted || password.length > 0;
   const passwordError = shouldValidatePassword && !passwordValidation.valid
     ? passwordValidation.code === 'PASSWORD_REQUIRED'
-      ? t('app.authErrors.AUTH_PASSWORD_REQUIRED', 'Vui lòng nhập mật khẩu.')
+      ? t('authW1.passwordRequired')
       : passwordValidation.code === 'PASSWORD_LENGTH_INVALID'
-      ? t('app.authErrors.PASSWORD_LENGTH_INVALID', 'Mật khẩu phải dài từ 6 đến 32 ký tự.')
-      : t('app.authErrors.PASSWORD_COMPLEXITY_FAILED', 'Mật khẩu cần ít nhất 1 ký tự đặc biệt (!@#$%^&*...).')
+      ? t('authW1.passwordLengthInvalid')
+      : t('authW1.passwordComplexityFailed')
     : null;
 
   const signInPasswordError =
     submitAttempted && password.length === 0
-      ? t('app.authErrors.AUTH_PASSWORD_REQUIRED', 'Vui lòng nhập mật khẩu.')
+      ? t('authW1.passwordRequired')
       : null;
 
   const hasConfirmInput = confirmPassword.length > 0;
@@ -280,19 +280,13 @@ export const AuthModal: React.FC = () => {
     (submitAttempted && confirmPassword.length === 0);
   const confirmError = shouldShowConfirmError
     ? confirmPassword.length === 0
-      ? isEnLocale
-        ? 'Please re-enter your password to confirm.'
-        : 'Vui lòng nhập lại mật khẩu xác nhận.'
-      : isEnLocale
-      ? 'Passwords do not match.'
-      : 'Mật khẩu xác nhận không khớp.'
+      ? t('authW1.confirmPasswordRequired')
+      : t('authW1.passwordsDoNotMatch')
     : null;
 
   const termsError =
     submitAttempted && !termsAgreed
-      ? isEnLocale
-        ? 'Please agree to the Terms & Zero-Image Retention policy.'
-        : 'Vui lòng đồng ý với Điều khoản & Chính sách bảo mật trước khi đăng ký.'
+      ? t('authW1.termsRequired')
       : null;
 
   // 1. Handle Sign In
@@ -306,7 +300,7 @@ export const AuthModal: React.FC = () => {
       return;
     }
     if (adminOtpRequired && adminOtp.trim().length < 6) {
-      setErrorMessage('Vui lòng nhập đầy đủ mã OTP 6 số xác thực 2 lớp Admin.');
+      setErrorMessage(t('authW1.adminOtpRequiredError'));
       return;
     }
 
@@ -325,7 +319,7 @@ export const AuthModal: React.FC = () => {
       setWebsiteTrap('');
     } else if ((res as any).requiresAdmin2fa) {
       setAdminOtpRequired(true);
-      setSuccessMessage((res as any).message || 'Vui lòng nhập mã OTP 6 số vừa gửi về Email Quản trị viên.');
+      setSuccessMessage((res as any).message || t('authW1.adminOtpSentNotice'));
       formPaneRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
     } else {
       if (res.errorCode === 'AUTH_EMAIL_NOT_VERIFIED') {
@@ -372,7 +366,7 @@ export const AuthModal: React.FC = () => {
       setFullName('');
       setShowPassword(false);
       setWebsiteTrap('');
-      setSuccessMessage(t('app.auth.successRegister', 'Đăng ký thành công! Vui lòng nhập mã OTP gửi về email.'));
+      setSuccessMessage(t('authW1.successRegister'));
       setOtpCode('');
       openVerifyEmail(email);
     } else {
@@ -389,9 +383,7 @@ export const AuthModal: React.FC = () => {
 
     const cleanOtp = otpCode.trim();
     if (cleanOtp.length !== 6) {
-      setErrorMessage(
-        getLocalizedErrorMessage('AUTH_OTP_INVALID', 'Vui lòng nhập đầy đủ mã OTP gồm 6 chữ số.')
-      );
+      setErrorMessage(getLocalizedErrorMessage('AUTH_OTP_INVALID', t('authW1.otpSixDigitsError')));
       return;
     }
 
@@ -400,7 +392,7 @@ export const AuthModal: React.FC = () => {
     setLoading(false);
 
     if (res.success) {
-      const verifyMsg = t('app.auth.successVerify', 'Kích hoạt tài khoản thành công! Bạn có thể đăng nhập ngay.');
+      const verifyMsg = t('authW1.successVerify');
       setSuccessMessage(verifyMsg);
       pendingSuccessBannerRef.current = verifyMsg;
       setTimeout(() => {
@@ -427,7 +419,7 @@ export const AuthModal: React.FC = () => {
 
     if (res.success) {
       setSubmitAttempted(false);
-      setSuccessMessage(t('app.auth.successForgot', 'Đã gửi mã OTP 6 số đến Gmail của bạn. Vui lòng kiểm tra hộp thư.'));
+      setSuccessMessage(t('authW1.successForgot'));
       setOtpCode('');
       setForgotStep('reset');
     } else {
@@ -444,25 +436,20 @@ export const AuthModal: React.FC = () => {
 
     const cleanOtp = otpCode.trim();
     if (cleanOtp.length !== 6) {
-      setErrorMessage(isEnLocale ? 'Please enter the 6-digit OTP sent to your Gmail.' : 'Vui lòng nhập đủ 6 chữ số mã OTP đã gửi về Gmail.');
+      setErrorMessage(t('authW1.otpGmailError'));
       formPaneRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
 
     const passCheck = validatePassword(newPassword);
     if (!passCheck.valid) {
-      setErrorMessage(
-        passCheck.error ||
-          (isEnLocale
-            ? 'Password must be 6–32 chars and include at least 1 special character.'
-            : 'Mật khẩu mới phải từ 6–32 ký tự và chứa ít nhất 1 ký tự đặc biệt (!@#$%^&*...).')
-      );
+      setErrorMessage(t('authW1.newPasswordRuleError'));
       formPaneRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
 
     if (newPassword !== confirmNewPassword) {
-      setErrorMessage(isEnLocale ? 'Confirmation password does not match.' : 'Mật khẩu xác nhận không khớp.');
+      setErrorMessage(t('authW1.passwordsDoNotMatch'));
       formPaneRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
@@ -477,12 +464,7 @@ export const AuthModal: React.FC = () => {
     setLoading(false);
 
     if (res.success) {
-      const doneMsg =
-        res.message ||
-        t(
-          'app.auth.successReset',
-          'Đổi mật khẩu thành công! Vui lòng đăng nhập bằng mật khẩu mới.'
-        );
+      const doneMsg = res.message || t('authW1.successReset');
       setSuccessMessage(doneMsg);
       pendingSuccessBannerRef.current = doneMsg;
       formPaneRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
@@ -579,8 +561,6 @@ export const AuthModal: React.FC = () => {
     }
   };
 
-  const isEn = locale === 'en';
-
   const handleGoHome = () => {
     closeAuthModal();
     if (window.location.pathname !== '/') {
@@ -613,7 +593,7 @@ export const AuthModal: React.FC = () => {
               onClick={() => setEmail(emailSuggestion)}
               className="px-2 py-0.5 rounded-md bg-rose-50 hover:bg-rose-100 border border-rose-300 text-[11px] font-bold text-rose-700 cursor-pointer transition-colors"
             >
-              {isEnLocale ? `Fix to ${emailSuggestion}` : `Sửa thành ${emailSuggestion}`}
+              {t('authW1.fixEmailSuggestion', { suggestion: emailSuggestion })}
             </button>
           )}
         </div>
@@ -623,11 +603,7 @@ export const AuthModal: React.FC = () => {
       return (
         <p className="mt-1 text-[11px] font-semibold text-emerald-700 flex items-center gap-1.5 m-0">
           <Check size={13} className="shrink-0" />
-          <span>
-            {isEn
-              ? 'Valid email — 6-digit verification OTP will be sent here.'
-              : 'Email hợp lệ — mã OTP kích hoạt sẽ gửi về hộp thư này.'}
-          </span>
+          <span>{t('authW1.validEmailOtpHint')}</span>
         </p>
       );
     }
@@ -643,7 +619,7 @@ export const AuthModal: React.FC = () => {
           type="button"
           onClick={handleGoHome}
           className="flex items-center gap-2.5 group bg-transparent border-0 p-0 text-left cursor-pointer"
-          title={isEn ? 'Back to FitVision 3D Storefront' : 'Quay lại trang chủ FitVision 3D'}
+          title={t('authW1.backHomeTitle')}
         >
           <div className="w-9 h-9 rounded-xl bg-blue-600 group-hover:bg-blue-500 text-white flex items-center justify-center shadow-sm transition-colors">
             <Scissors size={18} strokeWidth={2.2} />
@@ -654,7 +630,7 @@ export const AuthModal: React.FC = () => {
             </span>
             <span className="text-[10px] font-medium text-stone-400 group-hover:text-amber-300 flex items-center gap-1 mt-0.5 transition-colors">
               <ArrowLeft size={10} />
-              <span>{t('app.auth.back', 'Quay lại trang chủ')}</span>
+              <span>{t('authW1.backHome')}</span>
             </span>
           </div>
         </button>
@@ -666,7 +642,7 @@ export const AuthModal: React.FC = () => {
             type="button"
             onClick={closeAuthModal}
             className="w-9 h-9 grid place-items-center bg-white/10 hover:bg-white/20 border border-white/15 rounded-xl text-white cursor-pointer transition-colors"
-            aria-label={t('app.auth.close', 'Đóng')}
+            aria-label={t('authW1.close')}
           >
             <X size={17} />
           </button>
@@ -683,21 +659,21 @@ export const AuthModal: React.FC = () => {
             <div className="mb-4">
               <h1 className="font-sans text-2xl sm:text-[26px] font-extrabold text-[#14171C] tracking-tight m-0 leading-snug">
                 {authModalTab === 'signin'
-                  ? t('app.auth.signinTitle', 'Đăng nhập FitVision 3D')
+                  ? t('authW1.signinTitle')
                   : authModalTab === 'register'
-                  ? t('app.auth.registerTitle', 'Tạo tài khoản mới')
+                  ? t('authW1.registerTitle')
                   : authModalTab === 'forgot'
-                  ? t('app.auth.forgotTitle', 'Quên mật khẩu')
-                  : t('app.auth.verifyTitle', 'Kích hoạt tài khoản')}
+                  ? t('authW1.forgotTitle')
+                  : t('authW1.verifyTitle')}
               </h1>
               <p className="text-xs sm:text-sm text-slate-600 mt-1 mb-0">
                 {authModalTab === 'signin'
-                  ? t('app.auth.signinDesc', 'Đăng nhập chung cho Khách hàng, Chủ Shop & Quản trị viên')
+                  ? t('authW1.signinDesc')
                   : authModalTab === 'register'
-                  ? t('app.auth.registerDesc', 'Tạo tài khoản để lưu số đo vóc dáng 3D cá nhân')
+                  ? t('authW1.registerDesc')
                   : authModalTab === 'forgot'
-                  ? t('app.auth.forgotDesc', 'Khôi phục mật khẩu tài khoản của bạn qua mã xác nhận OTP')
-                  : t('app.auth.verifyDesc', 'Nhập mã OTP 6 số để hoàn tất kích hoạt tài khoản')}
+                  ? t('authW1.forgotDesc')
+                  : t('authW1.verifyDesc')}
               </p>
             </div>
 
@@ -713,7 +689,7 @@ export const AuthModal: React.FC = () => {
                       : 'text-slate-600 hover:text-[#14171C] bg-transparent'
                   }`}
                 >
-                  {t('app.auth.tabSignin', 'Đăng nhập')}
+                  {t('authW1.tabSignin')}
                 </button>
                 <button
                   type="button"
@@ -724,7 +700,7 @@ export const AuthModal: React.FC = () => {
                       : 'text-slate-600 hover:text-[#14171C] bg-transparent'
                   }`}
                 >
-                  {t('app.auth.tabRegister', 'Tạo tài khoản')}
+                  {t('authW1.tabRegister')}
                 </button>
               </div>
             )}
@@ -752,7 +728,7 @@ export const AuthModal: React.FC = () => {
                         onClick={() => openVerifyEmail(email)}
                         className="text-blue-600 hover:text-blue-800 font-bold underline cursor-pointer bg-transparent border-0 p-0 text-xs"
                       >
-                        {t('app.authErrors.CLICK_TO_VERIFY', 'Bấm vào đây để nhập mã kích hoạt')} (OTP: 123456)
+                        {t('authW1.clickToVerify')} (OTP: 123456)
                       </button>
                     </div>
                   )}
@@ -791,7 +767,7 @@ export const AuthModal: React.FC = () => {
                 {/* Email */}
                 <div>
                   <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1.5">
-                    {t('app.auth.email', 'Địa chỉ Email')}
+                    {t('authW1.emailLabel')}
                   </label>
                   <div className="relative flex items-center">
                     <span className={`absolute left-3.5 pointer-events-none ${emailError ? 'text-rose-500' : email.trim() && emailValidation.valid ? 'text-emerald-600' : 'text-slate-400'}`}>
@@ -808,7 +784,7 @@ export const AuthModal: React.FC = () => {
                       onFocusCapture={() => setEmailUnlocked(true)}
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder={t('app.auth.emailPh', 'name@company.com')}
+                      placeholder={t('authW1.emailPh')}
                       className={`w-full h-11 pl-10 pr-10 rounded-xl border-[1.5px] shadow-2xs text-sm font-medium text-[#14171C] placeholder:text-slate-400 focus:outline-none transition-all ${fieldBorderClass(Boolean(emailError), Boolean(email.trim() && emailValidation.valid))}`}
                     />
                     {email.trim() && emailValidation.valid && (
@@ -823,7 +799,7 @@ export const AuthModal: React.FC = () => {
                 {/* Password */}
                 <div>
                   <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1.5">
-                    {t('app.auth.password', 'Mật khẩu')}
+                    {t('authW1.passwordLabel')}
                   </label>
                   <div className="relative flex items-center">
                     <span className={`absolute left-3.5 pointer-events-none ${signInPasswordError ? 'text-rose-500' : 'text-slate-400'}`}>
@@ -840,7 +816,7 @@ export const AuthModal: React.FC = () => {
                       onFocusCapture={() => setPasswordUnlocked(true)}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      placeholder={t('app.auth.passwordPh', 'Mật khẩu của bạn')}
+                      placeholder={t('authW1.passwordPh')}
                       className={`w-full h-11 pl-10 pr-11 rounded-xl border-[1.5px] shadow-2xs text-sm font-medium text-[#14171C] placeholder:text-slate-400 focus:outline-none transition-all ${fieldBorderClass(Boolean(signInPasswordError), false)}`}
                     />
                     <button
@@ -863,7 +839,7 @@ export const AuthModal: React.FC = () => {
                 {adminOtpRequired && (
                   <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 space-y-1.5">
                     <label className="block text-[11px] font-bold uppercase tracking-wider text-amber-900">
-                      Mã Xác Thực 2 Lớp Admin (OTP 6 số)
+                      {t('authW1.adminOtpLabel')}
                     </label>
                     <input
                       type="text"
@@ -871,7 +847,7 @@ export const AuthModal: React.FC = () => {
                       maxLength={6}
                       value={adminOtp}
                       onChange={(e) => setAdminOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                      placeholder="Nhập 6 chữ số OTP..."
+                      placeholder={t('authW1.adminOtpPh')}
                       className="w-full h-10 px-3.5 rounded-xl border border-amber-300 bg-white text-sm font-mono font-bold tracking-[0.25em] text-[#14171C] outline-none focus:border-blue-600"
                     />
                   </div>
@@ -881,14 +857,14 @@ export const AuthModal: React.FC = () => {
                 <div className="flex items-center justify-between text-xs">
                   <label className="flex items-center gap-2 text-slate-700 font-medium cursor-pointer select-none">
                     <input type="checkbox" defaultChecked className="accent-blue-600 cursor-pointer rounded" />
-                    <span>{t('app.auth.rememberMe', 'Ghi nhớ đăng nhập')}</span>
+                    <span>{t('authW1.rememberMe')}</span>
                   </label>
                   <button
                     type="button"
                     onClick={openForgotPassword}
                     className="text-blue-600 hover:text-blue-800 font-bold text-xs bg-transparent border-0 cursor-pointer p-0"
                   >
-                    {t('app.auth.forgotPassword', 'Quên mật khẩu?')}
+                    {t('authW1.forgotPassword')}
                   </button>
                 </div>
 
@@ -898,7 +874,7 @@ export const AuthModal: React.FC = () => {
                   disabled={loading}
                   className="h-12 mt-1 w-full rounded-xl font-bold text-sm flex items-center justify-center gap-2 cursor-pointer border-0"
                 >
-                  <span>{loading ? t('app.auth.loadingSignin', 'Đang xác thực...') : t('app.auth.submitSignin', 'Đăng nhập ngay')}</span>
+                  <span>{loading ? t('authW1.loadingSignin') : t('authW1.submitSignin')}</span>
                   <ArrowRight size={16} />
                 </button>
 
@@ -906,7 +882,7 @@ export const AuthModal: React.FC = () => {
                 <div className="flex items-center gap-3 my-1">
                   <div className="flex-1 h-px bg-slate-300/80" />
                   <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-                    {t('app.auth.orContinueWith', 'Hoặc tiếp tục với')}
+                    {t('authW1.orContinueWith')}
                   </span>
                   <div className="flex-1 h-px bg-slate-300/80" />
                 </div>
@@ -924,7 +900,7 @@ export const AuthModal: React.FC = () => {
                     <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
                     <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
                   </svg>
-                  <span>{t('app.auth.googleSignIn', 'Đăng nhập với Google')}</span>
+                  <span>{t('authW1.googleSignIn')}</span>
                 </button>
               </form>
             )}
@@ -959,7 +935,7 @@ export const AuthModal: React.FC = () => {
                 {/* Full Name */}
                 <div>
                   <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1">
-                    {t('app.auth.nameReg', 'Họ và tên')}
+                    {t('authW1.nameRegLabel')}
                   </label>
                   <div className="relative flex items-center">
                     <span className={`absolute left-3.5 pointer-events-none ${nameError ? 'text-rose-500' : trimmedName.length >= 2 ? 'text-emerald-600' : 'text-slate-500'}`}>
@@ -971,7 +947,7 @@ export const AuthModal: React.FC = () => {
                       required
                       value={fullName}
                       onChange={(e) => setFullName(e.target.value)}
-                      placeholder={isEn ? 'John Doe' : 'Nguyễn Văn A'}
+                      placeholder={t('authW1.nameRegPh')}
                       className={`w-full h-10 pl-10 pr-9 rounded-xl border-[1.5px] shadow-2xs text-xs sm:text-sm font-medium text-[#14171C] placeholder:text-slate-400 focus:outline-none transition-all ${fieldBorderClass(Boolean(nameError), trimmedName.length >= 2)}`}
                     />
                     {trimmedName.length >= 2 && (
@@ -991,7 +967,7 @@ export const AuthModal: React.FC = () => {
                 {/* Email */}
                 <div>
                   <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1">
-                    {t('app.auth.emailReg', 'Địa chỉ Email (Chặn domain rác)')}
+                    {t('authW1.emailRegLabel')}
                   </label>
                   <div className="relative flex items-center">
                     <span className={`absolute left-3.5 pointer-events-none ${emailError ? 'text-rose-500' : email.trim() && emailValidation.valid ? 'text-emerald-600' : 'text-slate-500'}`}>
@@ -1023,7 +999,7 @@ export const AuthModal: React.FC = () => {
                 {/* Password (Full-width with real-time rule guidance) */}
                 <div>
                   <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1">
-                    {isEn ? 'Password' : 'Mật khẩu'}
+                    {t('authW1.passwordLabel')}
                   </label>
                   <div className="relative flex items-center">
                     <span className={`absolute left-3.5 pointer-events-none ${passwordError ? 'text-rose-500' : passwordValidation.valid ? 'text-emerald-600' : 'text-slate-500'}`}>
@@ -1047,7 +1023,7 @@ export const AuthModal: React.FC = () => {
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
                       className="absolute right-2.5 p-1 text-slate-500 hover:text-[#14171C] bg-transparent border-0 cursor-pointer flex items-center"
-                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      aria-label={showPassword ? t('authW1.hidePassword') : t('authW1.showPassword')}
                     >
                       {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
                     </button>
@@ -1065,7 +1041,7 @@ export const AuthModal: React.FC = () => {
                       }`}
                     >
                       {hasValidLength ? <Check size={12} strokeWidth={2.5} /> : <AlertCircle size={12} />}
-                      <span>{isEn ? '6–32 characters' : '6–32 ký tự'}</span>
+                      <span>{t('authW1.ruleLength')}</span>
                     </span>
                     <span
                       className={`inline-flex items-center gap-1 text-[11px] font-semibold transition-colors ${
@@ -1077,7 +1053,7 @@ export const AuthModal: React.FC = () => {
                       }`}
                     >
                       {hasSpecialChar ? <Check size={12} strokeWidth={2.5} /> : <AlertCircle size={12} />}
-                      <span>{isEn ? '1 special char (!@#$%^&*...)' : 'Ít nhất 1 ký tự đặc biệt (!@#$%^&*...)'}</span>
+                      <span>{t('authW1.ruleSpecialChar')}</span>
                     </span>
                   </div>
                 </div>
@@ -1085,7 +1061,7 @@ export const AuthModal: React.FC = () => {
                 {/* Confirm Password (Live stroke-by-stroke match / mismatch feedback) */}
                 <div>
                   <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1">
-                    {t('app.auth.confirm', 'Xác nhận mật khẩu')}
+                    {t('authW1.confirmLabel')}
                   </label>
                   <div className="relative flex items-center">
                     <span className={`absolute left-3.5 pointer-events-none ${confirmError ? 'text-rose-500' : confirmMatches ? 'text-emerald-600' : 'text-slate-500'}`}>
@@ -1098,14 +1074,14 @@ export const AuthModal: React.FC = () => {
                       autoComplete="new-password"
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
-                      placeholder={t('app.auth.confirmPh', 'Nhập lại mật khẩu')}
+                      placeholder={t('authW1.confirmPh')}
                       className={`w-full h-10 pl-10 pr-10 rounded-xl border-[1.5px] shadow-2xs text-xs sm:text-sm font-medium text-[#14171C] placeholder:text-slate-400 focus:outline-none transition-all ${fieldBorderClass(Boolean(confirmError), confirmMatches)}`}
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
                       className="absolute right-2.5 p-1 text-slate-500 hover:text-[#14171C] bg-transparent border-0 cursor-pointer flex items-center"
-                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      aria-label={showPassword ? t('authW1.hidePassword') : t('authW1.showPassword')}
                     >
                       {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
                     </button>
@@ -1118,7 +1094,7 @@ export const AuthModal: React.FC = () => {
                   ) : confirmMatches ? (
                     <p className="mt-1 text-[11.5px] font-semibold text-emerald-700 flex items-center gap-1.5 m-0">
                       <CheckCircle2 size={13} className="shrink-0" />
-                      <span>{isEn ? 'Passwords match.' : 'Mật khẩu trùng khớp.'}</span>
+                      <span>{t('authW1.passwordsMatch')}</span>
                     </p>
                   ) : null}
                 </div>
@@ -1134,7 +1110,7 @@ export const AuthModal: React.FC = () => {
                       className="mt-0.5 accent-blue-600 cursor-pointer rounded"
                     />
                     <span className="leading-snug">
-                      {t('app.auth.terms', 'Tôi đồng ý với Điều khoản Sử dụng và Cam kết Bảo vệ Dữ liệu')}
+                      {t('authW1.termsLabel')}
                     </span>
                   </label>
                   {termsError && (
@@ -1150,14 +1126,14 @@ export const AuthModal: React.FC = () => {
                   disabled={loading}
                   className="h-11 mt-0.5 w-full rounded-xl font-bold text-sm flex items-center justify-center gap-2 cursor-pointer border-0"
                 >
-                  <span>{loading ? t('app.auth.loadingRegister', 'Đang đăng ký...') : t('app.auth.submitRegister', 'Tạo tài khoản cá nhân')}</span>
+                  <span>{loading ? t('authW1.loadingRegister') : t('authW1.submitRegister')}</span>
                   <ArrowRight size={16} />
                 </button>
 
                 <div className="flex items-center gap-3 my-0.5">
                   <div className="flex-1 h-px bg-slate-300/80" />
                   <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-                    {t('app.auth.orContinueWith', 'Hoặc tiếp tục với')}
+                    {t('authW1.orContinueWith')}
                   </span>
                   <div className="flex-1 h-px bg-slate-300/80" />
                 </div>
@@ -1174,7 +1150,7 @@ export const AuthModal: React.FC = () => {
                     <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
                     <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
                   </svg>
-                  <span>{t('app.auth.googleSignUp', 'Đăng ký nhanh với Google')}</span>
+                  <span>{t('authW1.googleSignUp')}</span>
                 </button>
               </form>
             )}
@@ -1186,7 +1162,7 @@ export const AuthModal: React.FC = () => {
                   <form onSubmit={handleRequestForgotOtp} noValidate className="flex flex-col gap-4">
                     <div>
                       <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1.5">
-                        {t('app.auth.forgotEmailLabel', 'Địa chỉ Email cần lấy lại mật khẩu')}
+                        {t('authW1.forgotEmailLabel')}
                       </label>
                       <div className="relative flex items-center">
                         <span className={`absolute left-3.5 pointer-events-none ${emailError ? 'text-rose-500' : email.trim() && emailValidation.valid ? 'text-emerald-600' : 'text-slate-400'}`}>
@@ -1214,7 +1190,7 @@ export const AuthModal: React.FC = () => {
                       disabled={loading}
                       className="h-11 w-full rounded-xl font-bold text-sm flex items-center justify-center gap-2 cursor-pointer border-0"
                     >
-                      <span>{loading ? t('app.auth.sendingOtpBtn', 'Đang gửi mã...') : t('app.auth.sendOtpBtn', 'Gửi mã xác nhận OTP')}</span>
+                      <span>{loading ? t('authW1.sendingOtpBtn') : t('authW1.sendOtpBtn')}</span>
                       <ArrowRight size={16} />
                     </button>
                   </form>
@@ -1223,10 +1199,10 @@ export const AuthModal: React.FC = () => {
                     <div>
                       <div className="flex justify-between mb-1">
                         <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
-                          {t('app.auth.otpLabel', 'Mã OTP xác thực (6 số)')}
+                          {t('authW1.otpLabel')}
                         </label>
                         <span className="text-[11px] font-mono font-semibold text-blue-600">
-                          {isEn ? 'Check your Gmail inbox' : 'Đã gửi tới Gmail của bạn'}
+                          {t('authW1.checkGmailInbox')}
                         </span>
                       </div>
                       <input
@@ -1242,50 +1218,50 @@ export const AuthModal: React.FC = () => {
 
                     <div>
                       <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1">
-                        {t('app.auth.newPasswordLabel', 'Mật khẩu mới')}
+                        {t('authW1.newPasswordLabel')}
                       </label>
                       <input
                         type={showPassword ? 'text' : 'password'}
                         required
                         value={newPassword}
                         onChange={(e) => setNewPassword(e.target.value)}
-                        placeholder={t('app.auth.newPasswordPh', 'Nhập mật khẩu mới')}
+                        placeholder={t('authW1.newPasswordPh')}
                         className={`w-full h-10 px-4 rounded-xl border-[1.5px] shadow-2xs text-sm text-[#14171C] focus:outline-none transition-all ${fieldBorderClass(newPassword.length > 0 && !validatePassword(newPassword).valid, newPassword.length > 0 && validatePassword(newPassword).valid)}`}
                       />
                       <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
                         <span className={`inline-flex items-center gap-1 text-[11px] font-semibold ${newPassword.length >= 6 && newPassword.length <= 32 ? 'text-emerald-700' : newPassword.length > 0 ? 'text-rose-600' : 'text-slate-500'}`}>
                           {newPassword.length >= 6 && newPassword.length <= 32 ? <Check size={12} strokeWidth={2.5} /> : <AlertCircle size={12} />}
-                          <span>{isEn ? '6–32 characters' : '6–32 ký tự'}</span>
+                          <span>{t('authW1.ruleLength')}</span>
                         </span>
                         <span className={`inline-flex items-center gap-1 text-[11px] font-semibold ${SPECIAL_CHAR_REGEX.test(newPassword) ? 'text-emerald-700' : newPassword.length > 0 ? 'text-rose-600' : 'text-slate-500'}`}>
                           {SPECIAL_CHAR_REGEX.test(newPassword) ? <Check size={12} strokeWidth={2.5} /> : <AlertCircle size={12} />}
-                          <span>{isEn ? '1 special char (!@#$%^&*...)' : 'Ít nhất 1 ký tự đặc biệt (!@#$%^&*...)'}</span>
+                          <span>{t('authW1.ruleSpecialChar')}</span>
                         </span>
                       </div>
                     </div>
 
                     <div>
                       <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1">
-                        {t('app.auth.confirmNewPasswordLabel', 'Xác nhận mật khẩu mới')}
+                        {t('authW1.confirmNewPasswordLabel')}
                       </label>
                       <input
                         type={showPassword ? 'text' : 'password'}
                         required
                         value={confirmNewPassword}
                         onChange={(e) => setConfirmNewPassword(e.target.value)}
-                        placeholder={t('app.auth.confirmNewPasswordPh', 'Nhập lại mật khẩu mới')}
+                        placeholder={t('authW1.confirmNewPasswordPh')}
                         className={`w-full h-10 px-4 rounded-xl border-[1.5px] shadow-2xs text-sm text-[#14171C] focus:outline-none transition-all ${fieldBorderClass(confirmNewPassword.length > 0 && confirmNewPassword !== newPassword, confirmNewPassword.length > 0 && confirmNewPassword === newPassword)}`}
                       />
                       {confirmNewPassword.length > 0 && confirmNewPassword !== newPassword && (
                         <p className="mt-1 text-[11.5px] font-semibold text-rose-600 flex items-center gap-1.5 m-0">
                           <AlertCircle size={13} className="shrink-0" />
-                          <span>{isEn ? 'Passwords do not match.' : 'Mật khẩu xác nhận không khớp.'}</span>
+                          <span>{t('authW1.passwordsDoNotMatch')}</span>
                         </p>
                       )}
                       {confirmNewPassword.length > 0 && confirmNewPassword === newPassword && (
                         <p className="mt-1 text-[11.5px] font-semibold text-emerald-700 flex items-center gap-1.5 m-0">
                           <CheckCircle2 size={13} className="shrink-0" />
-                          <span>{isEn ? 'Passwords match.' : 'Mật khẩu trùng khớp.'}</span>
+                          <span>{t('authW1.passwordsMatch')}</span>
                         </p>
                       )}
                     </div>
@@ -1295,7 +1271,7 @@ export const AuthModal: React.FC = () => {
                       disabled={loading}
                       className="h-11 mt-1 w-full rounded-xl font-bold text-sm flex items-center justify-center gap-2 cursor-pointer border-0"
                     >
-                      <span>{loading ? t('app.auth.updatingPasswordBtn', 'Đang cập nhật...') : t('app.auth.updatePasswordBtn', 'Cập nhật mật khẩu')}</span>
+                      <span>{loading ? t('authW1.updatingPasswordBtn') : t('authW1.updatePasswordBtn')}</span>
                       <ArrowRight size={16} />
                     </button>
                   </form>
@@ -1307,7 +1283,7 @@ export const AuthModal: React.FC = () => {
                     onClick={openSignIn}
                     className="text-xs font-semibold text-slate-500 hover:text-blue-600 bg-transparent border-0 cursor-pointer"
                   >
-                    {t('app.auth.backToSignIn', '← Quay lại Đăng nhập')}
+                    {t('authW1.backToSignIn')}
                   </button>
                 </div>
               </div>
@@ -1318,7 +1294,7 @@ export const AuthModal: React.FC = () => {
               <form onSubmit={handleVerifyEmail} className="flex flex-col gap-4">
                 <div>
                   <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1">
-                    {t('app.auth.verifyEmailLabel', 'Email cần kích hoạt')}
+                    {t('authW1.verifyEmailLabel')}
                   </label>
                   <input
                     type="email"
@@ -1332,10 +1308,10 @@ export const AuthModal: React.FC = () => {
                 <div>
                   <div className="flex justify-between mb-1">
                     <label className="text-[11px] font-bold uppercase tracking-wider text-slate-700">
-                      {t('app.auth.verifyOtpLabel', 'Mã kích hoạt OTP (6 chữ số)')}
+                      {t('authW1.verifyOtpLabel')}
                     </label>
                     <span className="text-[11px] font-mono font-semibold text-blue-600">
-                      {isEn ? 'Check your Gmail inbox' : 'Đã gửi tới Gmail của bạn'}
+                      {t('authW1.checkGmailInbox')}
                     </span>
                   </div>
                   <input
@@ -1354,7 +1330,7 @@ export const AuthModal: React.FC = () => {
                   disabled={loading}
                   className="h-11 w-full rounded-xl font-bold text-sm flex items-center justify-center gap-2 cursor-pointer border-0"
                 >
-                  <span>{loading ? t('app.auth.activatingBtn', 'Đang kích hoạt...') : t('app.auth.activateBtn', 'Kích hoạt tài khoản ngay')}</span>
+                  <span>{loading ? t('authW1.activatingBtn') : t('authW1.activateBtn')}</span>
                   <CheckCircle2 size={16} />
                 </button>
 
@@ -1364,7 +1340,7 @@ export const AuthModal: React.FC = () => {
                     onClick={openSignIn}
                     className="text-xs font-semibold text-slate-500 hover:text-blue-600 bg-transparent border-0 cursor-pointer"
                   >
-                    {t('app.auth.backToSignIn', '← Quay lại Đăng nhập')}
+                    {t('authW1.backToSignIn')}
                   </button>
                 </div>
               </form>

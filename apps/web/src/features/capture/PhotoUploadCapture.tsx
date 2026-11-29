@@ -154,11 +154,11 @@ export const PhotoUploadCapture: React.FC<PhotoUploadCaptureProps> = ({
     }
     const finalWeight = parseFloat(weight) || initialWeight || 70;
     if (finalHeight < 100 || finalHeight > 250) {
-      setValidationError('Chiều cao hợp lệ phải từ 100 cm đến 250 cm (nếu nhập mét như 1.72 sẽ tự đổi sang 172 cm).');
+      setValidationError(t('cameraW3.heightRangeError'));
       return;
     }
     if (finalWeight < 30 || finalWeight > 250) {
-      setValidationError('Cân nặng hợp lệ phải từ 30 kg đến 250 kg.');
+      setValidationError(t('cameraW3.weightRangeError'));
       return;
     }
     onScan({
@@ -294,7 +294,7 @@ export const PhotoUploadCapture: React.FC<PhotoUploadCaptureProps> = ({
               type="number"
               min={100}
               max={250}
-              placeholder="VD: 172"
+              placeholder={t('cameraW3.heightPlaceholder')}
               value={height}
               onChange={handleHeightChange}
               onBlur={handleHeightBlur}
@@ -312,7 +312,7 @@ export const PhotoUploadCapture: React.FC<PhotoUploadCaptureProps> = ({
               type="number"
               min={30}
               max={250}
-              placeholder="VD: 68"
+              placeholder={t('cameraW3.weightPlaceholder')}
               value={weight}
               onChange={handleWeightChange}
               onBlur={handleWeightBlur}

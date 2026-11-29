@@ -1,4 +1,4 @@
-﻿// ============================================================
+// ============================================================
 // FITVISION 3D - VOLUME PENALTY ALGORITHM
 // Buoc 4: Hieu chinh the tich va triet tieu do phong quan ao
 // Khi V_ellipsoid > V_biological * 1.05 -> ap dung k_penalty

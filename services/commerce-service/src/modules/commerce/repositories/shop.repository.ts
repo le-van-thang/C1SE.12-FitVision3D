@@ -1,18 +1,31 @@
-import { query } from '../../../config/database.js';
+import { pool, query } from '../../../config/database.js';
 import { ensureCommerceTablesAndSeed } from '../commerce.bootstrap.js';
-import { AppError } from '@fitvision3d/service-kit';
-import { ErrorCode } from '@fitvision3d/service-kit';
+import { AppError, ErrorCode } from '@fitvision3d/service-kit';
 import { authInternalClient } from '../../../services/internalClients.js';
+import {
+  isValidShopImageUrl,
+  normalizePrepTimeCode,
+  resolveShopSizeSpec,
+  sanitizeAndValidateSizeSpecs,
+} from './commerce.shared.js';
 
 export const shopRepository = {
   async ensureShopForUser(userId: string) {
     await ensureCommerceTablesAndSeed();
     const shopRows = await query(
-      `SELECT id, owner_id, shop_name, brand_slug, phone_number, shop_address,
+      `SELECT id, owner_id, shop_name, brand_slug, phone_number, contact_email, shop_address,
               paypal_payout_email, status, rejection_reason, is_verified,
               COALESCE(is_mall, FALSE) AS is_mall,
               COALESCE(operational_mode, 'ACTIVE') AS operational_mode,
               vacation_note, vacation_until, banner_url, logo_url, tagline, description,
+              COALESCE(prep_time_days, '1_2_DAYS') AS prep_time_days,
+              COALESCE(pickup_address, shop_address) AS pickup_address,
+              COALESCE(return_address, shop_address) AS return_address,
+              COALESCE(return_same_as_pickup, TRUE) AS return_same_as_pickup,
+              quick_reply_template,
+              COALESCE(notify_new_order_email, TRUE) AS notify_new_order_email,
+              COALESCE(notify_low_stock_email, TRUE) AS notify_low_stock_email,
+              size_specs,
               approved_at, created_at
        FROM shops
        WHERE owner_id = $1
@@ -40,8 +53,8 @@ export const shopRepository = {
     const row = revStats[0];
     const totalReviews = parseInt(row?.total_reviews || '0', 10);
     const repliedReviews = parseInt(row?.replied_reviews || '0', 10);
-    const avgRating = totalReviews > 0 ? parseFloat(row?.avg_rating || '5.0') : 5.0;
-    const responseRate = totalReviews > 0 ? Math.round((repliedReviews / totalReviews) * 100) : 100;
+    const avgRating = totalReviews > 0 ? parseFloat(row?.avg_rating || '0') : 0;
+    const responseRate = totalReviews > 0 ? Math.round((repliedReviews / totalReviews) * 100) : 0;
 
     const prodStats = await query<{ cnt: string }>(
       `SELECT COUNT(*)::text AS cnt
@@ -72,7 +85,10 @@ export const shopRepository = {
       `SELECT id, shop_name, brand_slug, shop_address, city,
               COALESCE(is_mall, FALSE) AS is_mall,
               COALESCE(operational_mode, 'ACTIVE') AS operational_mode,
-              vacation_note, vacation_until, banner_url, logo_url, tagline, description, created_at
+              vacation_note, vacation_until, banner_url, logo_url, tagline, description,
+              COALESCE(prep_time_days, '1_2_DAYS') AS prep_time_days,
+              size_specs,
+              created_at
        FROM shops
        WHERE status = 'APPROVED'
        ORDER BY is_mall DESC, created_at DESC`
@@ -93,7 +109,10 @@ export const shopRepository = {
       `SELECT id, shop_name, brand_slug, phone_number, shop_address, city,
               COALESCE(is_mall, FALSE) AS is_mall,
               COALESCE(operational_mode, 'ACTIVE') AS operational_mode,
-              vacation_note, vacation_until, banner_url, logo_url, tagline, description, created_at
+              vacation_note, vacation_until, banner_url, logo_url, tagline, description,
+              COALESCE(prep_time_days, '1_2_DAYS') AS prep_time_days,
+              size_specs,
+              created_at
        FROM shops
        WHERE status = 'APPROVED'
          AND (LOWER(brand_slug) = LOWER($1) OR LOWER(shop_name) = LOWER($1) OR id::text = $1)
@@ -159,7 +178,32 @@ export const shopRepository = {
     return { shop, reputation, products, reviews };
   },
 
-  async verifyShopOwnerPasswordForPayoutChange(userId: string, currentPassword?: string) {
+  async verifyShopOwnerPasswordForPayoutChange(
+    userId: string,
+    currentPassword?: string,
+    otpCode?: string
+  ) {
+    const authInfo = await authInternalClient.getUserAuthInfo(userId).catch(() => null);
+    if (authInfo?.authProvider === 'google') {
+      const cleanOtp = String(otpCode || '').trim();
+      if (!/^\d{6}$/.test(cleanOtp)) {
+        throw new AppError(
+          400,
+          ErrorCode.AUTH_OTP_INVALID,
+          'Tài khoản Google: vui lòng bấm "Gửi mã OTP" và nhập mã xác nhận 6 chữ số đã gửi về Email của bạn để đổi Email PayPal.'
+        );
+      }
+      const { valid } = await authInternalClient.verifyShopPayoutOtp(userId, cleanOtp);
+      if (!valid) {
+        throw new AppError(
+          400,
+          ErrorCode.AUTH_OTP_INVALID,
+          'Mã OTP xác nhận không chính xác hoặc đã hết hạn (5 phút). Vui lòng yêu cầu mã mới.'
+        );
+      }
+      return;
+    }
+
     const cleanPass = String(currentPassword || '');
     if (!cleanPass) {
       throw new AppError(
@@ -172,6 +216,14 @@ export const shopRepository = {
     if (!valid) {
       throw new AppError(401, ErrorCode.AUTH_INVALID_CREDENTIALS, 'Mật khẩu xác nhận không chính xác.');
     }
+  },
+
+  async requestShopBankChangeOtp(userId: string) {
+    const shop = await shopRepository.ensureShopForUser(userId);
+    if (!shop) {
+      throw new AppError(404, ErrorCode.RESOURCE_NOT_FOUND, 'Không tìm thấy hồ sơ Shop.');
+    }
+    return authInternalClient.sendShopPayoutOtp(userId);
   },
 
   async logPayPalEmailAudit(userId: string, shopId: string, newEmail: string) {
@@ -190,9 +242,14 @@ export const shopRepository = {
     payload: {
       shopName?: string;
       phoneNumber?: string;
+      contactEmail?: string;
       shopAddress?: string;
+      pickupAddress?: string;
+      returnAddress?: string;
+      returnSameAsPickup?: boolean;
       paypalPayoutEmail?: string;
       currentPassword?: string;
+      otpCode?: string;
       tagline?: string;
       description?: string;
       bannerUrl?: string;
@@ -200,6 +257,11 @@ export const shopRepository = {
       operationalMode?: 'ACTIVE' | 'VACATION';
       vacationNote?: string;
       vacationUntil?: string | null;
+      prepTimeDays?: string;
+      quickReplyTemplate?: string;
+      notifyNewOrderEmail?: boolean;
+      notifyLowStockEmail?: boolean;
+      sizeSpecs?: Record<string, any[]> | null;
     }
   ) {
     const shop = await shopRepository.ensureShopForUser(userId);
@@ -208,7 +270,24 @@ export const shopRepository = {
     }
     const cleanName = String(payload.shopName || shop.shop_name).trim();
     const cleanPhone = String(payload.phoneNumber || shop.phone_number).trim().slice(0, 15);
+    const cleanContactEmail =
+      payload.contactEmail !== undefined
+        ? String(payload.contactEmail || '').trim().slice(0, 255)
+        : shop.contact_email || '';
     const cleanAddr = String(payload.shopAddress || shop.shop_address).trim().slice(0, 255);
+    const cleanPickup =
+      payload.pickupAddress !== undefined
+        ? String(payload.pickupAddress || '').trim().slice(0, 255)
+        : shop.pickup_address || cleanAddr;
+    const returnSame =
+      payload.returnSameAsPickup !== undefined
+        ? Boolean(payload.returnSameAsPickup)
+        : Boolean(shop.return_same_as_pickup ?? true);
+    const cleanReturn = returnSame
+      ? cleanPickup || cleanAddr
+      : payload.returnAddress !== undefined
+        ? String(payload.returnAddress || '').trim().slice(0, 255)
+        : shop.return_address || cleanAddr;
     const cleanPaypal =
       payload.paypalPayoutEmail !== undefined
         ? String(payload.paypalPayoutEmail || '').trim().toLowerCase()
@@ -219,7 +298,11 @@ export const shopRepository = {
     const prevEmail = String(shop.paypal_payout_email || '').trim().toLowerCase();
     const paypalEmailChanged = payload.paypalPayoutEmail !== undefined && cleanPaypal !== prevEmail;
     if (paypalEmailChanged) {
-      await shopRepository.verifyShopOwnerPasswordForPayoutChange(userId, payload.currentPassword);
+      await shopRepository.verifyShopOwnerPasswordForPayoutChange(
+        userId,
+        payload.currentPassword,
+        payload.otpCode
+      );
     }
     const cleanTagline = payload.tagline !== undefined ? String(payload.tagline).trim().slice(0, 255) : shop.tagline;
     const cleanDesc = payload.description !== undefined ? String(payload.description).trim() : shop.description;
@@ -237,51 +320,128 @@ export const shopRepository = {
           ? new Date(payload.vacationUntil)
           : null
         : shop.vacation_until;
+    const prepTime =
+      payload.prepTimeDays !== undefined
+        ? normalizePrepTimeCode(payload.prepTimeDays)
+        : normalizePrepTimeCode(shop.prep_time_days);
+    const quickReply =
+      payload.quickReplyTemplate !== undefined
+        ? String(payload.quickReplyTemplate || '').trim()
+        : shop.quick_reply_template;
+    const notifyNewOrder =
+      payload.notifyNewOrderEmail !== undefined
+        ? Boolean(payload.notifyNewOrderEmail)
+        : Boolean(shop.notify_new_order_email ?? true);
+    const notifyLowStock =
+      payload.notifyLowStockEmail !== undefined
+        ? Boolean(payload.notifyLowStockEmail)
+        : Boolean(shop.notify_low_stock_email ?? true);
+    const nextSizeSpecs =
+      payload.sizeSpecs !== undefined
+        ? sanitizeAndValidateSizeSpecs(payload.sizeSpecs)
+        : shop.size_specs || null;
 
     if (cleanName.length < 2) throw new Error('Tên Shop phải có tối thiểu 2 ký tự.');
     if (cleanPhone.length < 8) throw new Error('Số điện thoại Shop không hợp lệ.');
+    if (cleanContactEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanContactEmail)) {
+      throw new Error('Email liên hệ gian hàng không đúng định dạng.');
+    }
+    if (cleanLogo && !isValidShopImageUrl(cleanLogo)) {
+      throw new Error('Ảnh Logo không hợp lệ (chỉ chấp nhận URL http/https hoặc ảnh JPG/PNG/WebP tối đa 500KB).');
+    }
+    if (cleanBanner && !isValidShopImageUrl(cleanBanner)) {
+      throw new Error('Ảnh bìa Banner không hợp lệ (chỉ chấp nhận URL http/https hoặc ảnh JPG/PNG/WebP tối đa 500KB).');
+    }
 
-    const updated = await query(
-      `UPDATE shops
-       SET shop_name = $2, phone_number = $3, shop_address = $4,
-           paypal_payout_email = NULLIF($5, ''),
-           tagline = $6, description = $7, banner_url = $8, logo_url = $9,
-           operational_mode = $10, vacation_note = $11, vacation_until = $12,
-           updated_at = NOW()
-       WHERE id = $1
-       RETURNING id, owner_id, shop_name, brand_slug, phone_number, shop_address,
-                 paypal_payout_email, status, is_verified,
-                 COALESCE(is_mall, FALSE) AS is_mall,
-                 COALESCE(operational_mode, 'ACTIVE') AS operational_mode,
-                 vacation_note, vacation_until, banner_url, logo_url, tagline, description`,
-      [
-        shop.id,
-        cleanName,
-        cleanPhone,
-        cleanAddr,
-        cleanPaypal,
-        cleanTagline || null,
-        cleanDesc || null,
-        cleanBanner || null,
-        cleanLogo || null,
-        opMode,
-        vacNote || null,
-        vacUntil,
-      ]
-    );
-    if (paypalEmailChanged) {
-      await shopRepository.logPayPalEmailAudit(userId, shop.id, cleanPaypal);
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const updatedRes = await client.query(
+        `UPDATE shops
+         SET shop_name = $2, phone_number = $3, contact_email = $4, shop_address = $5,
+             pickup_address = $6, return_address = $7, return_same_as_pickup = $8,
+             tagline = $9, description = $10, banner_url = $11, logo_url = $12,
+             operational_mode = $13, vacation_note = $14, vacation_until = $15,
+             prep_time_days = $16, quick_reply_template = $17,
+             notify_new_order_email = $18, notify_low_stock_email = $19,
+             size_specs = $20::jsonb,
+             paypal_payout_email = NULLIF($21, ''),
+             updated_at = NOW()
+         WHERE id = $1
+         RETURNING id, owner_id, shop_name, brand_slug, phone_number, contact_email, shop_address,
+                   paypal_payout_email, pickup_address, return_address, return_same_as_pickup,
+                   status, is_verified, COALESCE(is_mall, FALSE) AS is_mall,
+                   COALESCE(operational_mode, 'ACTIVE') AS operational_mode,
+                   vacation_note, vacation_until, banner_url, logo_url, tagline, description,
+                   prep_time_days, quick_reply_template, notify_new_order_email, notify_low_stock_email, size_specs`,
+        [
+          shop.id,
+          cleanName,
+          cleanPhone,
+          cleanContactEmail || null,
+          cleanAddr,
+          cleanPickup || cleanAddr,
+          cleanReturn || cleanAddr,
+          returnSame,
+          cleanTagline || null,
+          cleanDesc || null,
+          cleanBanner || null,
+          cleanLogo || null,
+          opMode,
+          vacNote || null,
+          vacUntil,
+          prepTime,
+          quickReply || null,
+          notifyNewOrder,
+          notifyLowStock,
+          nextSizeSpecs ? JSON.stringify(nextSizeSpecs) : null,
+          cleanPaypal,
+        ]
+      );
+
+      if (payload.sizeSpecs !== undefined && nextSizeSpecs) {
+        const shopProductsRes = await client.query<any>(
+          `SELECT id, category, variants FROM products WHERE shop_id = $1 OR LOWER(brand_name) = LOWER($2)`,
+          [shop.id, cleanName]
+        );
+        for (const prod of shopProductsRes.rows) {
+          const syncedVariants = (prod.variants || []).map((v: any) => ({
+            ...v,
+            spec: resolveShopSizeSpec(nextSizeSpecs, prod.category, v.size_label, v.spec || {}),
+          }));
+          await client.query(`UPDATE products SET variants = $2::jsonb, updated_at = NOW() WHERE id = $1`, [
+            prod.id,
+            JSON.stringify(syncedVariants),
+          ]);
+        }
+      }
+
+      if (cleanName !== shop.shop_name) {
+        await client.query(
+          `UPDATE products SET brand_name = $2, updated_at = NOW() WHERE shop_id = $1`,
+          [shop.id, cleanName]
+        );
+      }
+
+      await client.query('COMMIT');
+      if (paypalEmailChanged) {
+        await shopRepository.logPayPalEmailAudit(userId, shop.id, cleanPaypal);
+      }
+      return updatedRes.rows[0];
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw err;
+    } finally {
+      client.release();
     }
-    if (cleanName !== shop.shop_name) {
-      await query(
-        `UPDATE products SET brand_name = $2, updated_at = NOW() WHERE shop_id = $1`,
-        [shop.id, cleanName]
-      ).catch(() => undefined);
-    }
-    return updated[0];
   },
 
-  async updateShopPayPalAccount(userId: string, paypalPayoutEmail: string, currentPassword?: string) {
+  async updateShopPayPalAccount(
+    userId: string,
+    paypalPayoutEmail: string,
+    currentPassword?: string,
+    otpCode?: string
+  ) {
     await ensureCommerceTablesAndSeed();
     const shop = await shopRepository.ensureShopForUser(userId);
     if (!shop) {
@@ -291,7 +451,7 @@ export const shopRepository = {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Vui lòng nhập Email PayPal hợp lệ.');
     }
-    await shopRepository.verifyShopOwnerPasswordForPayoutChange(userId, currentPassword);
+    await shopRepository.verifyShopOwnerPasswordForPayoutChange(userId, currentPassword, otpCode);
 
     const rows = await query(
       `UPDATE shops SET paypal_payout_email = $2, updated_at = NOW()
@@ -304,10 +464,15 @@ export const shopRepository = {
   },
 
   async getShopDashboard(userId: string) {
-    const shop = await shopRepository.ensureShopForUser(userId);
+    const [shop, userInfo] = await Promise.all([
+      shopRepository.ensureShopForUser(userId),
+      authInternalClient.getUserAuthInfo(userId).catch(() => null),
+    ]);
+    const authProvider = userInfo?.authProvider || 'password';
     if (!shop) {
       return {
         shop: null,
+        authProvider,
         reputation: null,
         products: [],
         orders: [],
@@ -320,6 +485,7 @@ export const shopRepository = {
     if (shop.status !== 'APPROVED') {
       return {
         shop,
+        authProvider,
         reputation,
         products: [],
         orders: [],
@@ -372,6 +538,7 @@ export const shopRepository = {
 
     return {
       shop,
+      authProvider,
       reputation,
       products,
       orders,

@@ -9,6 +9,7 @@ export interface GatewayRouteRule {
 export function getGatewayRouteTable(urls = env): GatewayRouteRule[] {
   return [
     { prefix: '/api/v1/auth', service: 'auth-service', targetUrl: urls.AUTH_SERVICE_URL },
+    { prefix: '/api/v1/user-settings', service: 'auth-service', targetUrl: urls.AUTH_SERVICE_URL },
     { prefix: '/test-auth.html', service: 'auth-service', targetUrl: urls.AUTH_SERVICE_URL },
     { prefix: '/api/v1/commerce', service: 'commerce-service', targetUrl: urls.COMMERCE_SERVICE_URL },
     { prefix: '/api/v1/admin', service: 'commerce-service', targetUrl: urls.COMMERCE_SERVICE_URL },

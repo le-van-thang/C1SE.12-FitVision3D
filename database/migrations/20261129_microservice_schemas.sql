@@ -17,7 +17,15 @@ CREATE SCHEMA IF NOT EXISTS measurement;
 DO $$
 DECLARE
   t TEXT;
-  auth_tables TEXT[] := ARRAY['users', 'refresh_tokens', 'system_audit_logs'];
+  auth_tables TEXT[] := ARRAY[
+    'users',
+    'refresh_tokens',
+    'system_audit_logs',
+    'user_profiles',
+    'user_addresses',
+    'user_refund_banks',
+    'user_preferences'
+  ];
   commerce_tables TEXT[] := ARRAY[
     'shops',
     'platform_settings',

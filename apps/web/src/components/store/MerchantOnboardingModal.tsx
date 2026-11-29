@@ -13,11 +13,13 @@ import {
   Wallet,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import { useI18n } from '@/i18n';
 import { authApi } from '@/services/authApi';
 import { showGlobalToast } from '@/components/common/GlobalToastHost';
 
 export const MerchantOnboardingModal: React.FC = () => {
   const { isOnboardingModalOpen, closeOnboarding, openSignIn } = useAuth();
+  const { t } = useI18n();
 
   const [businessEmail, setBusinessEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -66,35 +68,35 @@ export const MerchantOnboardingModal: React.FC = () => {
     setErrorMessage(null);
 
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(businessEmail.trim())) {
-      setErrorMessage('Vui lòng nhập Email đăng nhập Shop hợp lệ.');
+      setErrorMessage(t('merchantOnboardW2.errInvalidEmail'));
       return;
     }
     if (!/^(?=.*[!@#$%^&*()_+\-=[\]{}|;:,.<>?]).{6,32}$/.test(password)) {
-      setErrorMessage('Mật khẩu cần 6–32 ký tự và có ít nhất 1 ký tự đặc biệt (!@#$%^&*...).');
+      setErrorMessage(t('merchantOnboardW2.errPasswordRule'));
       return;
     }
     if (password !== confirmPassword) {
-      setErrorMessage('Mật khẩu xác nhận không khớp.');
+      setErrorMessage(t('merchantOnboardW2.errPasswordMismatch'));
       return;
     }
     if (fullName.trim().length < 2) {
-      setErrorMessage('Vui lòng nhập họ và tên chủ shop.');
+      setErrorMessage(t('merchantOnboardW2.errFullName'));
       return;
     }
     if (brandName.trim().length < 3) {
-      setErrorMessage('Tên thương hiệu / cửa hàng phải có ít nhất 3 ký tự.');
+      setErrorMessage(t('merchantOnboardW2.errBrandName'));
       return;
     }
     if (!/^(84|0)[35789][0-9]{8}$/.test(phone.trim())) {
-      setErrorMessage('Số điện thoại Việt Nam không hợp lệ.');
+      setErrorMessage(t('merchantOnboardW2.errPhone'));
       return;
     }
     if (address.trim().length < 10) {
-      setErrorMessage('Vui lòng nhập địa chỉ cửa hàng/xưởng may rõ ràng (tối thiểu 10 ký tự).');
+      setErrorMessage(t('merchantOnboardW2.errAddress'));
       return;
     }
     if (paypalPayoutEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(paypalPayoutEmail.trim())) {
-      setErrorMessage('Email PayPal nhận giải ngân không đúng định dạng.');
+      setErrorMessage(t('merchantOnboardW2.errPaypalEmail'));
       return;
     }
 
@@ -113,7 +115,7 @@ export const MerchantOnboardingModal: React.FC = () => {
     setLoading(false);
 
     if (!res.success || !res.data) {
-      setErrorMessage(res.error?.message || 'Đăng ký mở cửa hàng thất bại. Vui lòng thử lại.');
+      setErrorMessage(res.error?.message || t('merchantOnboardW2.errSubmitFailed'));
       scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
@@ -125,8 +127,8 @@ export const MerchantOnboardingModal: React.FC = () => {
     });
     showGlobalToast({
       type: 'success',
-      title: 'Đã gửi hồ sơ mở Shop!',
-      message: 'Hồ sơ gian hàng đã được chuyển tới Quản trị viên phê duyệt.',
+      title: t('merchantOnboardW2.toastSuccessTitle'),
+      message: t('merchantOnboardW2.toastSuccessMsg'),
     });
   };
 
@@ -139,9 +141,9 @@ export const MerchantOnboardingModal: React.FC = () => {
               <StoreIcon size={20} className="text-blue-300" />
             </div>
             <div>
-              <h2 className="text-base font-black tracking-tight">Đăng Ký Mở Gian Hàng FitVision 3D</h2>
+              <h2 className="text-base font-black tracking-tight">{t('merchantOnboardW2.modalTitle')}</h2>
               <p className="text-[11px] text-slate-300">
-                Thiết lập gian hàng nhanh trong 1 bước · Nhận giải ngân tự động qua PayPal
+                {t('merchantOnboardW2.modalSubtitle')}
               </p>
             </div>
           </div>
@@ -149,7 +151,7 @@ export const MerchantOnboardingModal: React.FC = () => {
             type="button"
             onClick={closeOnboarding}
             className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white cursor-pointer"
-            aria-label="Đóng"
+            aria-label={t('merchantOnboardW2.closeAria')}
           >
             <X size={18} />
           </button>
@@ -162,14 +164,17 @@ export const MerchantOnboardingModal: React.FC = () => {
                 <CheckCircle2 size={30} />
               </div>
               <div>
-                <h3 className="text-lg font-black text-slate-900">Đã Gửi Hồ Sơ Mở Shop Thành Công!</h3>
+                <h3 className="text-lg font-black text-slate-900">{t('merchantOnboardW2.submittedTitle')}</h3>
                 <p className="text-xs text-slate-600 mt-1">
-                  Gian hàng <b>{submittedResult.shopName}</b> ({submittedResult.email}) đang chờ Admin xét duyệt.
+                  {t('merchantOnboardW2.submittedDesc', {
+                    shopName: submittedResult.shopName,
+                    email: submittedResult.email,
+                  })}
                 </p>
               </div>
               {submittedResult.paypalEmail && (
                 <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-900">
-                  Ví PayPal nhận giải ngân đã gắn: <b className="font-mono">{submittedResult.paypalEmail}</b>
+                  {t('merchantOnboardW2.paypalBoundLabel')} <b className="font-mono">{submittedResult.paypalEmail}</b>
                 </div>
               )}
               <div className="flex gap-2 justify-center pt-2">
@@ -181,14 +186,14 @@ export const MerchantOnboardingModal: React.FC = () => {
                   }}
                   className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black cursor-pointer"
                 >
-                  Đăng Nhập Kênh Người Bán
+                  {t('merchantOnboardW2.signInSellerBtn')}
                 </button>
                 <button
                   type="button"
                   onClick={closeOnboarding}
                   className="px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold cursor-pointer"
                 >
-                  Đóng
+                  {t('merchantOnboardW2.closeBtn')}
                 </button>
               </div>
             </div>
@@ -204,7 +209,7 @@ export const MerchantOnboardingModal: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Email đăng nhập Shop <span className="text-rose-500">*</span>
+                    {t('merchantOnboardW2.emailLabel')} <span className="text-rose-500">*</span>
                   </label>
                   <div className="relative">
                     <Mail size={14} className="absolute left-3 top-3 text-slate-400" />
@@ -213,7 +218,7 @@ export const MerchantOnboardingModal: React.FC = () => {
                       required
                       value={businessEmail}
                       onChange={(e) => setBusinessEmail(e.target.value)}
-                      placeholder="shop@thuonghieu.com"
+                      placeholder={t('merchantOnboardW2.emailPlaceholder')}
                       className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-300 focus:border-blue-600 outline-none"
                     />
                   </div>
@@ -221,7 +226,7 @@ export const MerchantOnboardingModal: React.FC = () => {
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Mật khẩu <span className="text-rose-500">*</span>
+                    {t('merchantOnboardW2.passwordLabel')} <span className="text-rose-500">*</span>
                   </label>
                   <div className="relative">
                     <Lock size={14} className="absolute left-3 top-3 text-slate-400" />
@@ -230,7 +235,7 @@ export const MerchantOnboardingModal: React.FC = () => {
                       required
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      placeholder="VD: Shop@2026"
+                      placeholder={t('merchantOnboardW2.passwordPlaceholder')}
                       className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-300 focus:border-blue-600 outline-none"
                     />
                   </div>
@@ -238,21 +243,21 @@ export const MerchantOnboardingModal: React.FC = () => {
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Xác nhận mật khẩu <span className="text-rose-500">*</span>
+                    {t('merchantOnboardW2.confirmPasswordLabel')} <span className="text-rose-500">*</span>
                   </label>
                   <input
                     type="password"
                     required
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="Nhập lại mật khẩu"
+                    placeholder={t('merchantOnboardW2.confirmPasswordPlaceholder')}
                     className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:border-blue-600 outline-none"
                   />
                 </div>
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Họ tên chủ shop <span className="text-rose-500">*</span>
+                    {t('merchantOnboardW2.ownerNameLabel')} <span className="text-rose-500">*</span>
                   </label>
                   <div className="relative">
                     <UserCheck size={14} className="absolute left-3 top-3 text-slate-400" />
@@ -261,7 +266,7 @@ export const MerchantOnboardingModal: React.FC = () => {
                       required
                       value={fullName}
                       onChange={(e) => setFullName(e.target.value)}
-                      placeholder="Nguyễn Văn A"
+                      placeholder={t('merchantOnboardW2.ownerNamePlaceholder')}
                       className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-300 focus:border-blue-600 outline-none"
                     />
                   </div>
@@ -269,7 +274,7 @@ export const MerchantOnboardingModal: React.FC = () => {
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Số điện thoại liên hệ <span className="text-rose-500">*</span>
+                    {t('merchantOnboardW2.phoneLabel')} <span className="text-rose-500">*</span>
                   </label>
                   <div className="relative">
                     <Phone size={14} className="absolute left-3 top-3 text-slate-400" />
@@ -286,21 +291,21 @@ export const MerchantOnboardingModal: React.FC = () => {
 
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Tên Thương Hiệu / Cửa Hàng <span className="text-rose-500">*</span>
+                    {t('merchantOnboardW2.brandNameLabel')} <span className="text-rose-500">*</span>
                   </label>
                   <input
                     type="text"
                     required
                     value={brandName}
                     onChange={(e) => setBrandName(e.target.value)}
-                    placeholder="VD: Maison Atelier Saigon"
+                    placeholder={t('merchantOnboardW2.brandNamePlaceholder')}
                     className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:border-blue-600 outline-none"
                   />
                 </div>
 
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Địa chỉ cửa hàng / xưởng may <span className="text-rose-500">*</span>
+                    {t('merchantOnboardW2.addressLabel')} <span className="text-rose-500">*</span>
                   </label>
                   <div className="relative">
                     <MapPin size={14} className="absolute left-3 top-3 text-slate-400" />
@@ -309,7 +314,7 @@ export const MerchantOnboardingModal: React.FC = () => {
                       required
                       value={address}
                       onChange={(e) => setAddress(e.target.value)}
-                      placeholder="123 Nguyễn Huệ, Quận 1, TP. Hồ Chí Minh"
+                      placeholder={t('merchantOnboardW2.addressPlaceholder')}
                       className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-300 focus:border-blue-600 outline-none"
                     />
                   </div>
@@ -317,7 +322,7 @@ export const MerchantOnboardingModal: React.FC = () => {
 
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Email PayPal nhận tiền giải ngân (Có thể nhập sau tại /shop)
+                    {t('merchantOnboardW2.paypalLabel')}
                   </label>
                   <div className="relative">
                     <Wallet size={14} className="absolute left-3 top-3 text-blue-500" />
@@ -333,13 +338,13 @@ export const MerchantOnboardingModal: React.FC = () => {
 
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Mô tả ngắn / Khẩu hiệu gian hàng (Tùy chọn)
+                    {t('merchantOnboardW2.taglineLabel')}
                   </label>
                   <input
                     type="text"
                     value={tagline}
                     onChange={(e) => setTagline(e.target.value)}
-                    placeholder="Chuyên vest, blazer & sơ mi chuẩn size 3D ISO 8559"
+                    placeholder={t('merchantOnboardW2.taglinePlaceholder')}
                     className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:border-blue-600 outline-none"
                   />
                 </div>
@@ -347,9 +352,7 @@ export const MerchantOnboardingModal: React.FC = () => {
 
               <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600 flex items-start gap-2">
                 <ShieldCheck size={15} className="text-emerald-600 shrink-0 mt-0.5" />
-                <span>
-                  Chính sách Sàn FitVision 3D: Hoa hồng Sàn <b>5%</b> + Phí cổng PayPal thực tế. Tiền hàng được tạm giữ bảo chứng đến khi đơn <b>Hoàn tất</b> và giải ngân tự động qua <b>PayPal Payouts</b>.
-                </span>
+                <span>{t('merchantOnboardW2.policyNotice')}</span>
               </div>
 
               <button
@@ -357,7 +360,7 @@ export const MerchantOnboardingModal: React.FC = () => {
                 disabled={loading}
                 className="w-full py-3 rounded-xl bg-[#14171C] hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-black cursor-pointer transition-colors"
               >
-                {loading ? 'Đang gửi hồ sơ...' : 'Đăng Ký Mở Gian Hàng Ngay'}
+                {loading ? t('merchantOnboardW2.submittingBtn') : t('merchantOnboardW2.submitBtn')}
               </button>
             </form>
           )}

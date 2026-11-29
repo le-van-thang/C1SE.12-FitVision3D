@@ -54,10 +54,10 @@ export const QuickBiometricModal: React.FC<QuickBiometricModalProps> = ({
               </div>
               <div>
                 <h3 className="text-base font-black text-stone-950">
-                  {t('ecommerce.biometricModal.title', 'Hồ Sơ Nhân Trắc Học 3D Của Bạn')}
+                  {t('quickBioW1.title')}
                 </h3>
                 <p className="text-xs text-stone-600 font-medium">
-                  {t('ecommerce.biometricModal.subtitle', 'Cơ sở để AI tự động so khớp kích cỡ trang phục chuẩn xác')}
+                  {t('quickBioW1.subtitle')}
                 </p>
               </div>
             </div>
@@ -76,13 +76,13 @@ export const QuickBiometricModal: React.FC<QuickBiometricModalProps> = ({
           >
             <div>
               <span className="inline-block px-2.5 py-0.5 rounded text-[10px] font-black uppercase tracking-wider bg-blue-600 text-white mb-1 shadow-xs">
-                {t('ecommerce.biometricModal.bannerBadge', 'Công nghệ cốt lõi ISO 8559')}
+                {t('quickBioW1.bannerBadge')}
               </span>
               <h4 className="text-sm font-bold text-white">
-                {t('ecommerce.biometricModal.bannerTitle', 'Quét Toàn Thân 3D Bằng Camera')}
+                {t('quickBioW1.bannerTitle')}
               </h4>
               <p className="text-xs text-stone-300 font-medium mt-0.5">
-                {t('ecommerce.biometricModal.bannerDesc', 'Trích xuất tự động 13 số đo chỉ trong 30 giây')}
+                {t('quickBioW1.bannerDesc')}
               </p>
             </div>
             <button
@@ -94,20 +94,20 @@ export const QuickBiometricModal: React.FC<QuickBiometricModalProps> = ({
               className="px-4 py-2.5 rounded-xl text-white font-bold text-xs hover:bg-blue-500 active:scale-95 transition-all flex items-center gap-1.5 shadow-md shadow-blue-900/40 cursor-pointer flex-shrink-0"
             >
               <Camera size={15} className="text-white" />
-              <span>{t('ecommerce.biometricModal.bannerCta', 'Quét Ngay')}</span>
+              <span>{t('quickBioW1.bannerCta')}</span>
             </button>
           </div>
 
           {/* Quick Adjustment Form */}
           <form onSubmit={handleSubmit} className="mt-5 space-y-4">
             <div className="text-xs font-black text-stone-800 uppercase tracking-wider">
-              {t('ecommerce.biometricModal.formHeading', 'Hoặc cập nhật nhanh số đo thủ công:')}
+              {t('quickBioW1.formHeading')}
             </div>
 
             <div className="grid grid-cols-2 gap-3.5">
               <div>
                 <label className="block text-xs font-black text-stone-900 mb-1">
-                  {t('ecommerce.biometricModal.height', 'Chiều cao (cm)')}
+                  {t('quickBioW1.height')}
                 </label>
                 <input
                   type="number"
@@ -120,7 +120,7 @@ export const QuickBiometricModal: React.FC<QuickBiometricModalProps> = ({
 
               <div>
                 <label className="block text-xs font-black text-stone-900 mb-1">
-                  {t('ecommerce.biometricModal.weight', 'Cân nặng (kg)')}
+                  {t('quickBioW1.weight')}
                 </label>
                 <input
                   type="number"
@@ -133,7 +133,7 @@ export const QuickBiometricModal: React.FC<QuickBiometricModalProps> = ({
 
               <div>
                 <label className="block text-xs font-black text-stone-900 mb-1">
-                  {t('ecommerce.biometricModal.chest', 'Vòng ngực (cm)')}
+                  {t('quickBioW1.chest')}
                 </label>
                 <input
                   type="number"
@@ -146,7 +146,7 @@ export const QuickBiometricModal: React.FC<QuickBiometricModalProps> = ({
 
               <div>
                 <label className="block text-xs font-black text-stone-900 mb-1">
-                  {t('ecommerce.biometricModal.waist', 'Vòng eo (cm)')}
+                  {t('quickBioW1.waist')}
                 </label>
                 <input
                   type="number"
@@ -159,7 +159,7 @@ export const QuickBiometricModal: React.FC<QuickBiometricModalProps> = ({
 
               <div>
                 <label className="block text-xs font-black text-stone-900 mb-1">
-                  {t('ecommerce.biometricModal.hip', 'Vòng mông (cm)')}
+                  {t('quickBioW1.hip')}
                 </label>
                 <input
                   type="number"
@@ -172,7 +172,7 @@ export const QuickBiometricModal: React.FC<QuickBiometricModalProps> = ({
 
               <div>
                 <label className="block text-xs font-black text-stone-900 mb-1">
-                  {t('ecommerce.biometricModal.shoulder', 'Rộng vai (cm)')}
+                  {t('quickBioW1.shoulder')}
                 </label>
                 <input
                   type="number"
@@ -190,7 +190,7 @@ export const QuickBiometricModal: React.FC<QuickBiometricModalProps> = ({
                 onClick={onClose}
                 className="px-4 py-2.5 rounded-xl text-xs font-bold text-stone-700 hover:bg-stone-100 border-2 border-stone-300 hover:border-stone-400 transition-all duration-200 active:scale-95 cursor-pointer"
               >
-                {t('ecommerce.biometricModal.cancel', 'Hủy bỏ')}
+                {t('quickBioW1.cancel')}
               </button>
               <button
                 type="submit"
@@ -198,7 +198,7 @@ export const QuickBiometricModal: React.FC<QuickBiometricModalProps> = ({
                 className="relative overflow-hidden px-5 py-2.5 rounded-xl text-xs font-bold hover:bg-blue-700 text-white shadow-md shadow-blue-500/30 hover:shadow-lg hover:shadow-blue-500/40 transition-all duration-200 ease-out transform hover:-translate-y-0.5 active:scale-95 flex items-center gap-1.5 cursor-pointer group before:absolute before:inset-0 before:-translate-x-full hover:before:translate-x-full before:bg-gradient-to-r before:from-transparent before:via-white/20 before:to-transparent before:transition-transform before:duration-700"
               >
                 <Check size={14} className="text-white group-hover:scale-110 transition-transform duration-200" />
-                <span>{t('ecommerce.biometricModal.save', 'Lưu & Tự Động Cập Nhật Size')}</span>
+                <span>{t('quickBioW1.save')}</span>
               </button>
             </div>
           </form>

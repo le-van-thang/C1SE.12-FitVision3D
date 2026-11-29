@@ -40,3 +40,4 @@ jobs:
             cd ~/C1SE.12-FitVision3D
             sed -i 's/\r$//' scripts/vm-update.sh 2>/dev/null || true
             bash scripts/vm-update.sh ${{ github.event.inputs.services }}
+

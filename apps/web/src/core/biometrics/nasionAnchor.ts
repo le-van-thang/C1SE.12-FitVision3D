@@ -1,4 +1,4 @@
-﻿// ============================================================
+// ============================================================
 // FITVISION 3D - NASION CRANIAL ANCHORING ALGORITHM
 // Buoc 2: Khoa moc xuong hoc mui Nasion (MediaPipe Face Mesh)
 // Tham chieu: CVPR 2025 ADMIS - Focused Human Body Model

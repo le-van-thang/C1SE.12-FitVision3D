@@ -189,11 +189,46 @@ export interface DbShopProfile {
   operational_mode?: 'ACTIVE' | 'VACATION';
   vacation_note?: string | null;
   vacation_until?: string | null;
+  prep_time_days?: string | null;
+  contact_email?: string | null;
+  pickup_address?: string | null;
+  return_address?: string | null;
+  return_same_as_pickup?: boolean;
   banner_url?: string | null;
   logo_url?: string | null;
   tagline?: string | null;
   description?: string | null;
+  quick_reply_template?: string | null;
+  notify_new_order_email?: boolean;
+  notify_low_stock_email?: boolean;
+  size_specs?: Record<string, any[]> | null;
   created_at?: string;
+}
+
+export interface DbShopBankAccount {
+  id: string;
+  bank_code: string;
+  bank_name: string;
+  account_number: string;
+  account_holder_name: string;
+  name_match_score: number;
+  verification_status: string;
+}
+
+export interface OrderRefundBankResponse {
+  orderId: string;
+  customerId: string;
+  customerName: string;
+  orderStatus: string;
+  paymentStatus: string;
+  totalAmount: number;
+  refundBank: {
+    bankCode: string;
+    bankName: string;
+    accountNumber: string;
+    accountHolderName: string;
+    linkedAt: string;
+  } | null;
 }
 
 export interface PublicStorefrontResponse {
@@ -284,6 +319,12 @@ export const commerceApi = {
 
   getOrders() {
     return commerceRequest<Order[]>('/orders');
+  },
+
+  getOrderRefundBank(orderId: string) {
+    return commerceRequest<OrderRefundBankResponse>(
+      `/orders/${encodeURIComponent(orderId)}/refund-bank`
+    );
   },
 
   createOrder(order: Order) {
@@ -387,6 +428,8 @@ export const commerceApi = {
   getShopDashboard() {
     return commerceRequest<{
       shop: DbShopProfile | null;
+      authProvider?: 'google' | 'password';
+      bankAccount?: DbShopBankAccount | null;
       reputation?: ShopReputationSummary | null;
       products: DbProduct[];
       orders: Order[];
@@ -398,13 +441,20 @@ export const commerceApi = {
     return commerceRequest<ShopPayoutLedgerResponse>('/shop/payouts');
   },
 
-  updateShopPayPalAccount(paypalPayoutEmail: string, currentPassword: string) {
+  updateShopPayPalAccount(paypalPayoutEmail: string, currentPassword?: string, otpCode?: string) {
     return commerceRequest<{ id: string; shop_name: string; paypal_payout_email: string }>(
       '/shop/paypal-account',
       {
         method: 'PUT',
-        body: JSON.stringify({ paypalPayoutEmail, currentPassword }),
+        body: JSON.stringify({ paypalPayoutEmail, currentPassword, otpCode }),
       }
+    );
+  },
+
+  requestShopBankOtp() {
+    return commerceRequest<{ sent: boolean; maskedEmail: string; expiresInSeconds: number; devOtp?: string }>(
+      '/shop/bank-account/request-otp',
+      { method: 'POST' }
     );
   },
 
@@ -423,25 +473,40 @@ export const commerceApi = {
     });
   },
 
-  syncAdminPayoutBatch(payoutId: string) {
+  syncAdminPayoutBatch(
+    payoutId: string,
+    options?: { paypalPayoutBatchId?: string; markFailedIfNotFoundOnPayPal?: boolean }
+  ) {
     return commerceRequest<ShopPayoutBatchRecord>(
       `/admin/payouts/${encodeURIComponent(payoutId)}/sync`,
-      { method: 'POST' }
+      {
+        method: 'POST',
+        body: options ? JSON.stringify(options) : undefined,
+      }
     );
   },
 
   updateShopProfile(payload: {
-    shopName: string;
-    phoneNumber: string;
-    shopAddress: string;
+    shopName?: string;
+    phoneNumber?: string;
+    contactEmail?: string | null;
+    shopAddress?: string;
     paypalPayoutEmail?: string;
+    pickupAddress?: string;
+    returnAddress?: string;
+    returnSameAsPickup?: boolean;
     tagline?: string;
     description?: string;
-    bannerUrl?: string;
-    logoUrl?: string;
+    bannerUrl?: string | null;
+    logoUrl?: string | null;
     operationalMode?: 'ACTIVE' | 'VACATION';
     vacationNote?: string;
     vacationUntil?: string | null;
+    prepTimeDays?: string;
+    quickReplyTemplate?: string | null;
+    notifyNewOrderEmail?: boolean;
+    notifyLowStockEmail?: boolean;
+    sizeSpecs?: Record<string, any[]> | null;
   }) {
     return commerceRequest<DbShopProfile>('/shop/profile', {
       method: 'PATCH',
@@ -489,7 +554,26 @@ export const commerceApi = {
     });
   },
 
-  updateShopProduct(id: string, patch: { isHidden?: boolean; salePrice?: number | null }) {
+  updateShopProduct(
+    id: string,
+    patch: {
+      isHidden?: boolean;
+      salePrice?: number | null;
+      name?: string;
+      category?: 'shirt' | 'polo' | 'pants' | 'dress' | 'blazer';
+      genderTarget?: 'male' | 'female' | 'unisex';
+      price?: number;
+      isBespoke?: boolean;
+      fabricMaterial?: string;
+      stretchType?: string;
+      imageUrl?: string;
+      videoUrl?: string | null;
+      description?: string;
+      colorVariants?: { colorName: string; colorHex: string; imageUrl?: string }[];
+      sizes?: ('XS' | 'S' | 'M' | 'L' | 'XL' | 'XXL')[];
+      stockMap?: Record<string, number>;
+    }
+  ) {
     return commerceRequest<DbProduct>(`/shop/products/${encodeURIComponent(id)}`, {
       method: 'PATCH',
       body: JSON.stringify(patch),

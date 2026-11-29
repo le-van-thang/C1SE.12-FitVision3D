@@ -19,7 +19,8 @@ services:
       - ../database/migrations/20261120_measurements_13_metrics.sql:/docker-entrypoint-initdb.d/03_measurements.sql:ro
       - ../database/migrations/20261120_orders_security_inventory.sql:/docker-entrypoint-initdb.d/04_orders_inventory.sql:ro
       - ../database/migrations/20261126_paypal_and_clean_shop.sql:/docker-entrypoint-initdb.d/05_paypal_shop.sql:ro
-      - ../database/migrations/20261129_microservice_schemas.sql:/docker-entrypoint-initdb.d/06_microservice_schemas.sql:ro
+      - ../database/migrations/20261129_pr30_shop_settings.sql:/docker-entrypoint-initdb.d/06_pr30_shop_settings.sql:ro
+      - ../database/migrations/20261129_microservice_schemas.sql:/docker-entrypoint-initdb.d/07_microservice_schemas.sql:ro
       - ../database/seeders/20261102_000003_seed_admin_user.sql:/docker-entrypoint-initdb.d/99_seed_admin.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d ${DB_NAME:-fitvision3d}"]
@@ -55,6 +56,7 @@ services:
       JWT_REFRESH_EXPIRES_IN_REMEMBER: 30d
       INTERNAL_SERVICE_API_KEY: ${INTERNAL_SERVICE_API_KEY:?INTERNAL_SERVICE_API_KEY is required}
       COMMERCE_SERVICE_URL: http://commerce-service:5002
+      MEASUREMENT_SERVICE_URL: http://measurement-assistant-service:5003
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       SMTP_HOST: ${SMTP_HOST:-smtp.gmail.com}

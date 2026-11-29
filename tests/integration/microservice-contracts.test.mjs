@@ -31,9 +31,10 @@ describe('Integration — Microservices Topology, Schema Isolation & Gateway Con
       AI_WORKER_URL: 'http://ai-worker:8000',
     };
     const table = getGatewayRouteTable(mockUrls);
-    assert.ok(table.length >= 6);
+    assert.ok(table.length >= 7);
 
     assert.equal(resolveGatewayTarget('/api/v1/auth/login', mockUrls)?.service, 'auth-service');
+    assert.equal(resolveGatewayTarget('/api/v1/user-settings/profile', mockUrls)?.service, 'auth-service');
     assert.equal(resolveGatewayTarget('/api/v1/commerce/paypal/create-order', mockUrls)?.service, 'commerce-service');
     assert.equal(resolveGatewayTarget('/api/v1/admin/stores', mockUrls)?.service, 'commerce-service');
     assert.equal(resolveGatewayTarget('/api/v1/measurements/analyze', mockUrls)?.service, 'measurement-assistant-service');
@@ -44,8 +45,8 @@ describe('Integration — Microservices Topology, Schema Isolation & Gateway Con
   it('TC-MS-02: Services enforce strict logical schema isolation (no cross-service SQL joins or table access)', () => {
     const forbiddenSql = {
       'auth-service': ['shops', 'products', 'orders', 'biometric_inputs', 'measurements', 'mesh_parameters'],
-      'commerce-service': ['users', 'refresh_tokens', 'system_audit_logs', 'biometric_inputs', 'measurements', 'mesh_parameters'],
-      'measurement-assistant-service': ['users', 'refresh_tokens', 'system_audit_logs', 'shops', 'products', 'orders'],
+      'commerce-service': ['users', 'refresh_tokens', 'system_audit_logs', 'user_profiles', 'user_addresses', 'user_refund_banks', 'user_preferences', 'biometric_inputs', 'measurements', 'mesh_parameters'],
+      'measurement-assistant-service': ['users', 'refresh_tokens', 'system_audit_logs', 'user_profiles', 'user_addresses', 'user_refund_banks', 'user_preferences', 'shops', 'products', 'orders'],
     };
 
     for (const [service, forbiddenTables] of Object.entries(forbiddenSql)) {

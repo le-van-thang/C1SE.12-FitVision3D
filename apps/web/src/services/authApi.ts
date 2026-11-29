@@ -11,8 +11,13 @@ import {
   setAccessToken,
   type ApiEnvelope,
 } from './apiClient';
+import type { RefundBankAccount, UserAddress, UserPreferences } from '@/types/settings.types';
 
 const API_BASE_URL = getServiceBaseUrl('/api/v1/auth', import.meta.env.VITE_AUTH_API_URL);
+const SETTINGS_API_BASE_URL = getServiceBaseUrl(
+  '/api/v1/user-settings',
+  import.meta.env.VITE_AUTH_API_URL?.replace(/\/auth\/?$/, '/user-settings')
+);
 
 export { getAccessToken, setAccessToken };
 
@@ -20,10 +25,14 @@ export interface ApiResponse<T = any> extends ApiEnvelope<T> {
   timestamp: string;
 }
 
-async function request<T = any>(endpoint: string, options: RequestInit = {}): Promise<ApiResponse<T>> {
+async function request<T = any>(
+  endpoint: string,
+  options: RequestInit = {},
+  baseUrl: string = API_BASE_URL
+): Promise<ApiResponse<T>> {
   const skipAuthRefresh =
     endpoint === '/login' || endpoint === '/refresh-token' || endpoint === '/register';
-  const res = await apiRequest<T>(API_BASE_URL, endpoint, {
+  const res = await apiRequest<T>(baseUrl, endpoint, {
     ...options,
     skipAuthRefresh,
     networkErrorMessage: 'Không thể kết nối đến máy chủ xác thực.',
@@ -96,6 +105,7 @@ export const authApi = {
         fullName: string;
         role: 'USER' | 'SHOP_OWNER' | 'ADMIN';
         status: string;
+        authProvider?: 'google' | 'password';
       };
     }>('/login', {
       method: 'POST',
@@ -140,6 +150,7 @@ export const authApi = {
       fullName: string;
       role: 'USER' | 'SHOP_OWNER' | 'ADMIN';
       status: string;
+      authProvider?: 'google' | 'password';
       createdAt: string;
     }>('/me', { method: 'GET' });
   },
@@ -184,6 +195,7 @@ export const authApi = {
         fullName: string;
         role: 'USER' | 'SHOP_OWNER' | 'ADMIN';
         status: string;
+        authProvider?: 'google' | 'password';
       };
     }>('/google', {
       method: 'POST',
@@ -195,5 +207,97 @@ export const authApi = {
     }
     return res;
   },
+
+  // 11. Đổi / Tạo mật khẩu cho tài khoản đang đăng nhập (thu hồi các phiên cũ)
+  async changePassword(data: { currentPassword?: string; newPassword: string; confirmNewPassword: string }) {
+    return request<{
+      revokedSessions?: number;
+      message: string;
+      createdFirstPassword?: boolean;
+      authProvider?: 'google' | 'password';
+    }>('/change-password', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
+
+  // 12. Đăng xuất khỏi tất cả thiết bị
+  async logoutAll() {
+    const res = await request<{ revokedSessions: number; message: string }>('/logout-all', {
+      method: 'POST',
+    });
+    if (res.success) {
+      setAccessToken(null);
+    }
+    return res;
+  },
+
+  // 13. Xóa dữ liệu 3D nhân trắc học (Zero-Retention & GDPR)
+  async deleteMy3DData() {
+    return request<{ deletedMeasurements: number; message: string }>('/my-3d-data', {
+      method: 'DELETE',
+    });
+  },
+
+  // 14. Yêu cầu khóa tài khoản (chỉ khách hàng)
+  async requestAccountLock() {
+    const res = await request<{ revokedSessions: number; message: string }>('/request-lock', {
+      method: 'POST',
+    });
+    if (res.success) {
+      setAccessToken(null);
+    }
+    return res;
+  },
+};
+
+export interface UserProfileServerData {
+  fullName?: string;
+  avatarUrl?: string;
+  phone: string;
+  city: string;
+  address: string;
+  gender: 'male' | 'female' | 'other' | null;
+  birthDate: string | null;
+  notes: string;
+}
+
+export interface UserSettingsBundle {
+  profile: UserProfileServerData;
+  addresses: UserAddress[];
+  refundBank: RefundBankAccount | null;
+  preferences: UserPreferences;
+}
+
+type AddressInput = Omit<UserAddress, 'id' | 'createdAt' | 'isDefault'> & { isDefault?: boolean };
+
+const settingsRequest = <T>(endpoint: string, options: RequestInit = {}) =>
+  request<T>(endpoint, options, SETTINGS_API_BASE_URL);
+
+export const settingsApi = {
+  getAll: () => settingsRequest<UserSettingsBundle>(''),
+
+  saveProfile: (data: UserProfileServerData) =>
+    settingsRequest<UserProfileServerData>('/profile', { method: 'PUT', body: JSON.stringify(data) }),
+
+  createAddress: (data: AddressInput) =>
+    settingsRequest<{ addresses: UserAddress[] }>('/addresses', { method: 'POST', body: JSON.stringify(data) }),
+
+  updateAddress: (id: string, data: AddressInput) =>
+    settingsRequest<{ addresses: UserAddress[] }>(`/addresses/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+
+  setDefaultAddress: (id: string) =>
+    settingsRequest<{ addresses: UserAddress[] }>(`/addresses/${id}/default`, { method: 'POST' }),
+
+  deleteAddress: (id: string) =>
+    settingsRequest<{ addresses: UserAddress[] }>(`/addresses/${id}`, { method: 'DELETE' }),
+
+  saveRefundBank: (data: Pick<RefundBankAccount, 'bankCode' | 'bankName' | 'accountNumber' | 'accountHolderName'>) =>
+    settingsRequest<RefundBankAccount>('/refund-bank', { method: 'PUT', body: JSON.stringify(data) }),
+
+  deleteRefundBank: () => settingsRequest<{ message: string }>('/refund-bank', { method: 'DELETE' }),
+
+  savePreferences: (data: UserPreferences) =>
+    settingsRequest<UserPreferences>('/preferences', { method: 'PUT', body: JSON.stringify(data) }),
 };
 

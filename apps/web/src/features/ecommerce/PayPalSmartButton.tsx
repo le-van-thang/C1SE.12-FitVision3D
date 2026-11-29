@@ -71,7 +71,7 @@ export const PayPalSmartButton: React.FC<PayPalSmartButtonProps> = ({
   onApproveServerCapture,
   onCancelOrError,
 }) => {
-  const { locale } = useI18n();
+  const { t, locale } = useI18n();
   const isEn = locale === 'en';
   const containerRef = useRef<HTMLDivElement>(null);
   const lastPayPalOrderIdRef = useRef<string | null>(null);
@@ -106,11 +106,7 @@ export const PayPalSmartButton: React.FC<PayPalSmartButtonProps> = ({
   useEffect(() => {
     if (!clientId) {
       setSdkState('error');
-      setSdkErr(
-        isEn
-          ? 'PAYPAL_CLIENT_ID / VITE_PAYPAL_CLIENT_ID is not configured.'
-          : 'Chưa cấu hình PAYPAL_CLIENT_ID / VITE_PAYPAL_CLIENT_ID.'
-      );
+      setSdkErr(t('paypalBtnW1.missingClientId'));
       return;
     }
 
@@ -159,17 +155,12 @@ export const PayPalSmartButton: React.FC<PayPalSmartButtonProps> = ({
             try {
               const id = await callbacksRef.current.onCreateServerOrder();
               if (!id) {
-                throw new Error(
-                  isEn ? 'Unable to initialize server PayPal transaction.' : 'Không thể khởi tạo giao dịch PayPal trên máy chủ.'
-                );
+                throw new Error(t('paypalBtnW1.initOrderError'));
               }
               lastPayPalOrderIdRef.current = id;
               return id;
             } catch (err: any) {
-              throw new Error(
-                err?.message ||
-                  (isEn ? 'Unable to initialize server PayPal transaction.' : 'Không thể khởi tạo giao dịch PayPal trên máy chủ.')
-              );
+              throw new Error(err?.message || t('paypalBtnW1.initOrderError'));
             }
           },
           onApprove: async (data: any) => {
@@ -181,7 +172,7 @@ export const PayPalSmartButton: React.FC<PayPalSmartButtonProps> = ({
           onCancel: () => {
             const oid = lastPayPalOrderIdRef.current;
             lastPayPalOrderIdRef.current = null;
-            callbacksRef.current.onCancelOrError(oid);
+            callbacksRef.current.onCancelOrError(oid, t('paypalBtnW1.checkoutClosed'));
           },
           onError: (err: any) => {
             const oid = lastPayPalOrderIdRef.current;
@@ -194,7 +185,7 @@ export const PayPalSmartButton: React.FC<PayPalSmartButtonProps> = ({
                 ? isEn
                   ? 'PayPal popup was closed or blocked by the browser. Allow popups or use Debit/Credit Card below.'
                   : 'Cửa sổ PayPal đã đóng hoặc đang bị trình duyệt chặn popup. Vui lòng cho phép popup hoặc chọn "Thẻ ghi nợ hoặc tín dụng" bên dưới.'
-                : rawMsg || (isEn ? 'PayPal transaction failed. Please retry.' : 'Giao dịch PayPal gặp sự cố. Vui lòng thử lại.')
+                : rawMsg || t('paypalBtnW1.transactionFailed')
             );
           },
         });
@@ -205,7 +196,7 @@ export const PayPalSmartButton: React.FC<PayPalSmartButtonProps> = ({
       } catch (e: any) {
         if (!cancelled) {
           setSdkState('error');
-          setSdkErr(e?.message || (isEn ? 'Unable to initialize PayPal button.' : 'Không thể khởi tạo nút PayPal.'));
+          setSdkErr(e?.message || t('paypalBtnW1.initButtonError'));
         }
       }
     };
@@ -216,11 +207,7 @@ export const PayPalSmartButton: React.FC<PayPalSmartButtonProps> = ({
       .catch(() => {
         if (!cancelled) {
           setSdkState('error');
-          setSdkErr(
-            isEn
-              ? 'Unable to load PayPal SDK from paypal.com. Check network connectivity or PAYPAL_CLIENT_ID.'
-              : 'Không tải được PayPal SDK từ paypal.com. Vui lòng kiểm tra kết nối mạng hoặc PAYPAL_CLIENT_ID.'
-          );
+          setSdkErr(t('paypalBtnW1.sdkLoadError'));
         }
       });
 
@@ -233,7 +220,7 @@ export const PayPalSmartButton: React.FC<PayPalSmartButtonProps> = ({
         buttonsInstance = null;
       }
     };
-  }, [clientId, isEn, resetKey]);
+  }, [clientId, isEn, resetKey, t]);
 
   if (sdkState === 'error') {
     return (
@@ -242,9 +229,7 @@ export const PayPalSmartButton: React.FC<PayPalSmartButtonProps> = ({
         <div>
           <p className="font-bold">{sdkErr}</p>
           <p className="text-[11px] text-amber-800 mt-0.5">
-            {isEn
-              ? 'Ensure PAYPAL_CLIENT_ID & PAYPAL_CLIENT_SECRET are configured in backend/.env (or VITE_PAYPAL_CLIENT_ID in .env).'
-              : 'Đảm bảo đã cấu hình PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET ở backend/.env (hoặc VITE_PAYPAL_CLIENT_ID ở .env).'}
+            {t('paypalBtnW1.configHint')}
           </p>
         </div>
       </div>
@@ -260,7 +245,7 @@ export const PayPalSmartButton: React.FC<PayPalSmartButtonProps> = ({
       {sdkState === 'loading' && (
         <div className="py-3 flex items-center justify-center gap-2 text-xs font-bold text-slate-500">
           <Loader2 size={15} className="animate-spin text-blue-600" />
-          <span>{isEn ? 'Loading PayPal gateway...' : 'Đang tải cổng thanh toán PayPal...'}</span>
+          <span>{t('paypalBtnW1.loadingGateway')}</span>
         </div>
       )}
       <div ref={containerRef} className="min-h-[46px]" />

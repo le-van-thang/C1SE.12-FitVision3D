@@ -47,3 +47,4 @@ echo "==> [4/4] Kiem tra nhanh AI Worker..."
 curl -s http://localhost:8000/api/v1/info || true
 echo ""
 echo "Hoan tat cap nhat FitVision 3D!"
+

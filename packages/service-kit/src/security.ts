@@ -50,28 +50,87 @@ export async function verifyPassword(plainText: string, hashed: string): Promise
   return bcrypt.compare(plainText, hashed);
 }
 
-export function requireAuth(req: Request, _res: Response, next: NextFunction): void {
-  const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    throw new AppError(
-      401,
-      ErrorCode.AUTH_UNAUTHORIZED,
-      'Yêu cầu xác thực. Vui lòng gửi kèm Access Token hợp lệ.'
-    );
-  }
-
-  const token = authHeader.split(' ')[1];
-  try {
-    req.user = verifyAccessToken(token);
-    next();
-  } catch {
-    throw new AppError(
-      401,
-      ErrorCode.AUTH_UNAUTHORIZED,
-      'Access Token không hợp lệ hoặc đã hết hạn.'
-    );
-  }
+export function isGoogleOAuthHash(hashed?: string | null): boolean {
+  if (!hashed) return false;
+  return (
+    hashed.includes('google_oauth_no_direct_password') ||
+    hashed.startsWith('GOOGLE_OAUTH')
+  );
 }
+
+export function resolveAuthProvider(hashed?: string | null): 'google' | 'password' {
+  return isGoogleOAuthHash(hashed) ? 'google' : 'password';
+}
+
+export type AccountStatusChecker = (userId: string) => Promise<string | null | undefined>;
+
+export function createRequireAuth(statusChecker?: AccountStatusChecker) {
+  return async function requireAuthMiddleware(
+    req: Request,
+    _res: Response,
+    next: NextFunction
+  ): Promise<void> {
+    try {
+      const authHeader = req.headers.authorization;
+      if (!authHeader || !authHeader.startsWith('Bearer ')) {
+        return next(
+          new AppError(
+            401,
+            ErrorCode.AUTH_UNAUTHORIZED,
+            'Yêu cầu xác thực. Vui lòng gửi kèm Access Token hợp lệ.'
+          )
+        );
+      }
+
+      const token = authHeader.split(' ')[1];
+      let payload: TokenPayload;
+      try {
+        payload = verifyAccessToken(token);
+      } catch {
+        return next(
+          new AppError(
+            401,
+            ErrorCode.AUTH_UNAUTHORIZED,
+            'Access Token không hợp lệ hoặc đã hết hạn.'
+          )
+        );
+      }
+
+      if (statusChecker) {
+        try {
+          const status = await statusChecker(payload.sub);
+          if (status === 'LOCKED') {
+            return next(
+              new AppError(
+                403,
+                ErrorCode.AUTH_ACCOUNT_LOCKED,
+                'Tài khoản đã bị khóa. Vui lòng liên hệ Quản trị viên để mở khóa.'
+              )
+            );
+          }
+          if (status === 'BANNED') {
+            return next(
+              new AppError(
+                403,
+                ErrorCode.AUTH_ACCOUNT_BANNED,
+                'Tài khoản đã bị đình chỉ do vi phạm quy định.'
+              )
+            );
+          }
+        } catch {
+          // Fallback to signed payload if status lookup is temporarily unavailable
+        }
+      }
+
+      req.user = payload;
+      next();
+    } catch (err) {
+      next(err);
+    }
+  };
+}
+
+export const requireAuth = createRequireAuth();
 
 export function optionalAuth(req: Request, _res: Response, next: NextFunction): void {
   const authHeader = req.headers.authorization;

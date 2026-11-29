@@ -77,12 +77,9 @@ import { useI18n } from '@/i18n';
 interface HeroProductSlide {
   id: string;
   productId: string;
-  categoryTagVi: string;
-  categoryTagEn: string;
-  titleVi: string;
-  titleEn: string;
-  fabricVi: string;
-  fabricEn: string;
+  categoryTagKey: string;
+  titleKey: string;
+  fabricKey: string;
   price: number;
   originalPrice?: number;
   fitPercentage: number;
@@ -90,8 +87,7 @@ interface HeroProductSlide {
   fitChest: number;
   fitWaist: number;
   imageUrl: string;
-  badgeLabelVi: string;
-  badgeLabelEn: string;
+  badgeLabelKey: string;
   badgeColor: string;
 }
 
@@ -99,12 +95,9 @@ const HERO_PRODUCT_SLIDES: HeroProductSlide[] = [
   {
     id: 'slide-blazer',
     productId: 'prod-05',
-    categoryTagVi: 'BỘ SƯU TẬP THU ĐÔNG',
-    categoryTagEn: 'SARTORIA FALL/WINTER',
-    titleVi: 'Áo Blazer Linen Pháp Phom Chuẩn Tự Nhiên',
-    titleEn: 'French Normandy Flax Linen Blazer',
-    fabricVi: '100% Vải Linen Tự Nhiên Nhập Khẩu Pháp',
-    fabricEn: '100% French Normandy Flax Linen',
+    categoryTagKey: 'storefrontW1.slideBlazerCategory',
+    titleKey: 'storefrontW1.slideBlazerTitle',
+    fabricKey: 'storefrontW1.slideBlazerFabric',
     price: 1650000,
     originalPrice: 1950000,
     fitPercentage: 98,
@@ -112,19 +105,15 @@ const HERO_PRODUCT_SLIDES: HeroProductSlide[] = [
     fitChest: 96,
     fitWaist: 78,
     imageUrl: 'https://images.unsplash.com/photo-1507679799987-c73779587ccf?auto=format&fit=crop&w=1000&q=85',
-    badgeLabelVi: 'BÁN CHẠY NHẤT',
-    badgeLabelEn: 'TOP BESTSELLER',
+    badgeLabelKey: 'storefrontW1.slideBlazerBadge',
     badgeColor: 'bg-amber-500 text-white',
   },
   {
     id: 'slide-oxford',
     productId: 'prod-01',
-    categoryTagVi: 'ÁO SƠ MI PHOM CHUẨN CAO CẤP',
-    categoryTagEn: 'SIGNATURE OXFORD SHIRT',
-    titleVi: 'Áo Sơ Mi Oxford Dệt Nổi Chuẩn Phom 3D',
-    titleEn: 'Signature Oxford Textured Shirt',
-    fabricVi: '100% Cotton Ai Cập Cao Cấp (Sợi dệt mịn 80/2)',
-    fabricEn: '100% Egyptian Giza Cotton (80/2 Combed Yarn)',
+    categoryTagKey: 'storefrontW1.slideOxfordCategory',
+    titleKey: 'storefrontW1.slideOxfordTitle',
+    fabricKey: 'storefrontW1.slideOxfordFabric',
     price: 590000,
     originalPrice: 680000,
     fitPercentage: 97,
@@ -132,19 +121,15 @@ const HERO_PRODUCT_SLIDES: HeroProductSlide[] = [
     fitChest: 96,
     fitWaist: 78,
     imageUrl: 'https://images.unsplash.com/photo-1602810318383-e386cc2a3ccf?auto=format&fit=crop&w=1000&q=85',
-    badgeLabelVi: 'GIẢM GIÁ 15%',
-    badgeLabelEn: 'HOT DEAL -15%',
+    badgeLabelKey: 'storefrontW1.slideOxfordBadge',
     badgeColor: 'bg-red-500 text-white',
   },
   {
     id: 'slide-trouser',
     productId: 'prod-03',
-    categoryTagVi: 'QUẦN TÂY PHOM Ý CAO CẤP',
-    categoryTagEn: 'SARTORIA MILAN EDIT',
-    titleVi: 'Quần Tây Xếp Ly Đôi Phom Chuẩn Tôn Dáng',
-    titleEn: 'Italian Double-Pleated Tapered Trousers',
-    fabricVi: 'Chất Liệu Len Pha Cao Cấp (70% Len Úc + 30% Sợi Co Giãn)',
-    fabricEn: 'Premium Australian Wool Blend (70% Wool)',
+    categoryTagKey: 'storefrontW1.slideTrouserCategory',
+    titleKey: 'storefrontW1.slideTrouserTitle',
+    fabricKey: 'storefrontW1.slideTrouserFabric',
     price: 765000,
     originalPrice: 850000,
     fitPercentage: 96,
@@ -152,19 +137,15 @@ const HERO_PRODUCT_SLIDES: HeroProductSlide[] = [
     fitChest: 96,
     fitWaist: 78,
     imageUrl: 'https://images.unsplash.com/photo-1624378439575-d8705ad7ae80?auto=format&fit=crop&w=1000&q=85',
-    badgeLabelVi: 'THIẾT KẾ ĐỘC QUYỀN',
-    badgeLabelEn: 'EXCLUSIVE DESIGN',
+    badgeLabelKey: 'storefrontW1.slideTrouserBadge',
     badgeColor: 'bg-blue-600 text-white',
   },
   {
     id: 'slide-dress',
     productId: 'prod-04',
-    categoryTagVi: 'THỜI TRANG THIẾT KẾ NỮ',
-    categoryTagEn: 'HAUTE COUTURE DRESS',
-    titleVi: 'Đầm Lụa Satin Cổ Đổ Dáng Rủ Cao Cấp',
-    titleEn: 'Mulberry Silk Cowl-Neck Bias Cut Dress',
-    fabricVi: '100% Lụa Tơ Tằm Dâu Tự Nhiên Mịn Mượt',
-    fabricEn: '100% Mulberry Silk Satin 19 Momme',
+    categoryTagKey: 'storefrontW1.slideDressCategory',
+    titleKey: 'storefrontW1.slideDressTitle',
+    fabricKey: 'storefrontW1.slideDressFabric',
     price: 1250000,
     originalPrice: 1450000,
     fitPercentage: 98,
@@ -172,8 +153,7 @@ const HERO_PRODUCT_SLIDES: HeroProductSlide[] = [
     fitChest: 86,
     fitWaist: 68,
     imageUrl: 'https://images.unsplash.com/photo-1572804013309-59a88b7e92f1?auto=format&fit=crop&w=1000&q=85',
-    badgeLabelVi: 'LỤA TỰ NHIÊN',
-    badgeLabelEn: 'HANDMADE SILK',
+    badgeLabelKey: 'storefrontW1.slideDressBadge',
     badgeColor: 'bg-rose-500 text-white',
   },
 ];
@@ -182,7 +162,8 @@ export const FashionStoreHome: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [studioInitialMode, setStudioInitialMode] = useState<'avatar3d' | 'photo' | 'lookbook'>('avatar3d');
-  const { isAuthenticated, userRole, currentUser, currentStore, signOut, openSignIn, openOnboarding, openStatusModal } = useAuth();
+  const { isAuthenticated, userRole, currentUser, currentStore, signOut, openSignIn, openOnboarding, openStatusModal, userPreferences } = useAuth();
+  const easePref = userPreferences?.easeAllowancePreference || 'regular';
   const { getUserOrders } = useOrders();
   const { t, locale } = useI18n();
 
@@ -441,11 +422,8 @@ export const FashionStoreHome: React.FC = () => {
     if (!isAuthenticated) {
       showGlobalToast({
         type: 'info',
-        title: locale === 'en' ? 'Sign in required' : 'Yêu cầu đăng nhập',
-        message:
-          locale === 'en'
-            ? 'Please sign in to use the 3D Virtual Try-On Studio.'
-            : 'Vui lòng đăng nhập để sử dụng Phòng Thử Đồ Ảo 3D.',
+        title: t('storefrontW1.signInRequiredTitle'),
+        message: t('storefrontW1.signInRequiredStudio'),
       });
       openSignIn();
       return;
@@ -507,7 +485,7 @@ export const FashionStoreHome: React.FC = () => {
   // Pre-calculate fit scores for all products
   const productsWithFit = useMemo(() => {
     return visibleCatalogProducts.map((prod) => {
-      const fit = calculateProductFit(userBody, prod);
+      const fit = calculateProductFit(userBody, prod, easePref);
       const recommendedVariant =
         prod.variants.find((v) => v.size_label === fit.recommended_size) || prod.variants[0];
       return {
@@ -516,7 +494,7 @@ export const FashionStoreHome: React.FC = () => {
         recommendedVariant,
       };
     });
-  }, [visibleCatalogProducts, userBody, locale]);
+  }, [visibleCatalogProducts, userBody, easePref]);
 
   // Top 3 personalized product picks based on newly scanned body & gender (hidden until measured)
   const personalizedPicks = useMemo(() => {
@@ -591,12 +569,12 @@ export const FashionStoreHome: React.FC = () => {
     };
   }, [visibleCatalogProducts]);
 
-  const requireAuthenticatedAction = (reasonVi: string, reasonEn: string): boolean => {
+  const requireAuthenticatedAction = (reasonKey: string): boolean => {
     if (isAuthenticated) return true;
     showGlobalToast({
       type: 'info',
-      title: locale === 'en' ? 'Visitor Mode — Sign In Required' : 'Khách tham quan — Cần đăng nhập',
-      message: locale === 'en' ? reasonEn : reasonVi,
+      title: t('storefrontW1.visitorSignInTitle'),
+      message: t(reasonKey),
     });
     openSignIn();
     return false;
@@ -608,20 +586,18 @@ export const FashionStoreHome: React.FC = () => {
     variant?: ProductVariant,
     openDrawer = false
   ) => {
-    if (
-      !requireAuthenticatedAction(
-        'Vui lòng đăng nhập để lưu sản phẩm vào giỏ hàng của bạn.',
-        'Please sign in to save items to your cart.'
-      )
-    ) {
+    if (!requireAuthenticatedAction('storefrontW1.signInRequiredCartSave')) {
       return;
     }
     const targetVariant = variant || product.variants[0];
     if (!targetVariant || Number(targetVariant.stock ?? 0) <= 0) {
       showGlobalToast({
         type: 'warning',
-        title: locale === 'en' ? 'Out of Stock' : 'Sản phẩm tạm hết hàng',
-        message: `${getProductName(product)}${targetVariant ? ` (Size ${targetVariant.size_label})` : ''} hiện đã hết tồn kho.`,
+        title: t('storefrontW1.outOfStockTitle'),
+        message: t('storefrontW1.outOfStockMsg', {
+          name: getProductName(product),
+          sizePart: targetVariant ? ` (Size ${targetVariant.size_label})` : '',
+        }),
       });
       return;
     }
@@ -632,13 +608,16 @@ export const FashionStoreHome: React.FC = () => {
     if (existingItem && existingItem.quantity >= Number(targetVariant.stock ?? 0)) {
       showGlobalToast({
         type: 'warning',
-        title: locale === 'en' ? 'Stock limit reached' : 'Đạt giới hạn tồn kho',
-        message: `Size ${targetVariant.size_label} chỉ còn ${targetVariant.stock} sản phẩm trong kho.`,
+        title: t('storefrontW1.stockLimitTitle'),
+        message: t('storefrontW1.stockLimitMsg', {
+          size: targetVariant.size_label,
+          stock: targetVariant.stock,
+        }),
       });
       return;
     }
 
-    const fit = calculateProductFit(userBody, product);
+    const fit = calculateProductFit(userBody, product, easePref);
     const newId = `cart-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`;
     let selectedIdToActivate = existingItem ? existingItem.id : newId;
 
@@ -675,7 +654,7 @@ export const FashionStoreHome: React.FC = () => {
     } else {
       showGlobalToast({
         type: 'success',
-        title: locale === 'en' ? 'Saved to Cart' : 'Đã lưu vào giỏ hàng',
+        title: t('storefrontW1.savedToCartTitle'),
         message: `${getProductName(product)} · Size ${targetVariant.size_label}`,
       });
     }
@@ -685,24 +664,22 @@ export const FashionStoreHome: React.FC = () => {
     product: FashionProduct,
     variant?: ProductVariant
   ) => {
-    if (
-      !requireAuthenticatedAction(
-        'Vui lòng đăng nhập để mua nhanh và thanh toán đơn hàng.',
-        'Please sign in to proceed with Quick Checkout.'
-      )
-    ) {
+    if (!requireAuthenticatedAction('storefrontW1.signInRequiredQuickBuy')) {
       return;
     }
     const targetVariant = variant || product.variants[0];
     if (!targetVariant || Number(targetVariant.stock ?? 0) <= 0) {
       showGlobalToast({
         type: 'warning',
-        title: locale === 'en' ? 'Out of Stock' : 'Sản phẩm tạm hết hàng',
-        message: `${getProductName(product)}${targetVariant ? ` · Size ${targetVariant.size_label}` : ''} hiện đã hết tồn kho.`,
+        title: t('storefrontW1.outOfStockTitle'),
+        message: t('storefrontW1.outOfStockMsg', {
+          name: getProductName(product),
+          sizePart: targetVariant ? ` · Size ${targetVariant.size_label}` : '',
+        }),
       });
       return;
     }
-    const fit = calculateProductFit(userBody, product);
+    const fit = calculateProductFit(userBody, product, easePref);
     const singleItem: CartItem = {
       id: `quick-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
       product,
@@ -722,7 +699,7 @@ export const FashionStoreHome: React.FC = () => {
         if (ci.id !== cartItemId) return ci;
         const nextVariant = ci.product.variants.find((v) => v.id === newVariantId);
         if (!nextVariant) return ci;
-        const fit = calculateProductFit(userBody, ci.product);
+        const fit = calculateProductFit(userBody, ci.product, easePref);
         return {
           ...ci,
           variant: nextVariant,
@@ -734,12 +711,7 @@ export const FashionStoreHome: React.FC = () => {
   };
 
   const handleAddComboToCart = (productIds: string[]) => {
-    if (
-      !requireAuthenticatedAction(
-        'Vui lòng đăng nhập để thêm combo trang phục vào giỏ hàng.',
-        'Please sign in to add lookbook combos to your cart.'
-      )
-    ) {
+    if (!requireAuthenticatedAction('storefrontW1.signInRequiredCombo')) {
       return;
     }
     const sourceCatalog = visibleCatalogProducts.length > 0 ? visibleCatalogProducts : MOCK_PRODUCTS;
@@ -751,7 +723,7 @@ export const FashionStoreHome: React.FC = () => {
     setCartItems((prev) => {
       const next = [...prev];
       toAdd.forEach((product) => {
-        const fit = calculateProductFit(userBody, product);
+        const fit = calculateProductFit(userBody, product, easePref);
         const recVariant =
           product.variants.find((v) => v.size_label === fit.recommended_size && Number(v.stock ?? 0) > 0) ||
           product.variants.find((v) => Number(v.stock ?? 0) > 0);
@@ -791,7 +763,7 @@ export const FashionStoreHome: React.FC = () => {
   };
 
   const handleOpenAnalysis = (product: FashionProduct) => {
-    const fit = calculateProductFit(userBody, product);
+    const fit = calculateProductFit(userBody, product, easePref);
     const activePreview = previewColorMap[product.id];
     const variant =
       (activePreview &&
@@ -861,8 +833,8 @@ export const FashionStoreHome: React.FC = () => {
                 type="button"
                 onClick={() => setIsSidebarOpen(true)}
                 className="w-9 h-9 rounded-lg bg-white/10 hover:bg-white/15 text-white flex items-center justify-center transition-colors cursor-pointer"
-                aria-label={t('ecommerce.sidebar.openMenu', 'Mở menu danh mục & 3D')}
-                title={t('ecommerce.sidebar.openMenu', 'Danh mục & Tính năng 3D')}
+                aria-label={t('storefrontW1.openMenuAria')}
+                title={t('storefrontW1.openMenuTitle')}
               >
                 <Menu size={18} />
               </button>
@@ -876,7 +848,7 @@ export const FashionStoreHome: React.FC = () => {
                     FitVision <span className="text-blue-400">3D</span>
                   </span>
                   <span className="text-[9px] font-mono uppercase tracking-widest text-stone-400 hidden sm:block mt-0.5">
-                    {t('ecommerce.sidebar.brandSub', 'Atelier & Đo Size 3D')}
+                    {t('storefrontW1.brandSub')}
                   </span>
                 </div>
               </a>
@@ -894,7 +866,7 @@ export const FashionStoreHome: React.FC = () => {
               <div className="flex items-center w-full h-10 pl-4 pr-1 rounded-xl bg-white text-slate-900 border border-white/20 focus-within:ring-2 focus-within:ring-blue-500 transition-all shadow-inner">
                 <input
                   type="text"
-                  placeholder={t('ecommerce.catalog.searchPlaceholder', 'Bạn đang tìm áo sơ mi, blazer, quần tây...')}
+                  placeholder={t('storefrontW1.searchPlaceholder')}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="w-full h-full bg-transparent border-0 text-xs sm:text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-0 pr-2"
@@ -914,7 +886,7 @@ export const FashionStoreHome: React.FC = () => {
                   aria-label="Search"
                 >
                   <Search size={14} />
-                  <span className="hidden lg:inline">{t('ecommerce.topbar.searchBtn', 'Tìm')}</span>
+                  <span className="hidden lg:inline">{t('storefrontW1.searchBtn')}</span>
                 </button>
               </div>
             </form>
@@ -930,11 +902,11 @@ export const FashionStoreHome: React.FC = () => {
                 type="button"
                 onClick={handleOpenVirtualStudio}
                 className="hidden xl:flex flex-col items-center justify-center px-2.5 py-1 rounded-lg hover:bg-white/10 text-stone-200 hover:text-white transition-colors cursor-pointer"
-                title={t('ecommerce.topbar.virtualRoom', 'Phòng Thử Đồ Ảo 3D')}
+                title={t('storefrontW1.topbarVirtualRoomTitle')}
               >
                 <Sparkles size={17} className="text-blue-400" />
                 <span className="text-[10px] font-semibold mt-0.5 whitespace-nowrap">
-                  {locale === 'en' ? '3D Try-On' : 'Thử Đồ 3D'}
+                  {t('storefrontW1.topbarTryOnShort')}
                 </span>
               </button>
 
@@ -942,11 +914,11 @@ export const FashionStoreHome: React.FC = () => {
               <Link
                 to="/dashboard"
                 className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/50 text-emerald-100 hover:text-white transition-all cursor-pointer shadow-xs"
-                title={t('ecommerce.topbar.aiScan', 'Quét Đo AI 3D (ISO)')}
+                title={t('storefrontW1.topbarAiScanTitle')}
               >
                 <Camera size={15} className="text-emerald-300 shrink-0" />
                 <span className="text-[11px] font-extrabold whitespace-nowrap tracking-tight">
-                  {locale === 'en' ? '3D AI Scan' : 'Quét AI 3D'}
+                  {t('storefrontW1.topbarAiScanShort')}
                 </span>
               </Link>
 
@@ -971,16 +943,16 @@ export const FashionStoreHome: React.FC = () => {
                     </div>
                     <div className="hidden md:block text-left max-w-[110px]">
                       <span className="text-xs font-bold text-white block truncate leading-none">
-                        {currentUser?.full_name || t('ecommerce.sidebar.customerDefault', 'Khách Hàng')}
+                        {currentUser?.full_name || t('storefrontW1.defaultCustomerName')}
                       </span>
                       <span className={`text-[9px] font-semibold block truncate mt-0.5 ${userRole === 'admin' ? 'text-amber-300' : 'text-blue-300'}`}>
                         {userRole === 'admin'
-                          ? (locale === 'en' ? '🛡️ Super Admin' : '🛡️ Quản Trị Viên')
+                          ? t('storefrontW1.roleAdmin')
                           : userRole === 'store' || currentStore?.status === 'APPROVED'
-                          ? t('ecommerce.sidebar.roleStore', '✂️ Chủ Shop')
+                          ? t('storefrontW1.roleStoreShort')
                           : currentStore?.status === 'PENDING'
-                          ? t('ecommerce.sidebar.rolePending', '⏳ Chờ Duyệt')
-                          : t('ecommerce.sidebar.roleCustomer', 'Khách Hàng')}
+                          ? t('storefrontW1.rolePendingShort')
+                          : t('storefrontW1.roleCustomerShort')}
                       </span>
                     </div>
                     <ChevronDown size={13} className={`text-stone-300 transition-transform ${isUserMenuOpen ? 'rotate-180' : ''}`} />
@@ -998,7 +970,7 @@ export const FashionStoreHome: React.FC = () => {
                             <span className={`text-[10px] font-bold uppercase tracking-wider block ${userRole === 'admin' ? 'text-amber-300' : 'text-blue-400'}`}>
                               {userRole === 'admin'
                                 ? 'SUPER ADMINISTRATOR'
-                                : t('ecommerce.sidebar.menuTitle', 'Tài Khoản Cá Nhân')}
+                                : t('storefrontW1.accountMenuTitle')}
                             </span>
                             <span className="text-xs font-mono font-semibold text-white truncate block">
                               {currentUser?.email}
@@ -1025,7 +997,7 @@ export const FashionStoreHome: React.FC = () => {
                           >
                             <div className="flex items-center gap-2">
                               <UserIcon size={14} className="text-blue-600" />
-                              <span>{t('ecommerce.sidebar.menuProfile', 'Hồ sơ cá nhân & Chỉnh sửa')}</span>
+                              <span>{t('storefrontW1.menuProfile')}</span>
                             </div>
                             <ChevronRight size={13} className="text-slate-400" />
                           </button>
@@ -1041,7 +1013,7 @@ export const FashionStoreHome: React.FC = () => {
                           >
                             <div className="flex items-center gap-2">
                               <Package size={14} className="text-blue-600" />
-                              <span>{t('ecommerce.sidebar.menuOrders', 'Đơn hàng của tôi')}</span>
+                              <span>{t('storefrontW1.menuOrders')}</span>
                             </div>
                             <span className="text-[10px] px-2 py-0.5 rounded-full font-mono font-bold bg-blue-600 text-white">
                               {userOrders.length}
@@ -1059,7 +1031,7 @@ export const FashionStoreHome: React.FC = () => {
                           >
                             <div className="flex items-center gap-2">
                               <Ruler size={14} className="text-purple-600" />
-                              <span>{t('ecommerce.sidebar.menuMeasurements', 'Số đo vóc dáng 3D')}</span>
+                              <span>{t('storefrontW1.menuMeasurements')}</span>
                             </div>
                             <ChevronRight size={13} className="text-slate-400" />
                           </button>
@@ -1072,7 +1044,7 @@ export const FashionStoreHome: React.FC = () => {
                               >
                                 <div className="flex items-center gap-2">
                                   <ShieldCheck size={14} />
-                                  <span>{locale === 'en' ? 'Admin Control Portal (/admin)' : 'Cổng Quản Trị Admin (/admin)'}</span>
+                                  <span>{t('storefrontW1.menuAdminPortal')}</span>
                                 </div>
                                 <ChevronRight size={13} />
                               </a>
@@ -1084,7 +1056,7 @@ export const FashionStoreHome: React.FC = () => {
                             >
                               <div className="flex items-center gap-2">
                                 <Store size={14} />
-                                <span>{locale === 'en' ? 'Seller Center (/shop)' : 'Vào Kênh Người Bán (/shop)'}</span>
+                                <span>{t('storefrontW1.menuSellerCenter')}</span>
                               </div>
                               <ChevronRight size={13} />
                             </a>
@@ -1099,7 +1071,7 @@ export const FashionStoreHome: React.FC = () => {
                             >
                               <div className="flex items-center gap-2">
                                 <Clock size={14} className="text-amber-600 animate-pulse" />
-                                <span>{t('ecommerce.sidebar.menuPendingApproval', 'Hồ sơ chờ Admin duyệt')}</span>
+                                <span>{t('storefrontW1.menuPendingApproval')}</span>
                               </div>
                               <ChevronRight size={13} />
                             </button>
@@ -1115,7 +1087,7 @@ export const FashionStoreHome: React.FC = () => {
                             >
                               <div className="flex items-center gap-2">
                                 <Store size={14} />
-                                <span>{t('ecommerce.sidebar.menuRegisterStore', 'Đăng ký mở gian hàng')}</span>
+                                <span>{t('storefrontW1.menuRegisterStore')}</span>
                               </div>
                               <ChevronRight size={13} />
                             </button>
@@ -1130,7 +1102,7 @@ export const FashionStoreHome: React.FC = () => {
                             className="w-full px-3 py-2 rounded-xl text-left bg-rose-50 hover:bg-rose-100 text-xs font-bold text-rose-700 flex items-center gap-2 border border-rose-200 cursor-pointer"
                           >
                             <LogOut size={14} />
-                            <span>{t('ecommerce.sidebar.menuSignOut', 'Đăng xuất tài khoản')}</span>
+                            <span>{t('storefrontW1.menuSignOut')}</span>
                           </button>
                         </div>
                       </div>
@@ -1142,7 +1114,7 @@ export const FashionStoreHome: React.FC = () => {
                   type="button"
                   onClick={openSignIn}
                   className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-stone-100 hover:text-white transition-colors cursor-pointer"
-                  title={locale === 'en' ? 'Visitor Mode — Click to Sign In' : 'Chế độ Khách tham quan (Visitor) — Bấm để Đăng nhập'}
+                  title={t('storefrontW1.visitorLoginTooltip')}
                 >
                   <UserIcon size={15} className="text-amber-300" />
                   <div className="text-left leading-tight">
@@ -1150,7 +1122,7 @@ export const FashionStoreHome: React.FC = () => {
                       Visitor
                     </span>
                     <span className="text-[11px] font-bold whitespace-nowrap block">
-                      {t('ecommerce.topbar.login', 'Đăng Nhập')}
+                      {t('storefrontW1.topbarLogin')}
                     </span>
                   </div>
                 </button>
@@ -1160,12 +1132,7 @@ export const FashionStoreHome: React.FC = () => {
               <button
                 type="button"
                 onClick={() => {
-                  if (
-                    !requireAuthenticatedAction(
-                      'Vui lòng đăng nhập để xem giỏ hàng và thanh toán.',
-                      'Please sign in to access your cart and checkout.'
-                    )
-                  ) {
+                  if (!requireAuthenticatedAction('storefrontW1.signInRequiredCartOpen')) {
                     return;
                   }
                   setIsCartOpen(true);
@@ -1179,7 +1146,7 @@ export const FashionStoreHome: React.FC = () => {
                   </span>
                 </div>
                 <span className="text-[10px] font-semibold mt-0.5 whitespace-nowrap">
-                  {t('ecommerce.topbar.cart', 'Giỏ Hàng')}
+                  {t('storefrontW1.topbarCart')}
                 </span>
               </button>
             </div>
@@ -1194,12 +1161,12 @@ export const FashionStoreHome: React.FC = () => {
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-11 flex items-center justify-between gap-3">
             <div className="flex items-center gap-4 xl:gap-5 min-w-0">
               {[
-                { id: 'all', label: locale === 'en' ? 'ALL ITEMS' : 'TẤT CẢ', megaKey: null },
-                { id: 'shirt', label: locale === 'en' ? 'SHIRTS' : 'ÁO SƠ MI', megaKey: 'tops' },
-                { id: 'polo', label: locale === 'en' ? 'POLO' : 'ÁO POLO', megaKey: 'tops' },
-                { id: 'pants', label: locale === 'en' ? 'TROUSERS & CHINO' : 'QUẦN TÂY & CHINO', megaKey: 'bottoms' },
-                { id: 'dress', label: locale === 'en' ? 'SILK DRESSES' : 'ĐẦM LỤA', megaKey: 'bottoms' },
-                { id: 'blazer', label: locale === 'en' ? 'BLAZERS' : 'ÁO BLAZER', megaKey: 'tops' },
+                { id: 'all', label: t('storefrontW1.navAll'), megaKey: null },
+                { id: 'shirt', label: t('storefrontW1.navShirt'), megaKey: 'tops' },
+                { id: 'polo', label: t('storefrontW1.navPolo'), megaKey: 'tops' },
+                { id: 'pants', label: t('storefrontW1.navPants'), megaKey: 'bottoms' },
+                { id: 'dress', label: t('storefrontW1.navDress'), megaKey: 'bottoms' },
+                { id: 'blazer', label: t('storefrontW1.navBlazer'), megaKey: 'tops' },
               ].map((cat) => {
                 const isActive = activeCategory === cat.id;
                 return (
@@ -1232,7 +1199,7 @@ export const FashionStoreHome: React.FC = () => {
                 className="h-7 px-3 rounded-md bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
               >
                 <Sparkles size={11} className="shrink-0" />
-                <span>{locale === 'en' ? '3D STUDIO' : 'PHÒNG THỬ ĐỒ 3D'}</span>
+                <span>{t('storefrontW1.nav3dStudio')}</span>
               </button>
             </div>
 
@@ -1260,8 +1227,8 @@ export const FashionStoreHome: React.FC = () => {
               ) : (
                 <span>
                   {!isAuthenticated
-                    ? (locale === 'en' ? 'Sign in · Set 3D Size' : 'Thiết lập số đo 3D')
-                    : (locale === 'en' ? 'Set 3D Measurements' : 'Thiết lập số đo 3D')}
+                    ? t('storefrontW1.navSignInSetSize')
+                    : t('storefrontW1.navSetMeasurements')}
                 </span>
               )}
             </button>
@@ -1274,8 +1241,8 @@ export const FashionStoreHome: React.FC = () => {
                 <div className="flex items-center justify-between mb-3 pb-2 border-b border-slate-100">
                   <span className="text-[11px] font-black uppercase tracking-widest text-slate-500">
                     {activeMegaMenu === 'tops'
-                      ? (locale === 'en' ? 'Tops, Shirts, Polos & Blazers' : 'Áo Sơ Mi · Polo · Blazer Chuẩn Form ISO 8559')
-                      : (locale === 'en' ? 'Italian Trousers, Chinos & Mulberry Silk Dresses' : 'Quần Tây · Chino Ý & Đầm Lụa Mulberry')}
+                      ? t('storefrontW1.megaTopsHeading')
+                      : t('storefrontW1.megaBottomsHeading')}
                   </span>
                   <button
                     type="button"
@@ -1285,23 +1252,23 @@ export const FashionStoreHome: React.FC = () => {
                     }}
                     className="text-xs font-bold text-blue-600 hover:underline cursor-pointer"
                   >
-                    {locale === 'en' ? 'View full collection »' : 'Xem tất cả sản phẩm »'}
+                    {t('storefrontW1.megaViewAll')}
                   </button>
                 </div>
 
                 <div className="grid grid-cols-4 gap-4">
                   {(activeMegaMenu === 'tops'
                     ? [
-                        { id: 'shirt', fabric: 'cotton', labelVi: 'Áo Sơ Mi Oxford Ai Cập', labelEn: 'Egyptian Cotton Shirts', img: MOCK_PRODUCTS[0].image_url, count: categoryCounts.shirt },
-                        { id: 'polo', fabric: 'silk', labelVi: 'Áo Polo Lụa Piqué', labelEn: 'Silk Blend Polos', img: MOCK_PRODUCTS[1].image_url, count: categoryCounts.polo },
-                        { id: 'blazer', fabric: 'linen', labelVi: 'Blazer Linen Pháp', labelEn: 'French Linen Blazers', img: MOCK_PRODUCTS[4].image_url, count: categoryCounts.blazer },
-                        { id: 'all', fabric: 'all', labelVi: 'Thử Đồ Ảo 3D Studio', labelEn: '3D Virtual Fitting Room', img: MOCK_PRODUCTS[0].secondary_image_url || MOCK_PRODUCTS[0].image_url, isStudio: true, count: categoryCounts.all },
+                        { id: 'shirt', fabric: 'cotton', labelKey: 'storefrontW1.megaShirt', img: MOCK_PRODUCTS[0].image_url, count: categoryCounts.shirt },
+                        { id: 'polo', fabric: 'silk', labelKey: 'storefrontW1.megaPolo', img: MOCK_PRODUCTS[1].image_url, count: categoryCounts.polo },
+                        { id: 'blazer', fabric: 'linen', labelKey: 'storefrontW1.megaBlazer', img: MOCK_PRODUCTS[4].image_url, count: categoryCounts.blazer },
+                        { id: 'all', fabric: 'all', labelKey: 'storefrontW1.megaStudio', img: MOCK_PRODUCTS[0].secondary_image_url || MOCK_PRODUCTS[0].image_url, isStudio: true, count: categoryCounts.all },
                       ]
                     : [
-                        { id: 'pants', fabric: 'wool', labelVi: 'Quần Tây Xếp Ly Ý', labelEn: 'Italian Wool Trousers', img: MOCK_PRODUCTS[2].image_url, count: 1 },
-                        { id: 'pants', fabric: 'cotton', labelVi: 'Quần Chino Co Giãn 4D', labelEn: 'Stretch Cotton Chinos', img: MOCK_PRODUCTS[5].image_url, count: 1 },
-                        { id: 'dress', fabric: 'silk', labelVi: 'Đầm Lụa Satin Bias-Cut', labelEn: 'Mulberry Silk Dresses', img: MOCK_PRODUCTS[3].image_url, count: categoryCounts.dress },
-                        { id: 'all', fabric: 'all', labelVi: 'Xem Toàn Bộ Phối Đồ', labelEn: 'Browse Mix & Match', img: MOCK_PRODUCTS[2].image_url, isLookbook: true, count: categoryCounts.all },
+                        { id: 'pants', fabric: 'wool', labelKey: 'storefrontW1.megaTrousers', img: MOCK_PRODUCTS[2].image_url, count: 1 },
+                        { id: 'pants', fabric: 'cotton', labelKey: 'storefrontW1.megaChinos', img: MOCK_PRODUCTS[5].image_url, count: 1 },
+                        { id: 'dress', fabric: 'silk', labelKey: 'storefrontW1.megaSilkDress', img: MOCK_PRODUCTS[3].image_url, count: categoryCounts.dress },
+                        { id: 'all', fabric: 'all', labelKey: 'storefrontW1.megaMixMatch', img: MOCK_PRODUCTS[2].image_url, isLookbook: true, count: categoryCounts.all },
                       ]
                   ).map((tile, idx) => (
                     <button
@@ -1334,10 +1301,10 @@ export const FashionStoreHome: React.FC = () => {
                       />
                       <div className="min-w-0">
                         <span className="text-xs font-extrabold text-slate-900 group-hover:text-blue-600 block line-clamp-2">
-                          {locale === 'en' ? tile.labelEn : tile.labelVi}
+                          {t(tile.labelKey)}
                         </span>
                         <span className="text-[10px] font-mono font-bold text-slate-500 mt-1 block">
-                          {tile.count} {locale === 'en' ? 'items' : 'mẫu chuẩn phom'}
+                          {t('storefrontW1.megaItemsCount', { count: tile.count })}
                         </span>
                       </div>
                     </button>
@@ -1363,24 +1330,24 @@ export const FashionStoreHome: React.FC = () => {
                   <Sparkles size={13} className="text-amber-300" />
                   <span>
                     {locale === 'en'
-                      ? t('ecommerce.hero.badge', 'NEXT-GEN 3D BODY SIZING & SMART FIT')
+                      ? t('storefrontW1.heroBadge')
                       : platformConfig.heroBadgeVi}
                   </span>
                 </div>
 
                 <h1 className="font-display text-3xl sm:text-5xl lg:text-[50px] font-bold tracking-normal text-white leading-[1.18] drop-shadow-xs">
-                  {locale === 'en' ? t('ecommerce.hero.title1', 'Phong Cách Chuẩn Phom') : platformConfig.heroTitleVi}{' '}
+                  {locale === 'en' ? t('storefrontW1.heroTitle1') : platformConfig.heroTitleVi}{' '}
                   <br className="hidden sm:inline" />
                   <span className="text-amber-200 italic">
                     {locale === 'en'
-                      ? t('ecommerce.hero.titleHighlight', 'Chuẩn Xác')
+                      ? t('storefrontW1.heroTitleHighlight')
                       : platformConfig.heroHighlightVi}
                   </span>{' '}
-                  {t('ecommerce.hero.title2', 'Theo Vóc Dáng Bạn.')}
+                  {t('storefrontW1.heroTitle2')}
                 </h1>
 
                 <p className="text-stone-100/95 text-sm sm:text-base leading-relaxed max-w-xl font-normal">
-                  {t('ecommerce.hero.desc', 'Không còn nỗi lo chọn nhầm size hay phiền phức đổi trả. Thuật toán Trí Tuệ Nhân Tạo tự động phân tích vóc dáng và so khớp độ cử động (Ease Allowance) với từng bảng thông số sản phẩm của mỗi shop.')}
+                  {t('storefrontW1.heroDesc')}
                 </p>
 
                 <div className="flex items-center gap-2.5 flex-wrap pt-2">
@@ -1390,7 +1357,7 @@ export const FashionStoreHome: React.FC = () => {
                     className="h-11 px-4 sm:px-5 rounded-xl bg-white hover:bg-stone-100 active:scale-95 text-[#14171C] font-bold text-xs sm:text-sm shadow-md flex items-center gap-2 whitespace-nowrap transition-all cursor-pointer"
                   >
                     <Sparkles size={15} className="text-blue-600 shrink-0" />
-                    <span>{locale === 'en' ? '3D Virtual Try-On' : 'Thử Đồ Ảo 3D'}</span>
+                    <span>{t('storefrontW1.heroCtaTryOn')}</span>
                   </button>
 
                   <a
@@ -1398,7 +1365,7 @@ export const FashionStoreHome: React.FC = () => {
                     className="h-11 px-4 sm:px-5 rounded-xl bg-blue-600 hover:bg-blue-500 active:scale-95 text-white font-bold text-xs sm:text-sm shadow-md flex items-center gap-2 whitespace-nowrap transition-all cursor-pointer border border-blue-400/40"
                   >
                     <Camera size={15} className="text-white shrink-0" />
-                    <span>{t('ecommerce.hero.ctaScan', 'Quét Vóc Dáng AI 30s')}</span>
+                    <span>{t('storefrontW1.heroCtaScan')}</span>
                   </a>
 
                   {isAuthenticated && userRole !== 'store' ? (
@@ -1411,7 +1378,7 @@ export const FashionStoreHome: React.FC = () => {
                       className="h-11 px-4 sm:px-5 rounded-xl bg-[#F5EBD8] hover:bg-white active:scale-95 text-[#14171C] font-bold text-xs sm:text-sm shadow-md border border-[#E5D3B3] flex items-center gap-2 whitespace-nowrap transition-all cursor-pointer"
                     >
                       <Store size={15} className="text-[#9A6E27] shrink-0" />
-                      <span>{locale === 'en' ? 'Open Partner Store' : 'Mở Gian Hàng Đối Tác'}</span>
+                      <span>{t('storefrontW1.heroCtaPartner')}</span>
                     </button>
                   ) : (
                     <button
@@ -1423,7 +1390,7 @@ export const FashionStoreHome: React.FC = () => {
                       className="h-11 px-4 sm:px-5 rounded-xl bg-[#F5EBD8] hover:bg-white active:scale-95 text-[#14171C] font-bold text-xs sm:text-sm shadow-md border border-[#E5D3B3] flex items-center gap-2 whitespace-nowrap transition-all cursor-pointer"
                     >
                       <ShoppingBag size={15} className="text-[#9A6E27] shrink-0" />
-                      <span>{t('ecommerce.hero.ctaExplore', 'Khám Phá Bộ Sưu Tập')}</span>
+                      <span>{t('storefrontW1.heroCtaExplore')}</span>
                     </button>
                   )}
                 </div>
@@ -1432,10 +1399,10 @@ export const FashionStoreHome: React.FC = () => {
                 <div className="pt-5 mt-2 border-t border-white/20 grid grid-cols-3 gap-4 max-w-xl">
                   <div>
                     <span className="font-mono text-base sm:text-lg font-extrabold text-amber-200 block leading-tight">
-                      {t('ecommerce.hero.statLandmarks', '13 Mốc')}
+                      {t('storefrontW1.heroStatLandmarks')}
                     </span>
                     <span className="text-[11px] text-stone-200/90 font-medium">
-                      {t('ecommerce.hero.statLandmarksSub', 'Chuẩn nhân trắc ISO 8559-1')}
+                      {t('storefrontW1.heroStatLandmarksSub')}
                     </span>
                   </div>
                   <div className="border-l border-white/15 pl-4">
@@ -1443,7 +1410,7 @@ export const FashionStoreHome: React.FC = () => {
                       &lt; 1.2%
                     </span>
                     <span className="text-[11px] text-stone-200/90 font-medium">
-                      {locale === 'en' ? 'Ramanujan 3D accuracy' : 'Sai số cắt lớp Elip 3D'}
+                      {t('storefrontW1.heroStatAccuracySub')}
                     </span>
                   </div>
                   <div className="border-l border-white/15 pl-4">
@@ -1451,7 +1418,7 @@ export const FashionStoreHome: React.FC = () => {
                       0s Save
                     </span>
                     <span className="text-[11px] text-stone-200/90 font-medium">
-                      {locale === 'en' ? 'Auto-deleted immediately after scan' : 'Tự xóa ảnh ngay sau khi đo'}
+                      {t('storefrontW1.heroStatPrivacySub')}
                     </span>
                   </div>
                 </div>
@@ -1466,7 +1433,7 @@ export const FashionStoreHome: React.FC = () => {
                 <div className="relative mx-auto max-w-md lg:max-w-none aspect-[4/5] rounded-3xl overflow-hidden shadow-2xl border border-white/15 bg-stone-900 group">
                   <img
                     src={HERO_PRODUCT_SLIDES[activeBannerSlide].imageUrl}
-                    alt={HERO_PRODUCT_SLIDES[activeBannerSlide].titleVi}
+                    alt={t(HERO_PRODUCT_SLIDES[activeBannerSlide].titleKey)}
                     className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-transparent" />
@@ -1477,15 +1444,16 @@ export const FashionStoreHome: React.FC = () => {
                       <div className="bg-emerald-600 text-white px-3 py-1.5 rounded-2xl shadow-xl flex items-center gap-1.5 text-xs font-mono font-black border border-emerald-400/40">
                         <CheckCircle2 size={14} />
                         <span>
-                          {locale === 'en'
-                            ? `3D Ready · Top ${personalSizeSummary.topwear.asia} · Pants ${personalSizeSummary.bottomwear.asia}`
-                            : `Chuẩn dáng · Áo ${personalSizeSummary.topwear.asia} · Quần ${personalSizeSummary.bottomwear.asia}`}
+                          {t('storefrontW1.heroFitReadyBadge', {
+                            top: personalSizeSummary.topwear.asia,
+                            pants: personalSizeSummary.bottomwear.asia,
+                          })}
                         </span>
                       </div>
                     ) : (
                       <div className="bg-slate-900/85 backdrop-blur-md text-white px-3 py-1.5 rounded-2xl shadow-xl flex items-center gap-1.5 text-xs font-bold border border-white/20">
                         <Ruler size={13} className="text-blue-400" />
-                        <span>{locale === 'en' ? 'ISO 8559 3D Fitted' : 'Chuẩn Size 3D ISO 8559'}</span>
+                        <span>{t('storefrontW1.heroIsoFittedBadge')}</span>
                       </div>
                     )}
                   </div>
@@ -1518,10 +1486,10 @@ export const FashionStoreHome: React.FC = () => {
                   {/* Bottom Product Details Card */}
                   <div className="absolute bottom-4 left-4 right-4 p-4 rounded-2xl bg-black/55 backdrop-blur-md border border-white/20 text-white space-y-1">
                     <span className="text-[10px] font-mono uppercase tracking-wider text-amber-300 font-bold block">
-                      {locale === 'en' ? HERO_PRODUCT_SLIDES[activeBannerSlide].categoryTagEn : HERO_PRODUCT_SLIDES[activeBannerSlide].categoryTagVi}
+                      {t(HERO_PRODUCT_SLIDES[activeBannerSlide].categoryTagKey)}
                     </span>
                     <h3 className="text-sm font-bold text-white leading-snug line-clamp-1">
-                      {locale === 'en' ? HERO_PRODUCT_SLIDES[activeBannerSlide].titleEn : HERO_PRODUCT_SLIDES[activeBannerSlide].titleVi}
+                      {t(HERO_PRODUCT_SLIDES[activeBannerSlide].titleKey)}
                     </h3>
                     <div className="flex items-center justify-between pt-1">
                       <span className="text-xs text-amber-300 font-mono font-bold">
@@ -1529,15 +1497,16 @@ export const FashionStoreHome: React.FC = () => {
                       </span>
                       {isAuthenticated && hasBodyProfile && personalSizeSummary ? (
                         <span className="text-[10px] font-mono text-emerald-300 bg-emerald-950/60 px-2 py-0.5 rounded-md border border-emerald-700/60 font-bold">
-                          {locale === 'en'
-                            ? `Top ${personalSizeSummary.topwear.asia} · Pants ${personalSizeSummary.bottomwear.asia}`
-                            : `Gợi ý: Áo ${personalSizeSummary.topwear.asia} · Quần ${personalSizeSummary.bottomwear.asia}`}
+                          {t('storefrontW1.heroSuggestedTopPants', {
+                            top: personalSizeSummary.topwear.asia,
+                            pants: personalSizeSummary.bottomwear.asia,
+                          })}
                         </span>
                       ) : (
                         <span className="text-[10px] text-slate-200 bg-slate-900/70 px-2 py-0.5 rounded-md border border-white/20 font-semibold">
                           {!isAuthenticated
-                            ? (locale === 'en' ? 'Sign in for AI size' : 'Đăng nhập để gợi ý size')
-                            : (locale === 'en' ? 'Scan 3D for your size' : 'Quét 3D để gợi ý size chuẩn')}
+                            ? t('storefrontW1.heroSignInForSize')
+                            : t('storefrontW1.heroScanForSize')}
                         </span>
                       )}
                     </div>
@@ -1572,14 +1541,14 @@ export const FashionStoreHome: React.FC = () => {
             <div className="flex items-center gap-2">
               <span className="px-2 py-0.5 rounded bg-[#14171C] text-amber-300 text-[10px] font-bold uppercase tracking-wider flex items-center gap-1">
                 <Tag size={10} />
-                <span>{locale === 'en' ? 'Website Exclusive' : 'Ưu Đãi Độc Quyền Web'}</span>
+                <span>{t('storefrontW1.voucherStripBadge')}</span>
               </span>
               <h3 className="text-xs sm:text-sm font-extrabold text-slate-900">
-                {locale === 'en' ? '3D Smart Fit & ISO 8559 Privileges' : 'Đặc Quyền Chọn Size & Quét Dáng 3D'}
+                {t('storefrontW1.voucherStripHeading')}
               </h3>
             </div>
             <span className="text-[11px] font-medium text-slate-600">
-              {locale === 'en' ? 'Click any voucher code to copy instantly' : 'Chạm vào mã để sao chép nhanh khi thanh toán'}
+              {t('storefrontW1.voucherStripHint')}
             </span>
           </div>
 
@@ -1618,7 +1587,7 @@ export const FashionStoreHome: React.FC = () => {
                       }`}
                     >
                       {isCopied ? <Check size={11} /> : <Copy size={11} />}
-                      <span>{isCopied ? (locale === 'en' ? 'Copied' : 'Đã chép') : (locale === 'en' ? 'Copy' : 'Sao chép')}</span>
+                      <span>{isCopied ? t('storefrontW1.copiedBtn') : t('storefrontW1.copyBtn')}</span>
                     </button>
                   </div>
                 );
@@ -1634,13 +1603,13 @@ export const FashionStoreHome: React.FC = () => {
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 mb-6 border-b border-slate-200">
           <div>
             <span className="text-[11px] font-bold uppercase tracking-[0.2em] text-blue-600">
-              {t('ecommerce.catalog.tagline', 'BỘ SƯU TẬP THỜI TRANG THÔNG MINH')}
+              {t('storefrontW1.catalogTagline')}
             </span>
             <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#14171C] tracking-tight mt-1">
-              {t('ecommerce.catalog.heading', 'Khám Phá Kích Cỡ Dành Riêng Cho Bạn')}
+              {t('storefrontW1.catalogHeading')}
             </h2>
             <p className="text-xs sm:text-sm text-slate-600 font-medium mt-1">
-              {t('ecommerce.catalog.subheading', 'Tất cả sản phẩm đã được AI tính toán sẵn kích cỡ tối ưu dựa trên số đo của bạn')}
+              {t('storefrontW1.catalogSubheading')}
             </p>
           </div>
 
@@ -1651,7 +1620,7 @@ export const FashionStoreHome: React.FC = () => {
               className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#14171C] hover:bg-black text-white text-xs sm:text-sm font-bold shadow-sm transition-all cursor-pointer active:scale-95"
             >
               <Sparkles size={15} className="text-amber-400" />
-              <span>{t('ecommerce.sidebar.virtualTryOn', 'Thử Đồ Ảo 3D')}</span>
+              <span>{t('storefrontW1.heroCtaTryOn')}</span>
             </button>
 
             <a
@@ -1659,7 +1628,7 @@ export const FashionStoreHome: React.FC = () => {
               className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-bold shadow-sm transition-all cursor-pointer active:scale-95"
             >
               <Camera size={15} className="text-white" />
-              <span>{t('ecommerce.topbar.aiScan', 'Quét Đo AI 3D (ISO)')}</span>
+              <span>{t('storefrontW1.topbarAiScanTitle')}</span>
             </a>
           </div>
         </div>
@@ -1673,10 +1642,10 @@ export const FashionStoreHome: React.FC = () => {
               </div>
               <div>
                 <h4 className="text-xs sm:text-sm font-bold text-slate-900">
-                  {t('ecommerce.guestBanner.title', 'Trải nghiệm mua sắm chuẩn size cá nhân hóa 3D')}
+                  {t('storefrontW1.guestBannerTitle')}
                 </h4>
                 <p className="text-[11px] sm:text-xs text-slate-600 mt-0.5">
-                  {t('ecommerce.guestBanner.desc', 'Đăng nhập để tự động lưu số đo vóc dáng 13 điểm chuẩn ISO 8559 và nhận đề xuất size chính xác cho mọi thương hiệu.')}
+                  {t('storefrontW1.guestBannerDesc')}
                 </p>
               </div>
             </div>
@@ -1686,14 +1655,14 @@ export const FashionStoreHome: React.FC = () => {
                 onClick={openSignIn}
                 className="flex-1 sm:flex-none px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs transition-all cursor-pointer"
               >
-                {t('ecommerce.guestBanner.login', 'Đăng Nhập')}
+                {t('storefrontW1.topbarLogin')}
               </button>
               <button
                 type="button"
                 onClick={handleOpenBiometrics}
                 className="flex-1 sm:flex-none px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 text-xs font-bold transition-all cursor-pointer"
               >
-                {t('ecommerce.guestBanner.quickMeasurements', 'Nhập Số Đo Nhanh')}
+                {t('storefrontW1.guestBannerQuickMeasurements')}
               </button>
             </div>
           </div>
@@ -1709,16 +1678,14 @@ export const FashionStoreHome: React.FC = () => {
               <div>
                 <div className="flex items-center gap-2">
                   <h4 className="text-xs sm:text-sm font-bold text-slate-950">
-                    {locale === 'en' ? 'Super Admin Mode — Viewing Customer Storefront' : 'Chế Độ Super Admin — Đang Xem Giao Diện Cửa Hàng'}
+                    {t('storefrontW1.adminBarTitle')}
                   </h4>
                   <span className="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 border border-indigo-200 font-bold text-[10px]">
                     ADMIN
                   </span>
                 </div>
                 <p className="text-[11px] sm:text-xs text-slate-700 mt-0.5">
-                  {locale === 'en'
-                    ? 'Open the dedicated Admin Control Portal (/admin) to manage users, approve partner shops, and inspect audit logs.'
-                    : 'Mở Trang Quản Trị (/admin) để phê duyệt đối tác gian hàng, quản lý người dùng và xem nhật ký hệ thống.'}
+                  {t('storefrontW1.adminBarDesc')}
                 </p>
               </div>
             </div>
@@ -1728,7 +1695,7 @@ export const FashionStoreHome: React.FC = () => {
                 className="flex-1 sm:flex-none px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition-all cursor-pointer flex items-center justify-center gap-1.5"
               >
                 <ShieldCheck size={14} />
-                <span>{locale === 'en' ? 'Open Admin Portal' : 'Vào Trang Quản Trị (/admin)'}</span>
+                <span>{t('storefrontW1.adminBarOpenPortal')}</span>
               </a>
             </div>
           </div>
@@ -1744,16 +1711,14 @@ export const FashionStoreHome: React.FC = () => {
               <div>
                 <div className="flex items-center gap-2">
                   <h4 className="text-xs sm:text-sm font-bold text-slate-950">
-                    {locale === 'en' ? 'Seller Center & Brand Management' : 'Kênh Quản Lý Shop & Bán Hàng TMĐT'}
+                    {t('storefrontW1.storeBarTitle')}
                   </h4>
                   <span className="px-2 py-0.5 rounded-full bg-amber-200 text-amber-900 font-bold text-[10px]">
                     Shop Active
                   </span>
                 </div>
                 <p className="text-[11px] sm:text-xs text-slate-700 mt-0.5">
-                  {locale === 'en'
-                    ? 'Post new products, manage inventory/pricing, handle customer orders & configure 3D size specs.'
-                    : 'Đăng bán sản phẩm mới, quản lý giá & tồn kho, xử lý đơn đặt hàng và cài đặt bảng size AI 3D.'}
+                  {t('storefrontW1.storeBarDesc')}
                 </p>
               </div>
             </div>
@@ -1763,7 +1728,7 @@ export const FashionStoreHome: React.FC = () => {
                 className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-[#14171C] hover:bg-blue-600 text-white text-xs font-bold shadow-xs transition-all cursor-pointer flex items-center justify-center gap-1.5"
               >
                 <Plus size={14} />
-                <span>{locale === 'en' ? 'Open Seller Center' : 'Mở Kênh Quản Lý Shop'}</span>
+                <span>{t('storefrontW1.storeBarOpenCenter')}</span>
                 <ChevronRight size={14} />
               </Link>
             </div>
@@ -1776,7 +1741,7 @@ export const FashionStoreHome: React.FC = () => {
             <Search size={17} className="text-slate-400 mr-2 flex-shrink-0" />
             <input
               type="text"
-              placeholder={t('ecommerce.catalog.searchPlaceholder', 'Tìm áo, quần, chất liệu...')}
+              placeholder={t('storefrontW1.mobileSearchPlaceholder')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full h-full bg-transparent border-0 text-xs sm:text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none"
@@ -1794,12 +1759,12 @@ export const FashionStoreHome: React.FC = () => {
 
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
             {[
-              { id: 'all', label: t('ecommerce.catalog.tabAll', 'Tất Cả Sản Phẩm'), count: categoryCounts.all },
-              { id: 'shirt', label: t('ecommerce.catalog.tabShirt', 'Áo Sơ Mi Nam'), count: categoryCounts.shirt },
-              { id: 'polo', label: t('ecommerce.catalog.tabPolo', 'Áo Polo Lụa'), count: categoryCounts.polo },
-              { id: 'pants', label: t('ecommerce.catalog.tabPants', 'Quần Tây & Chino'), count: categoryCounts.pants },
-              { id: 'dress', label: t('ecommerce.catalog.tabDress', 'Đầm Lụa Nữ'), count: categoryCounts.dress },
-              { id: 'blazer', label: t('ecommerce.catalog.tabBlazer', 'Vest & Blazer'), count: categoryCounts.blazer },
+              { id: 'all', label: t('storefrontW1.catAll'), count: categoryCounts.all },
+              { id: 'shirt', label: t('storefrontW1.tabShirt'), count: categoryCounts.shirt },
+              { id: 'polo', label: t('storefrontW1.tabPolo'), count: categoryCounts.polo },
+              { id: 'pants', label: t('storefrontW1.tabPants'), count: categoryCounts.pants },
+              { id: 'dress', label: t('storefrontW1.tabDress'), count: categoryCounts.dress },
+              { id: 'blazer', label: t('storefrontW1.tabBlazer'), count: categoryCounts.blazer },
             ].map((cat) => {
               const isActive = activeCategory === cat.id;
               return (
@@ -1833,7 +1798,7 @@ export const FashionStoreHome: React.FC = () => {
               }`}
             >
               <SlidersHorizontal size={14} />
-              <span>{t('ecommerce.catalog.filterBtn', 'Bộ lọc & Số đo')}</span>
+              <span>{t('storefrontW1.filterBtn')}</span>
               {activeFilterCount > 0 && (
                 <span className="w-4 h-4 rounded-full bg-blue-500 text-white text-[10px] font-black flex items-center justify-center">
                   {activeFilterCount}
@@ -1850,7 +1815,7 @@ export const FashionStoreHome: React.FC = () => {
               <span className="truncate">
                 {isAuthenticated && hasBodyProfile
                   ? `${userBody.height_cm}cm · ${userBody.weight_kg}kg`
-                  : (locale === 'en' ? '3D Body Profile' : 'Hồ Sơ Vóc Dáng 3D')}
+                  : t('storefrontW1.bodyProfileBtn')}
               </span>
             </button>
           </div>
@@ -1859,14 +1824,14 @@ export const FashionStoreHome: React.FC = () => {
             <div className="p-4 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-4">
               <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
                 <span className="text-xs font-bold uppercase tracking-wider text-slate-900">
-                  {t('ecommerce.catalog.filterTitle', 'Lọc Theo Giá, Chất Liệu & Độ Vừa')}
+                  {t('storefrontW1.filterTitle')}
                 </span>
                 <button
                   type="button"
                   onClick={handleResetAllFilters}
                   className="text-xs font-bold text-rose-600 hover:underline cursor-pointer"
                 >
-                  {t('ecommerce.catalog.resetFilters', 'Đặt lại bộ lọc')}
+                  {t('storefrontW1.resetFilters')}
                 </button>
               </div>
 
@@ -1879,20 +1844,20 @@ export const FashionStoreHome: React.FC = () => {
                     className="w-4 h-4 rounded accent-blue-600 cursor-pointer"
                   />
                   <span className="font-bold text-slate-900">
-                    {t('ecommerce.biometricsBar.filterMyFit', 'Chỉ hiện đồ vừa chuẩn dáng tôi (≥ 90%)')}
+                    {t('storefrontW1.filterMyFit')}
                   </span>
                 </label>
               )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                 <div>
-                  <p className="font-bold text-slate-800 mb-1.5">{t('ecommerce.catalog.priceRange', 'Khoảng Giá')}</p>
+                  <p className="font-bold text-slate-800 mb-1.5">{t('storefrontW1.priceRange')}</p>
                   <div className="flex flex-wrap gap-1.5">
                     {[
-                      { id: 'all', label: t('ecommerce.catalog.priceAll', 'Tất cả mức giá') },
-                      { id: 'under-600', label: t('ecommerce.catalog.priceUnder600', 'Dưới 600.000 ₫') },
-                      { id: '600-1000', label: t('ecommerce.catalog.price600To1000', '600k - 1.000.000 ₫') },
-                      { id: 'above-1000', label: t('ecommerce.catalog.priceAbove1000', 'Trên 1.000.000 ₫') },
+                      { id: 'all', label: t('storefrontW1.priceAll') },
+                      { id: 'under-600', label: t('storefrontW1.priceUnder600') },
+                      { id: '600-1000', label: t('storefrontW1.price600To1000') },
+                      { id: 'above-1000', label: t('storefrontW1.priceAbove1000') },
                     ].map((p) => (
                       <button
                         key={p.id}
@@ -1908,14 +1873,14 @@ export const FashionStoreHome: React.FC = () => {
                   </div>
                 </div>
                 <div>
-                  <p className="font-bold text-slate-800 mb-1.5">{t('ecommerce.catalog.fabricTitle', 'Chất Liệu Vải Cao Cấp')}</p>
+                  <p className="font-bold text-slate-800 mb-1.5">{t('storefrontW1.fabricTitle')}</p>
                   <div className="flex flex-wrap gap-1.5">
                     {[
-                      { id: 'all', label: t('ecommerce.catalog.fabricAll', 'Tất cả chất liệu') },
-                      { id: 'cotton', label: t('ecommerce.catalog.fabricCotton', 'Cotton Ai Cập') },
-                      { id: 'silk', label: t('ecommerce.catalog.fabricSilk', 'Lụa Tơ Tằm') },
-                      { id: 'wool', label: t('ecommerce.catalog.fabricWool', 'Wool Úc') },
-                      { id: 'linen', label: t('ecommerce.catalog.fabricLinen', 'Linen Pháp') },
+                      { id: 'all', label: t('storefrontW1.fabricAll') },
+                      { id: 'cotton', label: t('storefrontW1.fabricCotton') },
+                      { id: 'silk', label: t('storefrontW1.fabricSilk') },
+                      { id: 'wool', label: t('storefrontW1.fabricWool') },
+                      { id: 'linen', label: t('storefrontW1.fabricLinen') },
                     ].map((f) => (
                       <button
                         key={f.id}
@@ -1931,7 +1896,7 @@ export const FashionStoreHome: React.FC = () => {
                   </div>
                 </div>
                 <div>
-                  <p className="font-bold text-slate-800 mb-1.5">{locale === 'en' ? 'Size' : 'Kích Cỡ'}</p>
+                  <p className="font-bold text-slate-800 mb-1.5">{t('storefrontW1.sizeLabel')}</p>
                   <div className="flex flex-wrap gap-1.5">
                     {['all', 'XS', 'S', 'M', 'L', 'XL'].map((sz) => (
                       <button
@@ -1942,13 +1907,13 @@ export const FashionStoreHome: React.FC = () => {
                           sizeFilter === sz ? 'bg-[#14171C] text-white border-[#14171C]' : 'bg-slate-50 text-slate-700 border-slate-200'
                         }`}
                       >
-                        {sz === 'all' ? (locale === 'en' ? 'All' : 'Tất cả') : sz}
+                        {sz === 'all' ? t('storefrontW1.allShort') : sz}
                       </button>
                     ))}
                   </div>
                 </div>
                 <div>
-                  <p className="font-bold text-slate-800 mb-1.5">{locale === 'en' ? 'Color' : 'Màu Sắc'}</p>
+                  <p className="font-bold text-slate-800 mb-1.5">{t('storefrontW1.colorLabel')}</p>
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
@@ -1957,7 +1922,7 @@ export const FashionStoreHome: React.FC = () => {
                         colorFilter === 'all' ? 'bg-[#14171C] text-white border-[#14171C]' : 'bg-slate-50 text-slate-700 border-slate-200'
                       }`}
                     >
-                      {locale === 'en' ? 'All' : 'Tất cả'}
+                      {t('storefrontW1.allShort')}
                     </button>
                     {availableColorFilters.map((col) => (
                       <button
@@ -1990,7 +1955,7 @@ export const FashionStoreHome: React.FC = () => {
                 <div className="flex items-center gap-2 min-w-0">
                   <span className={`w-2 h-2 rounded-full flex-shrink-0 ${isAuthenticated && hasBodyProfile ? 'bg-emerald-500' : 'bg-slate-300'}`} />
                   <h3 className="text-[11px] font-black uppercase tracking-wider text-slate-900 truncate">
-                    {t('ecommerce.sidebar.bodyProfileTitle', 'Hồ Sơ Vóc Dáng 3D')}
+                    {t('storefrontW1.sidebarBodyProfileTitle')}
                   </h3>
                 </div>
                 <button
@@ -1999,15 +1964,15 @@ export const FashionStoreHome: React.FC = () => {
                   className="text-[11px] font-bold text-blue-600 hover:text-blue-700 hover:underline cursor-pointer flex-shrink-0"
                 >
                   {isAuthenticated && hasBodyProfile
-                    ? t('ecommerce.sidebar.editMeasurements', 'Đổi số đo')
-                    : (locale === 'en' ? 'Set up' : 'Thiết lập')}
+                    ? t('storefrontW1.sidebarEditMeasurements')
+                    : t('storefrontW1.setUpShort')}
                 </button>
               </div>
 
               <div className="grid grid-cols-2 gap-2">
                 <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
-                    {t('ecommerce.biometrics.height', 'Chiều cao')}
+                    {t('storefrontW1.sidebarHeight')}
                   </span>
                   <span className="font-mono text-sm font-black text-slate-900">
                     {isAuthenticated && hasBodyProfile ? `${userBody.height_cm} cm` : '— cm'}
@@ -2015,7 +1980,7 @@ export const FashionStoreHome: React.FC = () => {
                 </div>
                 <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
-                    {t('ecommerce.biometrics.weight', 'Cân nặng')}
+                    {t('storefrontW1.sidebarWeight')}
                   </span>
                   <span className="font-mono text-sm font-black text-slate-900">
                     {isAuthenticated && hasBodyProfile ? `${userBody.weight_kg} kg` : '— kg'}
@@ -2023,7 +1988,7 @@ export const FashionStoreHome: React.FC = () => {
                 </div>
                 <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
-                    {t('ecommerce.biometrics.chest', 'Vòng ngực')}
+                    {t('storefrontW1.sidebarChest')}
                   </span>
                   <span className="font-mono text-sm font-black text-slate-900">
                     {isAuthenticated && hasBodyProfile ? `${userBody.chest_cm} cm` : '— cm'}
@@ -2031,7 +1996,7 @@ export const FashionStoreHome: React.FC = () => {
                 </div>
                 <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
-                    {t('ecommerce.biometrics.waist', 'Vòng eo')}
+                    {t('storefrontW1.sidebarWaist')}
                   </span>
                   <span className="font-mono text-sm font-black text-slate-900">
                     {isAuthenticated && hasBodyProfile ? `${userBody.waist_cm} cm` : '— cm'}
@@ -2044,10 +2009,10 @@ export const FashionStoreHome: React.FC = () => {
                   {personalSizeSummary && (
                     <div className="flex items-center gap-1.5 text-[10px] font-mono font-bold">
                       <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-800 border border-blue-200">
-                        {locale === 'en' ? `Top: ${personalSizeSummary.topwear.asia}` : `Áo: ${personalSizeSummary.topwear.asia}`}
+                        {t('storefrontW1.topSizeBadge', { size: personalSizeSummary.topwear.asia })}
                       </span>
                       <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200">
-                        {locale === 'en' ? `Pants: ${personalSizeSummary.bottomwear.asia}` : `Quần: ${personalSizeSummary.bottomwear.asia}`}
+                        {t('storefrontW1.pantsSizeBadge', { size: personalSizeSummary.bottomwear.asia })}
                       </span>
                     </div>
                   )}
@@ -2059,7 +2024,7 @@ export const FashionStoreHome: React.FC = () => {
                       className="mt-0.5 w-4 h-4 rounded text-blue-600 border-slate-300 accent-blue-600 cursor-pointer flex-shrink-0"
                     />
                     <span className="text-[11px] font-bold text-slate-800 leading-snug">
-                      {t('ecommerce.biometricsBar.filterMyFit', 'Chỉ hiện đồ vừa chuẩn dáng tôi (≥ 90%)')}
+                      {t('storefrontW1.filterMyFit')}
                     </span>
                   </label>
                 </div>
@@ -2070,7 +2035,7 @@ export const FashionStoreHome: React.FC = () => {
                     className="w-full py-2 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors shadow-2xs"
                   >
                     <Camera size={13} />
-                    <span>{locale === 'en' ? 'Scan 3D Body Now' : 'Quét AI 3D lấy số đo'}</span>
+                    <span>{t('storefrontW1.scanBodyNowBtn')}</span>
                   </Link>
                   <button
                     type="button"
@@ -2080,8 +2045,8 @@ export const FashionStoreHome: React.FC = () => {
                     <Ruler size={13} className="text-slate-600" />
                     <span>
                       {!isAuthenticated
-                        ? (locale === 'en' ? 'Sign in for 3D Fit' : 'Đăng nhập đo độ vừa 3D')
-                        : (locale === 'en' ? 'Quick Manual Input' : 'Hoặc nhập nhanh số đo')}
+                        ? t('storefrontW1.signInForFitBtn')
+                        : t('storefrontW1.quickManualInputBtn')}
                     </span>
                   </button>
                 </div>
@@ -2093,7 +2058,7 @@ export const FashionStoreHome: React.FC = () => {
               <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
                 <span className="text-[11px] font-black uppercase tracking-wider text-slate-900 flex items-center gap-1.5">
                   <SlidersHorizontal size={13} className="text-blue-600" />
-                  <span>{t('ecommerce.catalog.filterBtn', 'Bộ Lọc Sản Phẩm')}</span>
+                  <span>{t('storefrontW1.productFiltersHeading')}</span>
                 </span>
                 {activeFilterCount > 0 && (
                   <button
@@ -2101,7 +2066,7 @@ export const FashionStoreHome: React.FC = () => {
                     onClick={handleResetAllFilters}
                     className="text-[11px] font-bold text-rose-600 hover:underline cursor-pointer"
                   >
-                    {t('ecommerce.catalog.resetFilters', 'Đặt lại')}
+                    {t('storefrontW1.resetShort')}
                   </button>
                 )}
               </div>
@@ -2109,16 +2074,16 @@ export const FashionStoreHome: React.FC = () => {
               {/* Filter Group A: Categories */}
               <div>
                 <h4 className="text-xs font-extrabold text-slate-900 mb-2.5">
-                  {locale === 'en' ? 'Category' : 'Loại Sản Phẩm'}
+                  {t('storefrontW1.categoryLabel')}
                 </h4>
                 <div className="space-y-1.5">
                   {[
-                    { id: 'all', label: t('ecommerce.catalog.tabAll', 'Tất Cả Sản Phẩm'), count: categoryCounts.all },
-                    { id: 'shirt', label: t('ecommerce.catalog.tabShirt', 'Áo Sơ Mi Nam'), count: categoryCounts.shirt },
-                    { id: 'polo', label: t('ecommerce.catalog.tabPolo', 'Áo Polo Lụa'), count: categoryCounts.polo },
-                    { id: 'pants', label: t('ecommerce.catalog.tabPants', 'Quần Tây & Chino'), count: categoryCounts.pants },
-                    { id: 'dress', label: t('ecommerce.catalog.tabDress', 'Đầm Lụa Nữ'), count: categoryCounts.dress },
-                    { id: 'blazer', label: t('ecommerce.catalog.tabBlazer', 'Vest & Blazer'), count: categoryCounts.blazer },
+                    { id: 'all', label: t('storefrontW1.catAll'), count: categoryCounts.all },
+                    { id: 'shirt', label: t('storefrontW1.tabShirt'), count: categoryCounts.shirt },
+                    { id: 'polo', label: t('storefrontW1.tabPolo'), count: categoryCounts.polo },
+                    { id: 'pants', label: t('storefrontW1.tabPants'), count: categoryCounts.pants },
+                    { id: 'dress', label: t('storefrontW1.tabDress'), count: categoryCounts.dress },
+                    { id: 'blazer', label: t('storefrontW1.tabBlazer'), count: categoryCounts.blazer },
                   ].map((cat) => {
                     const isActive = activeCategory === cat.id;
                     return (
@@ -2150,7 +2115,7 @@ export const FashionStoreHome: React.FC = () => {
                       MALL
                     </span>
                     <span className="font-bold text-rose-900">
-                      {locale === 'en' ? 'Mall Official Only' : 'Chỉ xem Chính hãng'}
+                      {t('storefrontW1.mallOfficialOnly')}
                     </span>
                   </div>
                   <input
@@ -2165,15 +2130,15 @@ export const FashionStoreHome: React.FC = () => {
               {/* Filter Group B: Fabric Material */}
               <div className="pt-4 border-t border-slate-100">
                 <h4 className="text-xs font-extrabold text-slate-900 mb-2.5">
-                  {t('ecommerce.catalog.fabricTitle', 'Chất Liệu Vải')}
+                  {t('storefrontW1.fabricTitleShort')}
                 </h4>
                 <div className="space-y-1.5">
                   {[
-                    { id: 'all', label: t('ecommerce.catalog.fabricAll', 'Tất cả chất liệu') },
-                    { id: 'cotton', label: t('ecommerce.catalog.fabricCotton', 'Cotton Ai Cập') },
-                    { id: 'silk', label: t('ecommerce.catalog.fabricSilk', 'Lụa Tơ Tằm') },
-                    { id: 'wool', label: t('ecommerce.catalog.fabricWool', 'Wool Úc') },
-                    { id: 'linen', label: t('ecommerce.catalog.fabricLinen', 'Linen Pháp') },
+                    { id: 'all', label: t('storefrontW1.fabricAll') },
+                    { id: 'cotton', label: t('storefrontW1.fabricCotton') },
+                    { id: 'silk', label: t('storefrontW1.fabricSilk') },
+                    { id: 'wool', label: t('storefrontW1.fabricWool') },
+                    { id: 'linen', label: t('storefrontW1.fabricLinen') },
                   ].map((f) => (
                     <label
                       key={f.id}
@@ -2198,7 +2163,7 @@ export const FashionStoreHome: React.FC = () => {
               <div className="pt-4 border-t border-slate-100">
                 <div className="flex items-center justify-between mb-2.5">
                   <h4 className="text-xs font-extrabold text-slate-900">
-                    {locale === 'en' ? 'Size' : 'Kích Cỡ'}
+                    {t('storefrontW1.sizeLabel')}
                   </h4>
                   {sizeFilter !== 'all' && (
                     <button
@@ -2206,7 +2171,7 @@ export const FashionStoreHome: React.FC = () => {
                       onClick={() => setSizeFilter('all')}
                       className="text-[10px] font-bold text-blue-600 hover:underline cursor-pointer"
                     >
-                      {locale === 'en' ? 'Clear' : 'Bỏ chọn'}
+                      {t('storefrontW1.clearShort')}
                     </button>
                   )}
                 </div>
@@ -2235,7 +2200,7 @@ export const FashionStoreHome: React.FC = () => {
               <div className="pt-4 border-t border-slate-100">
                 <div className="flex items-center justify-between mb-2.5">
                   <h4 className="text-xs font-extrabold text-slate-900">
-                    {locale === 'en' ? 'Color' : 'Màu Sắc'}
+                    {t('storefrontW1.colorLabel')}
                   </h4>
                   {colorFilter !== 'all' && (
                     <button
@@ -2243,7 +2208,7 @@ export const FashionStoreHome: React.FC = () => {
                       onClick={() => setColorFilter('all')}
                       className="text-[10px] font-bold text-blue-600 hover:underline cursor-pointer"
                     >
-                      {locale === 'en' ? 'All' : 'Tất cả'}
+                      {t('storefrontW1.allShort')}
                     </button>
                   )}
                 </div>
@@ -2271,14 +2236,14 @@ export const FashionStoreHome: React.FC = () => {
               {/* Filter Group E: Price Range */}
               <div className="pt-4 border-t border-slate-100">
                 <h4 className="text-xs font-extrabold text-slate-900 mb-2.5">
-                  {t('ecommerce.catalog.priceRange', 'Khoảng Giá')}
+                  {t('storefrontW1.priceRange')}
                 </h4>
                 <div className="space-y-1.5">
                   {[
-                    { id: 'all', label: t('ecommerce.catalog.priceAll', 'Tất cả mức giá') },
-                    { id: 'under-600', label: t('ecommerce.catalog.priceUnder600', 'Dưới 600.000 ₫') },
-                    { id: '600-1000', label: t('ecommerce.catalog.price600To1000', '600k - 1.000.000 ₫') },
-                    { id: 'above-1000', label: t('ecommerce.catalog.priceAbove1000', 'Trên 1.000.000 ₫') },
+                    { id: 'all', label: t('storefrontW1.priceAll') },
+                    { id: 'under-600', label: t('storefrontW1.priceUnder600') },
+                    { id: '600-1000', label: t('storefrontW1.price600To1000') },
+                    { id: 'above-1000', label: t('storefrontW1.priceAbove1000') },
                   ].map((p) => (
                     <label
                       key={p.id}
@@ -2307,7 +2272,7 @@ export const FashionStoreHome: React.FC = () => {
             {/* PERSONALIZED FIT PICKS: Strictly shown ONLY after customer has measured/saved 3D body profile */}
             {isAuthenticated && hasBodyProfile && personalizedPicks.length > 0 && (
               <section
-                aria-label={locale === 'en' ? 'Recommended for your body profile' : 'Gợi ý riêng theo số đo mới của bạn'}
+                aria-label={t('storefrontW1.personalizedAria')}
                 className="rounded-3xl bg-white border-2 border-[#E5D3B3] p-4 sm:p-5 shadow-sm space-y-4"
               >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100">
@@ -2316,23 +2281,29 @@ export const FashionStoreHome: React.FC = () => {
                       <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#14171C] text-[#F5EBD8] text-[10px] font-black uppercase tracking-wider">
                         <Sparkles size={11} />
                         <span>
-                          {locale === 'en' ? 'Matched To Your Latest Scan' : 'Gợi Ý Riêng Theo Số Đo Của Bạn'}
+                          {t('storefrontW1.personalizedBadge')}
                         </span>
                       </span>
                       <span className="text-[11px] font-mono font-bold text-slate-600">
-                        {userBody.height_cm}cm · {userBody.weight_kg}kg · {locale === 'en' ? 'Chest' : 'Ngực'} {userBody.chest_cm} · {locale === 'en' ? 'Waist' : 'Eo'} {userBody.waist_cm}
+                        {t('storefrontW1.personalizedStats', {
+                          height: userBody.height_cm,
+                          weight: userBody.weight_kg,
+                          chest: userBody.chest_cm,
+                          waist: userBody.waist_cm,
+                        })}
                       </span>
                     </div>
                     {personalSizeSummary && (
                       <p className="text-xs text-slate-600 font-medium mt-1.5 flex items-center gap-2 flex-wrap">
-                        <span>{locale === 'en' ? 'Recommended sizes:' : 'Cỡ đề xuất cho dáng bạn:'}</span>
+                        <span>{t('storefrontW1.recommendedSizesLabel')}</span>
                         <strong className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-800 border border-blue-200 font-mono text-[11px]">
-                          {locale === 'en' ? `Topwear ${personalSizeSummary.topwear.asia}` : `Áo cỡ ${personalSizeSummary.topwear.asia}`}
+                          {t('storefrontW1.recommendedTopwear', { size: personalSizeSummary.topwear.asia })}
                         </strong>
                         <strong className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 font-mono text-[11px]">
-                          {locale === 'en'
-                            ? `Pants ${personalSizeSummary.bottomwear.asia} (${personalSizeSummary.bottomwear.waist_inches}W)`
-                            : `Quần cỡ ${personalSizeSummary.bottomwear.asia} (Số ${personalSizeSummary.bottomwear.waist_inches})`}
+                          {t('storefrontW1.recommendedBottomwear', {
+                            size: personalSizeSummary.bottomwear.asia,
+                            waistInches: personalSizeSummary.bottomwear.waist_inches,
+                          })}
                         </strong>
                       </p>
                     )}
@@ -2343,7 +2314,7 @@ export const FashionStoreHome: React.FC = () => {
                     className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-600 hover:text-blue-700 hover:underline shrink-0"
                   >
                     <Camera size={13} />
-                    <span>{locale === 'en' ? 'Re-scan 3D' : 'Đo lại 3D'}</span>
+                    <span>{t('storefrontW1.rescan3dLink')}</span>
                     <ChevronRight size={13} />
                   </Link>
                 </div>
@@ -2405,7 +2376,7 @@ export const FashionStoreHome: React.FC = () => {
             <div className="bg-white rounded-2xl border border-slate-200 px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-2xs">
               <div className="flex items-center gap-2.5 flex-wrap">
                 <span className="text-xs font-bold text-slate-800">
-                  {t('ecommerce.catalog.showingResults', 'Hiển thị {count} trang phục').replace('{count}', String(filteredProducts.length))}
+                  {t('storefrontW1.showingResults', { count: filteredProducts.length })}
                 </span>
                 {isAuthenticated && hasBodyProfile && (
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
@@ -2414,7 +2385,7 @@ export const FashionStoreHome: React.FC = () => {
                 )}
                 {searchQuery && (
                   <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-blue-50 border border-blue-200 text-xs font-bold text-blue-800">
-                    <span>{t('ecommerce.catalog.searchingFor', 'Từ khóa:')} "{searchQuery}"</span>
+                    <span>{t('storefrontW1.searchingFor')} "{searchQuery}"</span>
                     <button
                       type="button"
                       onClick={() => setSearchQuery('')}
@@ -2433,7 +2404,7 @@ export const FashionStoreHome: React.FC = () => {
                     onClick={handleResetAllFilters}
                     className="hidden sm:inline-flex text-xs font-bold text-rose-600 hover:underline cursor-pointer mr-1"
                   >
-                    {t('ecommerce.catalog.resetFilters', 'Xóa bộ lọc')} ({activeFilterCount})
+                    {t('storefrontW1.clearFiltersCount', { count: activeFilterCount })}
                   </button>
                 )}
                 <select
@@ -2441,10 +2412,10 @@ export const FashionStoreHome: React.FC = () => {
                   onChange={(e) => setSortBy(e.target.value)}
                   className="py-1.5 px-3 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-800 focus:outline-none focus:border-blue-600 cursor-pointer"
                 >
-                  <option value="default">{t('ecommerce.catalog.sortDefault', 'Sắp xếp: Mặc định')}</option>
-                  <option value="fit-desc">{t('ecommerce.catalog.sortFitDesc', 'Độ vừa AI cao nhất')}</option>
-                  <option value="price-asc">{t('ecommerce.catalog.sortPriceAsc', 'Giá: Thấp đến Cao')}</option>
-                  <option value="price-desc">{t('ecommerce.catalog.sortPriceDesc', 'Giá: Cao đến Thấp')}</option>
+                  <option value="default">{t('storefrontW1.sortDefault')}</option>
+                  <option value="fit-desc">{t('storefrontW1.sortFitDesc')}</option>
+                  <option value="price-asc">{t('storefrontW1.sortPriceAsc')}</option>
+                  <option value="price-desc">{t('storefrontW1.sortPriceDesc')}</option>
                 </select>
               </div>
             </div>
@@ -2454,17 +2425,17 @@ export const FashionStoreHome: React.FC = () => {
               <div className="text-center py-20 bg-white rounded-2xl border border-slate-200 p-8 space-y-3">
                 <SlidersHorizontal size={36} className="mx-auto text-slate-300" />
                 <h3 className="text-base font-extrabold text-slate-900">
-                  {t('ecommerce.catalog.emptyTitle', 'Không tìm thấy sản phẩm phù hợp')}
+                  {t('storefrontW1.emptyTitle')}
                 </h3>
                 <p className="text-xs text-slate-600 max-w-sm mx-auto font-medium">
-                  {t('ecommerce.catalog.emptyDesc', 'Thử tắt bộ lọc hoặc tìm kiếm từ khóa khác.')}
+                  {t('storefrontW1.emptyDesc')}
                 </p>
                 <button
                   type="button"
                   onClick={handleResetAllFilters}
                   className="mt-2 px-4 py-2 rounded-xl bg-[#14171C] text-white text-xs font-bold hover:bg-black cursor-pointer"
                 >
-                  {t('ecommerce.catalog.resetAllFilters', 'Đặt lại tất cả bộ lọc')}
+                  {t('storefrontW1.resetAllFilters')}
                 </button>
               </div>
             ) : (
@@ -2532,7 +2503,7 @@ export const FashionStoreHome: React.FC = () => {
                           <Link
                             to={`/stores/${encodeURIComponent(product.brand_name)}`}
                             onClick={(e) => e.stopPropagation()}
-                            title={`Xem gian hàng & đánh giá ${product.brand_name}`}
+                            title={t('storefrontW1.viewStoreTitle', { brand: product.brand_name })}
                             className="pointer-events-auto px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider bg-white/95 hover:bg-blue-50 text-slate-900 hover:text-blue-700 shadow-2xs border border-slate-200/80 transition-colors"
                           >
                             {product.brand_name}
@@ -2553,7 +2524,7 @@ export const FashionStoreHome: React.FC = () => {
                               }`}
                             >
                               <Sparkles size={10} />
-                              <span>{fit.match_percentage}% {t('ecommerce.catalog.fitMatch', 'Vừa')}</span>
+                              <span>{fit.match_percentage}% {t('storefrontW1.fitMatchWord')}</span>
                             </div>
                           ) : (
                             <div className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#14171C]/85 text-white backdrop-blur flex items-center gap-1 border border-white/15">
@@ -2581,7 +2552,7 @@ export const FashionStoreHome: React.FC = () => {
                           >
                             <Star size={11} className="fill-amber-400 text-amber-400" />
                             <span className="font-bold text-slate-800">{(product.rating || 5).toFixed(1)}</span>
-                            <span className="text-slate-400">({product.reviews_count || 0} đánh giá)</span>
+                            <span className="text-slate-400">({t('storefrontW1.reviewsCount', { count: product.reviews_count || 0 })})</span>
                           </button>
 
                           {/* Price + Color Swatch Dots Row */}
@@ -2636,13 +2607,13 @@ export const FashionStoreHome: React.FC = () => {
                         <div
                           onClick={() => handleOpenAnalysis(product)}
                           className="px-2.5 py-2 rounded-xl bg-slate-50 hover:bg-blue-50/70 border border-slate-200/80 hover:border-blue-200 text-[11px] transition-colors cursor-pointer flex items-center justify-between gap-2"
-                          title={t('ecommerce.catalog.viewAnalysis', 'Xem Phân Tích Độ Vừa 3D')}
+                          title={t('storefrontW1.viewAnalysisTitle')}
                         >
                           {isAuthenticated && hasBodyProfile ? (
                             <>
                               <span className="text-slate-700 font-medium truncate">
                                 <strong className="text-blue-700 font-mono">
-                                  {locale === 'en' ? `Best: ${fit.recommended_size}` : `Gợi ý số đo: ${fit.recommended_size}`}
+                                  {t('storefrontW1.bestSizeLabel', { size: fit.recommended_size })}
                                 </strong>
                                 {' · '}
                                 {locale === 'en' && fit.advisor_advice_en ? fit.advisor_advice_en : fit.advisor_advice_vi}
@@ -2653,8 +2624,8 @@ export const FashionStoreHome: React.FC = () => {
                             <>
                               <span className="text-slate-600 font-semibold truncate">
                                 {!isAuthenticated
-                                  ? (locale === 'en' ? 'Sign in for AI size advice' : 'Đăng nhập để gợi ý size chuẩn')
-                                  : (locale === 'en' ? 'Add body profile for AI size' : 'Cập nhật số đo để gợi ý size')}
+                                  ? t('storefrontW1.signInForAdvice')
+                                  : t('storefrontW1.addProfileForAdvice')}
                               </span>
                               <ChevronRight size={13} className="text-slate-400 flex-shrink-0" />
                             </>
@@ -2666,11 +2637,11 @@ export const FashionStoreHome: React.FC = () => {
                           <div className="space-y-1">
                             <div className="flex items-center justify-between text-[10px]">
                               <span className="font-bold text-slate-500 uppercase tracking-wider">
-                                {locale === 'en' ? 'Size' : 'Chọn size'}
+                                {t('storefrontW1.pickSizeLabel')}
                               </span>
                               {isAuthenticated && hasBodyProfile && (
                                 <span className="font-semibold text-emerald-700">
-                                  ★ {locale === 'en' ? `AI fit: ${fit.recommended_size}` : `Hợp dáng: ${fit.recommended_size}`}
+                                  ★ {t('storefrontW1.aiFitSizeLabel', { size: fit.recommended_size })}
                                 </span>
                               )}
                             </div>
@@ -2697,8 +2668,8 @@ export const FashionStoreHome: React.FC = () => {
                                     }`}
                                     title={
                                       isRec
-                                        ? `Size ${sv.size_label} (Gợi ý từ số đo 3D của bạn)`
-                                        : `Chọn size ${sv.size_label}`
+                                        ? t('storefrontW1.recSizeTooltip', { size: sv.size_label })
+                                        : t('storefrontW1.chooseSizeTooltip', { size: sv.size_label })
                                     }
                                   >
                                     {sv.size_label}{isRec ? '★' : ''}
@@ -2716,7 +2687,7 @@ export const FashionStoreHome: React.FC = () => {
                               type="button"
                               onClick={() => handleOpenAnalysis(product)}
                               className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors cursor-pointer"
-                              title={t('ecommerce.catalog.viewAnalysis', 'Phân tích độ vừa 3D')}
+                              title={t('storefrontW1.viewAnalysisShortTitle')}
                             >
                               <Ruler size={14} className="text-blue-600" />
                             </button>
@@ -2724,7 +2695,7 @@ export const FashionStoreHome: React.FC = () => {
                               type="button"
                               onClick={() => handleOpenVirtualStudio(product)}
                               className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors cursor-pointer"
-                              title={t('ecommerce.sidebar.virtualTryOn', 'Thử đồ ảo 3D (VELL Studio)')}
+                              title={t('storefrontW1.tryInStudioTitle')}
                             >
                               <Sparkles size={14} className="text-purple-600" />
                             </button>
@@ -2735,22 +2706,20 @@ export const FashionStoreHome: React.FC = () => {
                               type="button"
                               onClick={() => handleAddToCart(product, cardActiveVariant, false)}
                               className="py-2 px-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 active:scale-95 text-[#14171C] border border-slate-300 text-[11px] font-bold transition-all duration-200 flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
-                              title={locale === 'en' ? `Save Size ${cardActiveVariant.size_label} to Cart` : `Lưu Size ${cardActiveVariant.size_label} vào Giỏ hàng`}
+                              title={t('storefrontW1.saveSizeToCartTitle', { size: cardActiveVariant.size_label })}
                             >
                               <Plus size={12} />
-                              <span>{locale === 'en' ? 'Cart' : 'Giỏ'}</span>
+                              <span>{t('storefrontW1.cartBtnShort')}</span>
                             </button>
                             <button
                               type="button"
                               onClick={() => handleQuickBuy(product, cardActiveVariant)}
                               className="flex-1 py-2 px-2.5 rounded-xl bg-[#14171C] hover:bg-blue-600 active:scale-95 text-white text-[11px] font-bold transition-all duration-200 flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
-                              title={locale === 'en' ? `Quick Buy Size ${cardActiveVariant.size_label}` : `Mua nhanh ngay Size ${cardActiveVariant.size_label}`}
+                              title={t('storefrontW1.quickBuySizeTitle', { size: cardActiveVariant.size_label })}
                             >
                               <ShoppingBag size={12} className="text-white" />
                               <span>
-                                {locale === 'en'
-                                  ? `Buy ${cardActiveVariant.size_label}`
-                                  : `Mua (${cardActiveVariant.size_label})`}
+                                {t('storefrontW1.buySizeShort', { size: cardActiveVariant.size_label })}
                               </span>
                             </button>
                           </div>
@@ -2786,7 +2755,7 @@ export const FashionStoreHome: React.FC = () => {
           className="flex flex-col items-center gap-1 text-[10px] font-medium text-stone-600 hover:text-blue-600 min-w-[50px] min-h-[44px] justify-center bg-transparent border-0 cursor-pointer"
         >
           <Scissors size={18} />
-          <span>{t('ecommerce.mobileNav.explore', 'Khám phá')}</span>
+          <span>{t('storefrontW1.mobileExplore')}</span>
         </button>
 
         <button
@@ -2795,7 +2764,7 @@ export const FashionStoreHome: React.FC = () => {
           className="flex flex-col items-center gap-1 text-[10px] font-medium text-stone-600 hover:text-blue-600 min-w-[50px] min-h-[44px] justify-center bg-transparent border-0 cursor-pointer"
         >
           <Ruler size={18} />
-          <span>{t('ecommerce.mobileNav.measurements', 'Số đo')}</span>
+          <span>{t('storefrontW1.mobileMeasurements')}</span>
         </button>
 
         {/* Central Floating Action Button: 3D Camera Scan */}
@@ -2810,19 +2779,14 @@ export const FashionStoreHome: React.FC = () => {
             <Camera size={22} className="text-white" />
           </div>
           <span className="text-[9px] font-bold text-blue-700 mt-1">
-            {t('ecommerce.mobileNav.scan3d', 'Quét 3D')}
+            {t('storefrontW1.mobileScan3d')}
           </span>
         </a>
 
         <button
           type="button"
           onClick={() => {
-            if (
-              !requireAuthenticatedAction(
-                'Vui lòng đăng nhập để xem giỏ hàng và thanh toán.',
-                'Please sign in to access your cart and checkout.'
-              )
-            ) {
+            if (!requireAuthenticatedAction('storefrontW1.signInRequiredCartOpen')) {
               return;
             }
             setIsCartOpen(true);
@@ -2830,7 +2794,7 @@ export const FashionStoreHome: React.FC = () => {
           className="relative flex flex-col items-center gap-1 text-[10px] font-medium text-stone-600 hover:text-blue-600 min-w-[50px] min-h-[44px] justify-center bg-transparent border-0 cursor-pointer"
         >
           <ShoppingBag size={18} />
-          <span>{t('ecommerce.mobileNav.cart', 'Giỏ hàng')}</span>
+          <span>{t('storefrontW1.mobileCart')}</span>
           {totalCartCount > 0 && (
             <span className="absolute top-1 right-2 w-4 h-4 rounded-full bg-blue-600 text-white text-[9px] font-bold flex items-center justify-center">
               {totalCartCount}
@@ -2848,7 +2812,7 @@ export const FashionStoreHome: React.FC = () => {
             className="flex flex-col items-center gap-1 text-[10px] font-medium text-stone-600 hover:text-blue-600 min-w-[50px] min-h-[44px] justify-center bg-transparent border-0 cursor-pointer"
           >
             <UserIcon size={18} />
-            <span>{t('ecommerce.mobileNav.profile', 'Hồ sơ')}</span>
+            <span>{t('storefrontW1.mobileProfile')}</span>
           </button>
         ) : (
           <button
@@ -2857,7 +2821,7 @@ export const FashionStoreHome: React.FC = () => {
             className="flex flex-col items-center gap-1 text-[10px] font-medium text-stone-600 hover:text-blue-600 min-w-[50px] min-h-[44px] justify-center bg-transparent border-0 cursor-pointer"
           >
             <LogIn size={18} />
-            <span>{t('ecommerce.mobileNav.login', 'Đăng nhập')}</span>
+            <span>{t('storefrontW1.mobileLogin')}</span>
           </button>
         )}
       </nav>
@@ -2878,7 +2842,7 @@ export const FashionStoreHome: React.FC = () => {
         userBody={userBody}
         hasBodyProfile={hasBodyProfile}
         fitResult={
-          analysisProduct ? calculateProductFit(userBody, analysisProduct) : null
+          analysisProduct ? calculateProductFit(userBody, analysisProduct, easePref) : null
         }
         onSelectSize={(v) => setAnalysisVariant(v)}
         onAddToCart={() => {
@@ -2923,8 +2887,11 @@ export const FashionStoreHome: React.FC = () => {
                 if (delta > 0 && nextQ > maxStock) {
                   showGlobalToast({
                     type: 'info',
-                    title: locale === 'en' ? 'Stock Limit Reached' : 'Đã đạt tối đa tồn kho',
-                    message: `Size ${i.variant.size_label} hiện chỉ còn ${maxStock} sản phẩm.`,
+                    title: t('storefrontW1.stockLimitReachedTitle'),
+                    message: t('storefrontW1.stockLimitReachedMsg', {
+                      size: i.variant.size_label,
+                      stock: maxStock,
+                    }),
                   });
                   return { ...i, quantity: maxStock };
                 }
@@ -3016,8 +2983,8 @@ export const FashionStoreHome: React.FC = () => {
           if (!matchedVariant) {
             showGlobalToast({
               type: 'error',
-              title: 'Không thể thêm vào giỏ',
-              message: 'Sản phẩm hiện không còn biến thể khả dụng.',
+              title: t('storefrontW1.cannotAddCartTitle'),
+              message: t('storefrontW1.cannotAddCartNoVariant'),
             });
             return;
           }
@@ -3044,7 +3011,7 @@ export const FashionStoreHome: React.FC = () => {
             fabric_material: 'Silk & Cashmere Couture',
             stretch_type: 'Co giãn nhẹ (2-3%)',
             image_url: 'https://images.unsplash.com/photo-1539109136881-3be0616acf4b?auto=format&fit=crop&w=800&q=80',
-            description: 'Trang phục couture từ bộ sưu tập Runway Maison Vell SS27',
+            description: t('storefrontW1.runwayPieceDesc'),
             rating: 5.0,
             reviews_count: 24,
             variants: [
@@ -3076,7 +3043,7 @@ export const FashionStoreHome: React.FC = () => {
         isOpen={isThermalSlipOpen}
         onClose={() => setIsThermalSlipOpen(false)}
         userBody={userBody}
-        userName={isAuthenticated ? (currentUser?.full_name || currentUser?.email || 'Khách FitVision 3D') : 'Khách Thử Nghiệm'}
+        userName={isAuthenticated ? (currentUser?.full_name || currentUser?.email || t('storefrontW1.guestFitVision')) : t('storefrontW1.guestTrial')}
       />
 
       {/* Customer Profile & Merchant Onboarding Modal (Hồ Sơ Khách Hàng Đầy Đủ) */}
@@ -3103,7 +3070,7 @@ export const FashionStoreHome: React.FC = () => {
         userBody={userBody}
         hasBodyProfile={hasBodyProfile}
         userRole={userRole}
-        userName={currentUser?.full_name || currentUser?.email || 'Khách FitVision 3D'}
+        userName={currentUser?.full_name || currentUser?.email || t('storefrontW1.guestFitVision')}
         avatarUrl={currentUser?.avatar_url || undefined}
         onOpenVellStudio={handleOpenVirtualStudio}
         onOpenMaisonRunway={handleOpenVirtualStudio}

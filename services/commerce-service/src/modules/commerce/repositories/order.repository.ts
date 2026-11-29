@@ -17,6 +17,7 @@ import {
   matchVariantIndex,
 } from './commerce.shared.js';
 import { membershipRepository } from './membership.repository.js';
+import { authInternalClient } from '../../../services/internalClients.js';
 
 export const orderRepository = {
   async listOrdersForActor(actor: { sub: string; role: string }) {
@@ -502,17 +503,19 @@ export const orderRepository = {
     actor: { sub: string; role: string }
   ) {
     await ensureCommerceTablesAndSeed();
-    const client = await pool.connect();
 
+    // Phase 1: Validate permissions, state transitions, and reserve 'refund_pending' BEFORE external PayPal Refund HTTP call
+    let pendingRefundMeta: { captureId: string; amountUsd: number } | null = null;
+    const preClient = await pool.connect();
     try {
-      await client.query('BEGIN');
-      const orderRes = await client.query(
+      await preClient.query('BEGIN');
+      const orderRes = await preClient.query(
         `SELECT * FROM orders WHERE id = $1 FOR UPDATE`,
         [orderId]
       );
       const existing = orderRes.rows[0];
       if (!existing) {
-        await client.query('ROLLBACK');
+        await preClient.query('ROLLBACK');
         return null;
       }
 
@@ -527,7 +530,7 @@ export const orderRepository = {
           throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Đơn hàng đang cắt may hoặc giao hàng, không thể hủy.');
         }
       } else if (actor.role === 'SHOP_OWNER') {
-        const shopRows = await client.query<{ id: string; shop_name: string }>(
+        const shopRows = await preClient.query<{ id: string; shop_name: string }>(
           'SELECT id, shop_name FROM shops WHERE owner_id = $1 LIMIT 1',
           [actor.sub]
         );
@@ -539,6 +542,15 @@ export const orderRepository = {
         if (!ownsOrder) {
           throw new AppError(403, ErrorCode.FORBIDDEN_INSUFFICIENT_PERMISSIONS, 'Bạn không có quyền cập nhật đơn hàng của gian hàng khác.');
         }
+      }
+
+      // Block concurrent operations while an external PayPal refund is in flight (Critical #2 guard)
+      if (existing.payment_status === 'refund_pending') {
+        throw new AppError(
+          409,
+          ErrorCode.VALIDATION_FAILED,
+          'Đơn hàng đang trong quá trình xử lý hoàn tiền PayPal, vui lòng đợi giây lát.'
+        );
       }
 
       if (
@@ -563,7 +575,13 @@ export const orderRepository = {
         }
       }
 
-      if (nextStatus === 'cancelled' && existing.status !== 'cancelled' && existing.payment_status === 'paid' && existing.payment_method === 'paypal') {
+      const needsPayPalRefund =
+        nextStatus === 'cancelled' &&
+        existing.status !== 'cancelled' &&
+        existing.payment_status === 'paid' &&
+        existing.payment_method === 'paypal';
+
+      if (needsPayPalRefund) {
         if (['PAID_OUT', 'PROCESSING'].includes(String(existing.payout_status || ''))) {
           throw new AppError(
             409,
@@ -574,10 +592,61 @@ export const orderRepository = {
         if (!existing.paypal_capture_id) {
           throw new AppError(409, ErrorCode.VALIDATION_FAILED, 'Không tìm thấy mã giao dịch PayPal Capture để hoàn tiền.');
         }
-        await paypalService.refundCapture(
-          String(existing.paypal_capture_id),
-          `Hoàn tiền hủy đơn hàng ${orderId}`
+        const rate = Number(existing.exchange_rate_vnd || env.PAYPAL_VND_RATE);
+        const refundAmountUsd =
+          existing.paid_amount_usd != null && Number(existing.paid_amount_usd) > 0
+            ? Number(existing.paid_amount_usd)
+            : convertVndToUsd(Number(existing.total_amount || 0), rate);
+
+        // Mark refund_pending so concurrent payout/cancel requests cannot race while DB lock is released
+        await preClient.query(
+          `UPDATE orders SET payment_status = 'refund_pending', updated_at = NOW() WHERE id = $1`,
+          [orderId]
         );
+        pendingRefundMeta = {
+          captureId: String(existing.paypal_capture_id),
+          amountUsd: refundAmountUsd,
+        };
+      }
+      await preClient.query('COMMIT');
+    } catch (err) {
+      await preClient.query('ROLLBACK');
+      throw err;
+    } finally {
+      preClient.release();
+    }
+
+    // Phase 2: Execute partial PayPal refund OUTSIDE DB lock; restore 'paid' if PayPal rejects
+    if (pendingRefundMeta) {
+      try {
+        await paypalService.refundCapture({
+          captureId: pendingRefundMeta.captureId,
+          orderId,
+          amountUsd: pendingRefundMeta.amountUsd,
+          noteToPayer: `Hoàn tiền hủy đơn hàng ${orderId}`,
+        });
+      } catch (refundErr) {
+        await query(
+          `UPDATE orders SET payment_status = 'paid', updated_at = NOW()
+           WHERE id = $1 AND payment_status = 'refund_pending'`,
+          [orderId]
+        ).catch(() => undefined);
+        throw refundErr;
+      }
+    }
+
+    // Phase 3: Atomically restore variant stock & commit final order status
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const orderRes = await client.query(
+        `SELECT * FROM orders WHERE id = $1 FOR UPDATE`,
+        [orderId]
+      );
+      const existing = orderRes.rows[0];
+      if (!existing) {
+        await client.query('ROLLBACK');
+        return null;
       }
 
       if (nextStatus === 'cancelled' && existing.status !== 'cancelled' && Array.isArray(existing.items)) {
@@ -610,8 +679,7 @@ export const orderRepository = {
         }
       }
 
-      const isPayPalRefundedOnCancel =
-        nextStatus === 'cancelled' && existing.payment_status === 'paid' && existing.payment_method === 'paypal';
+      const isPayPalRefundedOnCancel = Boolean(pendingRefundMeta);
       const updRes = await client.query(
         `UPDATE orders
          SET status = $2::varchar,
@@ -645,6 +713,99 @@ export const orderRepository = {
     } finally {
       client.release();
     }
+  },
+
+  async getOrderCustomerRefundBank(
+    orderId: string,
+    actor: { sub: string; role: string }
+  ) {
+    await ensureCommerceTablesAndSeed();
+
+    if (actor.role !== 'ADMIN' && actor.role !== 'SHOP_OWNER') {
+      throw new AppError(
+        403,
+        ErrorCode.FORBIDDEN_INSUFFICIENT_PERMISSIONS,
+        'Chỉ Quản trị viên hoặc Chủ Shop mới có quyền xem tài khoản hoàn tiền của khách hàng.'
+      );
+    }
+
+    const orderRows = await query<{
+      id: string;
+      customer_id: string;
+      customer_name: string;
+      shop_id: string | null;
+      store_name: string | null;
+      items: any[];
+      status: string;
+      payment_status: string;
+      total_amount: number;
+    }>(
+      `SELECT id, customer_id, customer_name, shop_id, store_name, items, status, payment_status, total_amount
+       FROM orders
+       WHERE id = $1
+       LIMIT 1`,
+      [orderId]
+    );
+
+    const order = orderRows[0];
+    if (!order) {
+      throw new AppError(404, ErrorCode.RESOURCE_NOT_FOUND, 'Không tìm thấy đơn hàng.');
+    }
+
+    if (actor.role === 'SHOP_OWNER') {
+      const shopRows = await query<{ id: string; shop_name: string; status: string }>(
+        'SELECT id, shop_name, status FROM shops WHERE owner_id = $1 LIMIT 1',
+        [actor.sub]
+      );
+      const shop = shopRows[0];
+      const itemBrands = Array.isArray(order.items)
+        ? order.items.map((el: any) => String(el?.product?.brand_name || '').toLowerCase())
+        : [];
+      const ownsOrder =
+        shop &&
+        shop.status === 'APPROVED' &&
+        (order.shop_id === shop.id ||
+          String(order.store_name || '').toLowerCase() === shop.shop_name.toLowerCase() ||
+          itemBrands.includes(shop.shop_name.toLowerCase()));
+
+      if (!ownsOrder) {
+        throw new AppError(
+          403,
+          ErrorCode.FORBIDDEN_INSUFFICIENT_PERMISSIONS,
+          'Bạn không có quyền xem tài khoản hoàn tiền của đơn hàng thuộc gian hàng khác.'
+        );
+      }
+    }
+
+    const isRefundEligibleOrder =
+      order.status === 'cancelled' ||
+      order.payment_status === 'refunded' ||
+      order.payment_status === 'refund_pending';
+
+    let refundBank: {
+      bankCode: string;
+      bankName: string;
+      accountNumber: string;
+      accountHolderName: string;
+      linkedAt: string;
+    } | null = null;
+    if (
+      (actor.role === 'ADMIN' || isRefundEligibleOrder) &&
+      order.customer_id &&
+      /^[0-9a-f-]{36}$/i.test(String(order.customer_id))
+    ) {
+      refundBank = await authInternalClient.getUserRefundBank(order.customer_id).catch(() => null);
+    }
+
+    return {
+      orderId: order.id,
+      customerId: order.customer_id,
+      customerName: order.customer_name,
+      orderStatus: order.status,
+      paymentStatus: order.payment_status,
+      totalAmount: Number(order.total_amount || 0),
+      refundBank,
+    };
   },
 };
 

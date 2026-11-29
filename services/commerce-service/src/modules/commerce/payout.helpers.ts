@@ -213,3 +213,22 @@ export function extractPayPalErrorReason(errors: any): string | null {
   }
   return null;
 }
+
+export function extractPayPalCaptureIdFromWebhookEvent(eventType: string, resource: any): string | null {
+  const cleanType = String(eventType || '').trim().toUpperCase();
+  if (cleanType === 'PAYMENT.CAPTURE.REVERSED') {
+    const id = String(resource?.id || '').trim();
+    return id || null;
+  }
+  if (cleanType === 'PAYMENT.CAPTURE.REFUNDED') {
+    const relatedCaptureId = String(resource?.supplementary_data?.related_ids?.capture_id || '').trim();
+    if (relatedCaptureId) return relatedCaptureId;
+    const links = Array.isArray(resource?.links) ? resource.links : [];
+    const upLink = links.find((l: any) => String(l?.rel || '').toLowerCase() === 'up' && typeof l?.href === 'string');
+    if (upLink?.href) {
+      const match = String(upLink.href).match(/\/captures\/([^/?#]+)/i);
+      if (match?.[1]) return decodeURIComponent(match[1]);
+    }
+  }
+  return null;
+}

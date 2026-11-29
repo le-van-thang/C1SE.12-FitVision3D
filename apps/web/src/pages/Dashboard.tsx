@@ -143,8 +143,8 @@ export const Dashboard: React.FC = () => {
       if (normalizedHeight < 100 || normalizedHeight > 250 || normalizedWeight < 30 || normalizedWeight > 250) {
         showGlobalToast({
           type: "error",
-          title: "Thông số chiều cao / cân nặng chưa hợp lệ",
-          message: "Vui lòng nhập chiều cao từ 100–250 cm (hoặc 1.0–2.5 m) và cân nặng từ 30–250 kg.",
+          title: t("studioW3.invalidBioTitle"),
+          message: t("studioW3.invalidBioMsg"),
         });
         return;
       }
@@ -269,11 +269,11 @@ export const Dashboard: React.FC = () => {
         console.error("Lỗi trích xuất đo đạc:", err);
         showGlobalToast({
           type: "error",
-          title: "Không thể phân tích ảnh 3D",
+          title: t("studioW3.scanErrorTitle"),
           message:
             err instanceof Error
               ? err.message
-              : "Dịch vụ AI xử lý hình ảnh hiện đang bận. Vui lòng thử lại sau ít phút.",
+              : t("studioW3.scanErrorFallback"),
         });
       } finally {
         setProcessing(false);

@@ -4,6 +4,7 @@
  * Strict compliance with 01-auth-contract-rules & 02-security-anti-spam-rules
  * ============================================================
  */
+import { translate } from '../i18n/translate.js';
 
 /**
  * Danh sách đen các nhà cung cấp email tạm thời / email ảo / email 10 phút (Đồng bộ với Backend)
@@ -273,13 +274,13 @@ export function validateEmail(
   const email = (rawEmail || '').trim().toLowerCase();
 
   if (!email) {
-    return { valid: false, error: 'Email không được để trống.', code: 'EMAIL_REQUIRED' };
+    return { valid: false, error: translate('validationW3.emailRequired'), code: 'EMAIL_REQUIRED' };
   }
 
   if (/\s/.test(email)) {
     return {
       valid: false,
-      error: 'Email không được chứa khoảng trắng.',
+      error: translate('validationW3.emailNoSpaces'),
       code: 'EMAIL_INVALID',
     };
   }
@@ -287,20 +288,20 @@ export function validateEmail(
   if (/[^\x00-\x7F]/.test(email)) {
     return {
       valid: false,
-      error: 'Email không được chứa chữ tiếng Việt có dấu hoặc ký tự đặc biệt ngoài chuẩn quốc tế.',
+      error: translate('validationW3.emailAsciiOnly'),
       code: 'EMAIL_INVALID',
     };
   }
 
   if (email.length > 254) {
-    return { valid: false, error: 'Email vượt quá độ dài tối đa (254 ký tự).', code: 'EMAIL_TOO_LONG' };
+    return { valid: false, error: translate('validationW3.emailTooLong'), code: 'EMAIL_TOO_LONG' };
   }
 
   const parts = email.split('@');
   if (parts.length !== 2 || !parts[0] || !parts[1]) {
     return {
       valid: false,
-      error: 'Email phải gồm đúng 1 ký tự @ (ví dụ: ten@gmail.com).',
+      error: translate('validationW3.emailSingleAt'),
       code: 'EMAIL_INVALID',
     };
   }
@@ -310,7 +311,7 @@ export function validateEmail(
   if (localPart.startsWith('.') || localPart.endsWith('.') || localPart.includes('..')) {
     return {
       valid: false,
-      error: 'Phần tên trước @ không được bắt đầu/kết thúc bằng dấu chấm hoặc có hai dấu chấm liền nhau.',
+      error: translate('validationW3.emailLocalDots'),
       code: 'EMAIL_INVALID',
     };
   }
@@ -318,20 +319,20 @@ export function validateEmail(
   if (domain.startsWith('.') || domain.endsWith('.') || domain.includes('..') || !domain.includes('.')) {
     return {
       valid: false,
-      error: 'Tên miền email chưa hợp lệ (ví dụ đúng: gmail.com, outlook.com).',
+      error: translate('validationW3.emailDomainInvalid'),
       code: 'EMAIL_INVALID',
     };
   }
 
   if (!EMAIL_REGEX.test(email)) {
-    return { valid: false, error: 'Định dạng email không hợp lệ.', code: 'EMAIL_INVALID' };
+    return { valid: false, error: translate('validationW3.emailFormatInvalid'), code: 'EMAIL_INVALID' };
   }
 
   const tld = domain.split('.').pop() || '';
   if (tld.length < 2 || /^\d+$/.test(tld)) {
     return {
       valid: false,
-      error: 'Đuôi tên miền email không hợp lệ (ví dụ: .com, .vn, .edu.vn).',
+      error: translate('validationW3.emailTldInvalid'),
       code: 'EMAIL_INVALID',
     };
   }
@@ -339,7 +340,7 @@ export function validateEmail(
   if (isDisposableEmailDomain(domain)) {
     return {
       valid: false,
-      error: 'Không chấp nhận dịch vụ email tạm thời / email 10 phút (rác) để đăng ký.',
+      error: translate('validationW3.emailDisposable'),
       code: 'AUTH_DISPOSABLE_EMAIL',
     };
   }
@@ -348,7 +349,7 @@ export function validateEmail(
   if (typoSuggestion) {
     return {
       valid: false,
-      error: `Tên miền "${domain}" có vẻ bị gõ nhầm. Có phải bạn muốn dùng @${typoSuggestion}?`,
+      error: translate('validationW3.emailDomainTypo', { domain, suggestion: typoSuggestion }),
       code: 'EMAIL_DOMAIN_TYPO',
       suggestion: `${localPart}@${typoSuggestion}`,
     };
@@ -357,7 +358,7 @@ export function validateEmail(
   if (INVALID_TYPO_TLDS.has(tld)) {
     return {
       valid: false,
-      error: `Đuôi ".${tld}" không hợp lệ (thường do gõ nhầm từ .com).`,
+      error: translate('validationW3.emailTldTypo', { tld }),
       code: 'EMAIL_DOMAIN_TYPO',
     };
   }
@@ -368,7 +369,7 @@ export function validateEmail(
     if (!baseName || !/^[a-z0-9.]+$/.test(baseName)) {
       return {
         valid: false,
-        error: 'Tên tài khoản Gmail chỉ được dùng chữ cái không dấu (a-z), số (0-9) và dấu chấm (.).',
+        error: translate('validationW3.emailGmailChars'),
         code: 'EMAIL_GMAIL_INVALID',
       };
     }
@@ -376,7 +377,7 @@ export function validateEmail(
     if (strippedDots.length < 6 || strippedDots.length > 30) {
       return {
         valid: false,
-        error: 'Tên Gmail chuẩn của Google phải dài từ 6 đến 30 ký tự.',
+        error: translate('validationW3.emailGmailLength'),
         code: 'EMAIL_GMAIL_LENGTH',
       };
     }
@@ -388,7 +389,7 @@ export function validateEmail(
   if (isDuplicate) {
     return {
       valid: false,
-      error: 'Địa chỉ email này đã được sử dụng trong hệ thống.',
+      error: translate('validationW3.emailDuplicate'),
       code: 'EMAIL_DUPLICATE',
     };
   }
@@ -406,13 +407,13 @@ export function validatePhoneNumber(
   const cleanPhone = (rawPhone || '').replace(/[\s.-]/g, '').trim();
 
   if (!cleanPhone) {
-    return { valid: false, error: 'Số điện thoại không được để trống.', code: 'PHONE_REQUIRED' };
+    return { valid: false, error: translate('validationW3.phoneRequired'), code: 'PHONE_REQUIRED' };
   }
 
   if (!VN_PHONE_REGEX.test(cleanPhone)) {
     return {
       valid: false,
-      error: 'Số điện thoại không đúng định dạng di động Việt Nam (Ví dụ: 0912345678 hoặc +84912345678).',
+      error: translate('validationW3.phoneInvalidFormat'),
       code: 'PHONE_INVALID_FORMAT',
     };
   }
@@ -426,7 +427,7 @@ export function validatePhoneNumber(
   if (isAllSame) {
     return {
       valid: false,
-      error: 'Số điện thoại không hợp lệ (chuỗi chữ số lặp lại giống nhau).',
+      error: translate('validationW3.phoneRepetitive'),
       code: 'PHONE_REPETITIVE_FAKE',
     };
   }
@@ -437,7 +438,7 @@ export function validatePhoneNumber(
   if (isAscending || isDescending) {
     return {
       valid: false,
-      error: 'Số điện thoại rác (chuỗi chữ số tăng dần/giảm dần liên tiếp).',
+      error: translate('validationW3.phoneSequential'),
       code: 'PHONE_SEQUENTIAL_FAKE',
     };
   }
@@ -447,7 +448,7 @@ export function validatePhoneNumber(
   if (/^(\d)\1{5}$/.test(last6)) {
     return {
       valid: false,
-      error: 'Số điện thoại không hợp lệ (chuỗi số đuôi ảo).',
+      error: translate('validationW3.phoneTailRepetitive'),
       code: 'PHONE_REPETITIVE_FAKE',
     };
   }
@@ -466,7 +467,7 @@ export function validatePhoneNumber(
   if (isDuplicate) {
     return {
       valid: false,
-      error: 'Số điện thoại này đã được đăng ký cho một cửa hàng khác.',
+      error: translate('validationW3.phoneDuplicate'),
       code: 'PHONE_DUPLICATE',
     };
   }
@@ -479,13 +480,13 @@ export function validatePhoneNumber(
  */
 export function validatePassword(password: string): ValidationResult {
   if (!password) {
-    return { valid: false, error: 'Mật khẩu không được để trống.', code: 'PASSWORD_REQUIRED' };
+    return { valid: false, error: translate('validationW3.passwordRequired'), code: 'PASSWORD_REQUIRED' };
   }
 
   if (password.length < 6 || password.length > 32) {
     return {
       valid: false,
-      error: 'Mật khẩu phải có độ dài từ 6 đến 32 ký tự.',
+      error: translate('validationW3.passwordLength'),
       code: 'PASSWORD_LENGTH_INVALID',
     };
   }
@@ -493,7 +494,7 @@ export function validatePassword(password: string): ValidationResult {
   if (!PASSWORD_REGEX.test(password)) {
     return {
       valid: false,
-      error: 'Mật khẩu cần chứa ít nhất 1 ký tự đặc biệt (!@#$%^&*...).',
+      error: translate('validationW3.passwordSpecialChar'),
       code: 'PASSWORD_COMPLEXITY_FAILED',
     };
   }
@@ -563,7 +564,7 @@ export class RateLimiter {
         waitMinutes,
         remainingAttempts: 0,
         maxAttempts,
-        message: `Bạn đã thao tác quá ${maxAttempts} lần. Vui lòng chờ ${waitSeconds} giây trước khi thử lại.`,
+        message: translate('validationW3.rateLimitExceeded', { maxAttempts, waitSeconds }),
       };
     }
 

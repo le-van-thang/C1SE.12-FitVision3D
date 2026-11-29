@@ -4,12 +4,16 @@ import {
   AppError,
   ErrorCode,
   hashPassword,
+  isGoogleOAuthHash,
   requireInternalServiceKey,
+  resolveAuthProvider,
   sendSuccess,
   verifyPassword,
 } from '@fitvision3d/service-kit';
 import { query } from '../../config/database.js';
 import { ensureAuthSchema } from './auth.bootstrap.js';
+import { emailService } from '../../services/email.service.js';
+import { userSettingsRepository } from '../userSettings/userSettings.repository.js';
 
 export const authInternalRouter = Router();
 
@@ -80,6 +84,12 @@ authInternalRouter.patch('/users/:id/status', async (req, res, next) => {
        RETURNING id, email, full_name, phone, role, status, last_login_at, created_at, updated_at`,
       [req.params.id, status]
     );
+    if (status === 'LOCKED' || status === 'BANNED') {
+      await query(
+        'UPDATE refresh_tokens SET is_revoked = TRUE WHERE user_id = $1 AND is_revoked = FALSE',
+        [req.params.id]
+      );
+    }
     sendSuccess(res, rows[0] || null);
   } catch (err) {
     next(err);
@@ -273,6 +283,122 @@ authInternalRouter.post('/audit-logs', async (req, res, next) => {
       [userId, measurementId, actionType, executionTimeMs, zeroRetentionFlag, ipAddressHash]
     );
     sendSuccess(res, { logged: true }, 201);
+  } catch (err) {
+    next(err);
+  }
+});
+
+authInternalRouter.get('/users/:id/auth-info', async (req, res, next) => {
+  try {
+    await ensureAuthSchema();
+    const rows = await query<{
+      id: string;
+      email: string;
+      full_name: string;
+      role: string;
+      status: string;
+      password_hash: string;
+    }>(
+      'SELECT id, email, full_name, role, status, password_hash FROM users WHERE id = $1 LIMIT 1',
+      [req.params.id]
+    );
+    const user = rows[0];
+    if (!user) {
+      sendSuccess(res, null);
+      return;
+    }
+    sendSuccess(res, {
+      id: user.id,
+      email: user.email,
+      full_name: user.full_name,
+      role: user.role,
+      status: user.status,
+      authProvider: resolveAuthProvider(user.password_hash),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+authInternalRouter.post('/otp/shop-payout/send', async (req, res, next) => {
+  try {
+    await ensureAuthSchema();
+    const userId = String(req.body?.userId || '').trim();
+    if (!userId) {
+      throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'userId is required.');
+    }
+    const rows = await query<{
+      id: string;
+      email: string;
+      full_name: string;
+      password_hash: string;
+    }>(
+      'SELECT id, email, full_name, password_hash FROM users WHERE id = $1 LIMIT 1',
+      [userId]
+    );
+    const user = rows[0];
+    if (!user) {
+      throw new AppError(404, ErrorCode.RESOURCE_NOT_FOUND, 'Không tìm thấy tài khoản.');
+    }
+    if (!isGoogleOAuthHash(user.password_hash)) {
+      throw new AppError(
+        400,
+        ErrorCode.VALIDATION_FAILED,
+        'Tài khoản này sử dụng mật khẩu đăng nhập. Vui lòng nhập mật khẩu hiện tại để xác thực.'
+      );
+    }
+
+    const otpCode = String(crypto.randomInt(100000, 1000000));
+    emailService.saveOtp(user.email, otpCode, 'BANK_CHANGE', 5 * 60 * 1000);
+    await emailService.sendShopBankChangeOtpEmail(user.email, user.full_name, otpCode);
+
+    const [localPart, domainPart] = user.email.split('@');
+    const maskedLocal =
+      localPart.length <= 2 ? `${localPart[0] || '*'}*` : `${localPart.slice(0, 2)}***${localPart.slice(-1)}`;
+    const maskedEmail = `${maskedLocal}@${domainPart || '***'}`;
+
+    const isDevMock = process.env.NODE_ENV !== 'production' && !emailService.isSmtpConfigured();
+    sendSuccess(res, {
+      sent: true,
+      maskedEmail,
+      expiresInSeconds: 300,
+      ...(isDevMock ? { devOtp: otpCode } : {}),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+authInternalRouter.post('/otp/shop-payout/verify', async (req, res, next) => {
+  try {
+    await ensureAuthSchema();
+    const userId = String(req.body?.userId || '').trim();
+    const cleanOtp = String(req.body?.otpCode || '').trim();
+    if (!userId || !/^\d{6}$/.test(cleanOtp)) {
+      sendSuccess(res, { valid: false });
+      return;
+    }
+    const rows = await query<{ email: string }>(
+      'SELECT email FROM users WHERE id = $1 LIMIT 1',
+      [userId]
+    );
+    const email = rows[0]?.email;
+    if (!email) {
+      sendSuccess(res, { valid: false });
+      return;
+    }
+    const valid = emailService.verifyOtp(email, cleanOtp, 'BANK_CHANGE');
+    sendSuccess(res, { valid });
+  } catch (err) {
+    next(err);
+  }
+});
+
+authInternalRouter.get('/users/:id/refund-bank', async (req, res, next) => {
+  try {
+    await ensureAuthSchema();
+    const bank = await userSettingsRepository.getRefundBank(req.params.id);
+    sendSuccess(res, bank);
   } catch (err) {
     next(err);
   }
