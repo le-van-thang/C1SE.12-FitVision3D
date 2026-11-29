@@ -4,7 +4,7 @@ import {
   COMMON_SECURITY_GUARDRAILS,
   sanitizeUntrusted,
   wrapUntrustedBlock,
-} from '../../backend/src/modules/ai/promptSafety.ts';
+} from '../../services/measurement-assistant-service/src/modules/ai/promptSafety.ts';
 
 describe('AI Prompt Safety — Indirect Injection & Read-Only Guardrails', () => {
   it('TC-AI-05: strips delimiter breakout tokens and control chars from untrusted user reviews', () => {

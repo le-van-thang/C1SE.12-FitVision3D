@@ -1,0 +1,50 @@
+# ==============================================================================
+# Dockerfile.cpu: AI-Tailor - 3D Human Body Measurement Extraction (CPU / Azure VM)
+# Base: Python 3.10 Slim + PyTorch 2.0.1 CPU (nhẹ hơn nhiều so với CUDA image)
+# ==============================================================================
+
+FROM python:3.10-slim
+
+ENV DEBIAN_FRONTEND=noninteractive
+ENV PYTHONUNBUFFERED=1
+ENV MPLBACKEND=Agg
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    git \
+    curl \
+    libgl1 \
+    libglib2.0-0 \
+    libsm6 \
+    libxext6 \
+    libxrender1 \
+    libgomp1 \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+# Khóa pip/setuptools/numpy tương thích với smplx & mmpose
+RUN pip install --no-cache-dir "pip<24.1" "setuptools==65.5.1" "wheel" "cython<3.0.0" "numpy==1.23.5"
+
+# PyTorch 2.0.1 CPU + MMCV-full 1.7.1 CPU
+RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu \
+    torch==2.0.1+cpu torchvision==0.15.2+cpu \
+    && pip install --no-cache-dir mmcv-full==1.7.1 -f https://download.openmmlab.com/mmcv/dist/cpu/torch2.0.0/index.html
+
+# Thư viện Python cho AI Worker & FastAPI
+COPY requirements.txt /app/requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt \
+    && pip install --no-cache-dir "numpy==1.23.5"
+
+COPY . /app
+
+RUN pip install --no-cache-dir -e /app/main/transformer_utils --no-build-isolation \
+    && pip install --no-cache-dir -e /app/data/SHAPY/mesh-mesh-intersection --no-build-isolation \
+    && pip install --no-cache-dir "numpy==1.23.5"
+
+VOLUME ["/app/pretrained_models", "/app/common/utils/human_model_files", "/app/output"]
+
+EXPOSE 8000
+
+CMD ["sh", "-c", "python download_models.py --download && exec uvicorn app:app --host 0.0.0.0 --port 8000"]
+

@@ -10,8 +10,8 @@ function readRepoFile(relPath) {
 }
 
 test('TC-W1-01: Checkout awaits backend persistence, isolates buyer PII, resets stale coupon, and rolls back failed cancel', () => {
-  const orderCtxSrc = readRepoFile('src/context/OrderContext.tsx');
-  const checkoutSrc = readRepoFile('src/features/ecommerce/CheckoutModal.tsx');
+  const orderCtxSrc = readRepoFile('apps/web/src/context/OrderContext.tsx');
+  const checkoutSrc = readRepoFile('apps/web/src/features/ecommerce/CheckoutModal.tsx');
 
   // OrderContext awaits createOrder API instead of optimistic cart wipe & rolls back failed cancel/status update
   assert.match(orderCtxSrc, /const res = await commerceApi\.createOrder\(newOrder\);/);
@@ -34,10 +34,10 @@ test('TC-W1-01: Checkout awaits backend persistence, isolates buyer PII, resets 
 });
 
 test('TC-W1-02: Cart is scoped per authenticated user, enforces variant stock, ticks combo items, and guards unmeasured profiles', () => {
-  const storeSrc = readRepoFile('src/features/ecommerce/FashionStoreHome.tsx');
-  const cartSrc = readRepoFile('src/features/ecommerce/SmartCartDrawer.tsx');
-  const drawerSrc = readRepoFile('src/features/ecommerce/FitAnalysisDrawer.tsx');
-  const profileSrc = readRepoFile('src/features/ecommerce/CustomerProfileModal.tsx');
+  const storeSrc = readRepoFile('apps/web/src/features/ecommerce/FashionStoreHome.tsx');
+  const cartSrc = readRepoFile('apps/web/src/features/ecommerce/SmartCartDrawer.tsx');
+  const drawerSrc = readRepoFile('apps/web/src/features/ecommerce/FitAnalysisDrawer.tsx');
+  const profileSrc = readRepoFile('apps/web/src/features/ecommerce/CustomerProfileModal.tsx');
 
   // Per-user cart scoping & cleanup on logout
   assert.match(storeSrc, /getCartStorageKey\(currentUser\.id\)/);
@@ -61,10 +61,10 @@ test('TC-W1-02: Cart is scoped per authenticated user, enforces variant stock, t
 });
 
 test('TC-W1-03: 3D Dashboard isolates biometric state, normalizes meters pre-AI, mobile nav & AI Copilot race guard work cleanly', () => {
-  const dashSrc = readRepoFile('src/pages/Dashboard.tsx');
-  const aiSrc = readRepoFile('src/services/aiService.ts');
-  const navSrc = readRepoFile('src/components/common/Navbar.tsx');
-  const botSrc = readRepoFile('src/components/ai/GeminiAssistantWidget.tsx');
+  const dashSrc = readRepoFile('apps/web/src/pages/Dashboard.tsx');
+  const aiSrc = readRepoFile('apps/web/src/services/aiService.ts');
+  const navSrc = readRepoFile('apps/web/src/components/common/Navbar.tsx');
+  const botSrc = readRepoFile('apps/web/src/components/ai/GeminiAssistantWidget.tsx');
 
   // Clears 3D biometric state when logged out or missing snapshot & normalizes meters before runAiMeasurement
   assert.match(dashSrc, /clearViewerState/);
@@ -88,9 +88,30 @@ test('TC-W1-03: 3D Dashboard isolates biometric state, normalizes meters pre-AI,
 });
 
 test('TC-W1-04: AdminOperationsTabs loads live PostgreSQL products, caps percent vouchers <= 100%, and guards null recipient phones', () => {
-  const adminOpsSrc = readRepoFile('src/components/admin/AdminOperationsTabs.tsx');
+  const adminOpsSrc = readRepoFile('apps/web/src/components/admin/AdminOperationsTabs.tsx');
 
   assert.match(adminOpsSrc, /commerceApi\.getBootstrap\(true\)/);
   assert.match(adminOpsSrc, /newType === 'percent' && val > 100/);
   assert.match(adminOpsSrc, /\(o\.recipient\?\.phone \|\| ''\)\.toLowerCase\(\)/);
+});
+
+test('TC-W1-05: CheckoutModal keeps PayPal inline card fields interactive during awaiting_payment and notifies unpaid exit', () => {
+  const checkoutSrc = readRepoFile('apps/web/src/features/ecommerce/CheckoutModal.tsx');
+  const paypalBtnSrc = readRepoFile('apps/web/src/features/ecommerce/PayPalSmartButton.tsx');
+
+  // 1. Payment phase avoids freezing PayPal inline card iframe after createOrder resolves
+  assert.match(checkoutSrc, /type PaymentPhase = 'idle' \| 'creating_order' \| 'awaiting_payment' \| 'capturing'/);
+  assert.match(checkoutSrc, /const isBusy = paymentPhase === 'creating_order' \|\| paymentPhase === 'capturing'/);
+  assert.match(checkoutSrc, /setPaymentPhase\(createdPaypalOrderId \? 'awaiting_payment' : 'idle'\)/);
+  assert.match(checkoutSrc, /disabled=\{isBusy \|\| items\.length === 0\}/);
+  assert.doesNotMatch(checkoutSrc, /\bisSubmitting\b/);
+
+  // 2. Unpaid exit guard: cancels pending PayPal server order, asks confirmation if session open, and fires clean warning toast
+  assert.match(checkoutSrc, /showGlobalToast\(\{/);
+  assert.match(checkoutSrc, /Chưa hoàn tất thanh toán/);
+  assert.doesNotMatch(checkoutSrc, /\(\$\{reason\}\)/);
+  assert.match(checkoutSrc, /showExitConfirm/);
+  assert.match(checkoutSrc, /commerceApi\.cancelPendingPayPalOrder\(/);
+  assert.match(paypalBtnSrc, /resetKey/);
+  assert.match(paypalBtnSrc, /detected popup close/i);
 });

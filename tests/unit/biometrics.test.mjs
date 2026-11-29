@@ -1,12 +1,12 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { ramanujanCircumference } from '../../src/core/biometrics/ramanujanEllipse.ts';
+import { ramanujanCircumference } from '../../apps/web/src/core/biometrics/ramanujanEllipse.ts';
 import {
   computeBiologicalVolume,
   computeVolumePenalty,
   applyCorrectionFactor,
   computeBMI,
-} from '../../src/core/biometrics/volumePenalty.ts';
+} from '../../apps/web/src/core/biometrics/volumePenalty.ts';
 
 describe('Biometrics Core — Ramanujan Ellipse & Volume Penalty', () => {
   it('TC-BIO-01: computes exact circle circumference when semi-axes are equal (a = b = 15cm)', () => {

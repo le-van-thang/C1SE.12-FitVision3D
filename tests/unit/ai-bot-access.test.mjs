@@ -5,8 +5,8 @@ import path from 'node:path';
 import {
   BOT_ACCESS_POLICIES,
   checkBotAccessPolicy,
-} from '../../backend/src/modules/ai/bots/accessPolicy.ts';
-import { BOT_UI_PROFILES } from '../../src/components/ai/botProfiles.ts';
+} from '../../services/measurement-assistant-service/src/modules/ai/bots/accessPolicy.ts';
+import { BOT_UI_PROFILES } from '../../apps/web/src/components/ai/botProfiles.ts';
 
 describe('Role-Based AI Assistants — RBAC Matrix & UI Profiles', () => {
   const userActor = { sub: 'usr-1', role: 'USER' };
@@ -67,7 +67,7 @@ describe('Role-Based AI Assistants — RBAC Matrix & UI Profiles', () => {
   });
 
   it('TC-AI-08: bot context builders match exact repository/DB field names and APPROVED shop check', () => {
-    const botsDir = path.join(process.cwd(), 'backend', 'src', 'modules', 'ai', 'bots');
+    const botsDir = path.join(process.cwd(), 'services', 'measurement-assistant-service', 'src', 'modules', 'ai', 'bots');
     const adminBotSrc = fs.readFileSync(path.join(botsDir, 'admin.bot.ts'), 'utf8');
     const customerBotSrc = fs.readFileSync(path.join(botsDir, 'customer.bot.ts'), 'utf8');
     const shopBotSrc = fs.readFileSync(path.join(botsDir, 'shop.bot.ts'), 'utf8');

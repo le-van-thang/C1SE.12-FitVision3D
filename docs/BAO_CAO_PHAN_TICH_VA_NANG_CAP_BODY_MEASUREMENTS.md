@@ -6,8 +6,8 @@
 
 **Dự án:** FitVision 3D (CMU-SE 451 – C1SE.12)  
 **Tập tin phân tích cốt lõi:**
-1. [`ai-service/data/SHAPY/mesh-mesh-intersection/body_measurements/body_measurements.py`](file:///d:/C1SE.12-FitVision3D/C1SE.12-FitVision3D/ai-service/data/SHAPY/mesh-mesh-intersection/body_measurements/body_measurements.py)
-2. [`ai-service/run_measurement.py`](file:///d:/C1SE.12-FitVision3D/C1SE.12-FitVision3D/ai-service/run_measurement.py)
+1. [`services/ai-worker/data/SHAPY/mesh-mesh-intersection/body_measurements/body_measurements.py`](../services/ai-worker/data/SHAPY/mesh-mesh-intersection/body_measurements/body_measurements.py)
+2. [`services/ai-worker/run_measurement.py`](../services/ai-worker/run_measurement.py)
 
 ---
 
@@ -49,7 +49,7 @@ Khi người dùng tải lên một bức ảnh 2D kèm theo **Chiều cao thự
 ---
 
 ### 1.1. Cách `body_measurements.py` tính Chiều cao từ lưới 3D (`compute_height`)
-Tại dòng `397–407` của [`body_measurements.py`](file:///d:/C1SE.12-FitVision3D/C1SE.12-FitVision3D/ai-service/data/SHAPY/mesh-mesh-intersection/body_measurements/body_measurements.py#L397-L407):
+Tại dòng `397–407` của [`body_measurements.py`](../services/ai-worker/data/SHAPY/mesh-mesh-intersection/body_measurements/body_measurements.py#L397-L407):
 - Hệ thống lấy 2 mốc giải phẫu cố định từ file cấu hình `smplx_measurements.yaml`:
   - `HeadTop` (Đỉnh sọ)
   - `HeelLeft` (Đáy gót chân trái)
@@ -62,7 +62,7 @@ Tại dòng `397–407` của [`body_measurements.py`](file:///d:/C1SE.12-FitVis
 ---
 
 ### 1.2. Cách `body_measurements.py` tính Cân nặng từ lưới 3D (`compute_mass`)
-Tại dòng `409–421` của [`body_measurements.py`](file:///d:/C1SE.12-FitVision3D/C1SE.12-FitVision3D/ai-service/data/SHAPY/mesh-mesh-intersection/body_measurements/body_measurements.py#L409-L421):
+Tại dòng `409–421` của [`body_measurements.py`](../services/ai-worker/data/SHAPY/mesh-mesh-intersection/body_measurements/body_measurements.py#L409-L421):
 - Một lưới 3D chỉ là lớp vỏ bề mặt rỗng gồm $F = 20,908$ mặt tam giác. Để tính được cân nặng, hệ thống phải tính **Thể tích khối đa diện kín (Mesh Volume)** dựa trên **Định lý Phân kỳ Gauss (Divergence Theorem / Signed Tetrahedron Volume)**.
 - Cụ thể, hệ thống nối gốc tọa độ $\mathbf{O}(0,0,0)$ với 3 đỉnh $\mathbf{v}_0(x_0, y_0, z_0), \mathbf{v}_1(x_1, y_1, z_1), \mathbf{v}_2(x_2, y_2, z_2)$ của từng mặt tam giác thứ $f$ để tạo thành 20,908 tứ diện có hướng.
 - Thể tích đại số của mỗi tứ diện là $\frac{1}{6}$ tích hỗn tạp (determinant $3 \times 3$):
@@ -73,7 +73,7 @@ Tại dòng `409–421` của [`body_measurements.py`](file:///d:/C1SE.12-FitVis
 ---
 
 ### 1.3. Cách `run_measurement.py` "ép" Chiều cao & Cân nặng vào Model SMPL-X
-Tại dòng `260–298` của [`run_measurement.py`](file:///d:/C1SE.12-FitVision3D/C1SE.12-FitVision3D/ai-service/run_measurement.py#L260-L298):
+Tại dòng `260–298` của [`run_measurement.py`](../services/ai-worker/run_measurement.py#L260-L298):
 - Mạng thị giác SMPLer-X nhìn vào bức ảnh 2D và xuất ra vector hình dáng ban đầu $\boldsymbol{\beta}_{\text{init}} = [\beta_0, \beta_1, \dots, \beta_9] \in \mathbb{R}^{10}$. Tuy nhiên, vì ảnh 2D bị **nhập nhằng chiều sâu – tỷ lệ (Scale-Depth Ambiguity)** (một người cao $1\text{m}80$ đứng xa camera có kích thước pixel giống hệt người cao $1\text{m}60$ đứng gần camera), nên lưới 3D sinh ra từ $\boldsymbol{\beta}_{\text{init}}$ thường có chiều cao mặc định khoảng $1.68\text{m} - 1.72\text{m}$.
 - Để ép mô hình về đúng chiều cao $H_{\text{target}}$ (m) và cân nặng $M_{\text{target}}$ (kg) của người dùng, hàm `compute_measurements` bật `requires_grad_(True)` cho vector $\boldsymbol{\beta}$ và dùng thuật toán **Adam Optimizer (`lr = 0.04`, 35 vòng lặp)** tối thiểu hóa hàm mục tiêu:
   $$\mathcal{L}(\boldsymbol{\beta}) = \underbrace{150.0 \cdot \left(H(\boldsymbol{\beta}) - H_{\text{target}}\right)^2}_{\text{Sai số Chiều cao}} + \underbrace{2.0 \cdot \left(M(\boldsymbol{\beta}) - M_{\text{target}}\right)^2}_{\text{Sai số Cân nặng}} + \underbrace{0.8 \cdot \|\boldsymbol{\beta} - \boldsymbol{\beta}_{\text{init}}\|_2^2}_{\text{Neo giữ dáng từ ảnh 2D}}$$
@@ -101,7 +101,7 @@ Dù cơ chế hiện tại đã hoạt động khá tốt (sai số trung bình 
 - Hiện tại dòng 289 dùng `0.8 * (opt_betas - init_betas).pow(2).sum()` (phạt ngang nhau cho mọi $\beta_i$). Khi cân nặng thực tế chênh lệch lớn so với dự đoán ban đầu, gradient đẩy cả $\beta_2 \dots \beta_9$ đi xa khỏi $\boldsymbol{\beta}_{\text{init}}$, làm **mất đi phom dáng đặc trưng của người trong ảnh** và kéo người dùng về hình thể trung bình của tập dữ liệu châu Âu!
 
 ### Hạn chế 3: Hằng số khối lượng riêng `DENSITY = 985 kg/m³` cố định gây sai lệch theo BMI & Giới tính
-- Trong [`body_measurements.py`](file:///d:/C1SE.12-FitVision3D/C1SE.12-FitVision3D/ai-service/data/SHAPY/mesh-mesh-intersection/body_measurements/body_measurements.py#L32), `DENSITY = 985` được gán cố định cho mọi người.
+- Trong [`body_measurements.py`](../services/ai-worker/data/SHAPY/mesh-mesh-intersection/body_measurements/body_measurements.py#L32), `DENSITY = 985` được gán cố định cho mọi người.
 - Theo Y sinh học thể thao (Phương trình Siri & Brozek):
   - Mô mỡ (Adipose tissue) có khối lượng riêng chỉ **$900\text{ kg/m}^3$**.
   - Mô cơ và xương (Lean mass) có khối lượng riêng lên tới **$1,100\text{ kg/m}^3$**.

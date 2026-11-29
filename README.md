@@ -1,226 +1,121 @@
-# 🧵 FitVision 3D (C1SE.12)
-### Hệ Thống Đo Nhân Trắc Học 3D Không Tiếp Xúc & May Đo Thông Minh Theo Chuẩn Quốc Tế ISO 8559-1
-> **AI-Powered Contactless 3D Anthropometry & Virtual Fitting Intelligence Platform**
+# FitVision 3D (`AI-Tailor`)
 
-![Tech Stack](https://img.shields.io/badge/React-18.x-61dafb?style=flat&logo=react)
-![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178c6?style=flat&logo=typescript)
-![Vite](https://img.shields.io/badge/Vite-6.x-646cff?style=flat&logo=vite)
-![TailwindCSS](https://img.shields.io/badge/TailwindCSS-3.4-38bdf8?style=flat&logo=tailwindcss)
-![Three.js](https://img.shields.io/badge/Three.js-WebGL-black?style=flat&logo=three.js)
-![Node.js](https://img.shields.io/badge/Node.js-20.x-339933?style=flat&logo=nodedotjs)
-![Express](https://img.shields.io/badge/Express-4.x-black?style=flat&logo=express)
+**Nền tảng Thương mại Điện tử Thời trang 3D & Trích xuất Số đo Cơ thể Chuẩn ISO 8559-1 (Zero-Retention AI + PayPal Marketplace).**
+
+![React](https://img.shields.io/badge/React-19-61dafb?style=flat&logo=react)
+![TypeScript](https://img.shields.io/badge/TypeScript-5.x%2F6.x-3178c6?style=flat&logo=typescript)
+![Vite](https://img.shields.io/badge/Vite-8-646cff?style=flat&logo=vite)
+![Node.js](https://img.shields.io/badge/Node.js-22-339933?style=flat&logo=nodedotjs)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169e1?style=flat&logo=postgresql)
-![FastAPI](https://img.shields.io/badge/FastAPI-0.110+-009688?style=flat&logo=fastapi)
-![PyTorch](https://img.shields.io/badge/PyTorch-2.x-ee4c2c?style=flat&logo=pytorch)
-![License](https://img.shields.io/badge/License-MIT-yellow?style=flat)
+![FastAPI](https://img.shields.io/badge/FastAPI-AI_Worker-009688?style=flat&logo=fastapi)
 
 ---
 
-## 📌 1. Tổng Quan Dự Án
-
-**FitVision 3D** là sản phẩm thuộc học phần **Đồ án Tốt nghiệp Capstone Project (Mã lớp: C1SE.12)**. Dự án giải quyết trọn vẹn bài toán trích xuất số đo nhân thể không tiếp xúc từ **duy nhất 1 ảnh chụp toàn thân 2D (A-Pose)** bằng thị giác máy tính và hình học giải tích 3D, tái tạo hình thể **Mannequin 3D tương tác 360° theo thời gian thực** trên nền tảng WebGL, đồng thời cung cấp giải pháp chuyển đổi số may đo may mặc B2B (Dành cho Nhà may / Thương hiệu thời trang).
-
-### 🌟 Điểm Nổi Bật Cốt Lõi:
-1. **13 Thông số nhân trắc học may mặc chuẩn ISO 8559-1:2017:**
-   * **Thân người:** Chiều cao toàn thân, Vòng ngực, Vòng eo, Vòng mông/hông, Chiều rộng vai (đo men qua đốt sống cổ C7), Chiều dài chân trong (Inseam), Chiều dài tay áo (đo vòng qua khuỷu tay đến mắt cá xương trụ).
-   * **Tứ chi:** Vòng bắp tay, Vòng cổ tay, Vòng đùi, Vòng bắp chân, Vòng cổ chân.
-   * **Thể tích & Cân nặng:** Tính thể tích lưới 3D kết hợp mô hình mật độ sinh học động **Siri-Deurenberg** theo BMI & Giới tính.
-2. **Interactive 3D Mannequin (Three.js / WebGL):**
-   * Tái tạo hình thể 3D dạng Parametric Mesh, xoay 360°, phóng to/thu nhỏ, các đường dóng chỉ thị kích thước động và 11 điểm neo giải phẫu hai bên cơ thể.
-3. **Bảo mật & Quyền riêng tư Zero-Photo Retention:**
-   * Ảnh chụp chỉ được xử lý tạm thời trong bộ nhớ đệm RAM / VRAM của máy chủ AI, tuyệt đối không lưu trữ ảnh cá nhân của người dùng lên ổ cứng.
-4. **Hệ sinh thái B2B Nhà may & Cổng Quản trị Admin Portal:**
-   * Luồng đăng ký đối tác nhà may với tính năng tải ảnh minh chứng pháp lý (GPKD / Mã số thuế / Bảng hiệu) và duyệt hồ sơ thời gian thực trên PostgreSQL 16.
-5. **Bảo mật Xác thực Cấp Doanh nghiệp:**
-   * Đăng ký & Kích hoạt tài khoản bằng mã **OTP 6 số gửi qua Gmail SMTP thật** (Nodemailer).
-   * Cơ chế tự động cấp phát lại OTP khi người dùng đăng ký lại hoặc đăng nhập tài khoản chưa kích hoạt.
-   * Chống tấn công Brute-force & Anti-Spam (Rate limiting 30 giây, Honeypot bot trap, Chặn email rác tạm thời).
-   * Hỗ trợ đăng nhập Google OAuth 2.0.
-
----
-
-## 🏛️ 2. Kiến Trúc Hệ Thống (3-Tier Microservices Architecture)
-
-Hệ thống được thiết kế theo kiến trúc phân tầng Microservices hiện đại, phân tách hoàn toàn giữa giao diện, nghiệp vụ và trí tuệ nhân tạo:
+## 1. Cấu trúc Monorepo Microservices
 
 ```text
-┌────────────────────────────────────────────────────────────────────────┐
-│                       FITVISION 3D ECOSYSTEM                           │
-└────────────────────────────────────────────────────────────────────────┘
-                                    │
-                                    ▼
-       ┌─────────────────────────────────────────────────────────┐
-       │             CLIENT TIER (Vite + React 18)               │
-       │  - Three.js / WebGL 3D Mannequin Viewer                 │
-       │  - ISO 8559 Measurement & Garment Sizing Advisor        │
-       │  - Cyber-Clinical Glassmorphism UI (Tailwind CSS)       │
-       │  - Song ngữ Việt - Anh (i18n Localization)              │
-       │  - Cổng Dashboard: Khách hàng / Nhà may / Admin Portal  │
-       │  Port: 5173 (http://localhost:5173)                     │
-       └──────────────┬───────────────────────────┬──────────────┘
-                      │ (Auth / Business APIs)    │ (AI 3D Inference)
-                      ▼                           ▼
-┌──────────────────────────────────────┐  ┌──────────────────────────────────────┐
-│       BACKEND API SERVICE (Express)  │  │      AI-TAILOR 3D WORKER (FastAPI)   │
-│ - Node.js + TypeScript               │  │ - Python 3.11 + PyTorch 2.x          │
-│ - PostgreSQL 16 (10 Tables Schema)   │  │ - SMPLer-X 3D Body Mesh Extractor    │
-│ - JWT Access & Refresh Token (Cookie)│  │ - Pure PyTorch Deformable Attention  │
-│ - Nodemailer Gmail SMTP Live OTP     │  │ - Siri-Deurenberg Dynamic Density    │
-│ - Anti-Spam Rate Limiter (30s Window)│  │ - ISO 8559 3D Surface Slicing Engine │
-│ - B2B Merchant Legal Doc Verification│  │ - Export Avatar .OBJ cho CLO3D/Blender│
-│ Port: 5000 (http://localhost:5000)   │  │ Port: 8000 (http://localhost:8000)   │
-└──────────────────────────────────────┘  └──────────────────────────────────────┘
+AI-Tailor/
+├── apps/
+│   └── web/                              # (:5173) React 19 + Vite + Three.js WebGL SPA
+├── packages/
+│   ├── shared-contracts/                 # ErrorCode enum, ApiEnvelope, UserRole
+│   └── service-kit/                      # Shared PostgreSQL schema pool, JWT, RBAC, Internal HTTP client
+├── services/
+│   ├── api-gateway/                      # (:5000) Streaming HTTP Reverse Proxy + aggregated /health
+│   ├── auth-service/                     # (:5001, schema: auth) Auth, OTP, Google OAuth, Audit Logs
+│   ├── commerce-service/                 # (:5002, schema: commerce) Catalog, Orders, PayPal Escrow/Payouts, Admin
+│   ├── measurement-assistant-service/    # (:5003, schema: measurement) 13 ISO Metrics, AI Copilots, Async AI Queue
+│   └── ai-worker/                        # (:8000) Python FastAPI + SMPLer-X + SHAPY 3D Engine
+├── database/
+│   ├── migrations/                       # SQL migrations (bao gồm 20261129_microservice_schemas.sql)
+│   └── seeders/                          # Admin seed script
+├── infra/                                # docker-compose.yml, nginx.conf, .env.example
+├── shared/                               # Multi-system Size Charts & ISO specs
+├── tests/                                # Unit & Integration contract tests (node --test)
+├── docs/                                 # Đặc tả Auth/RBAC, Database, PayPal Escrow & HDSD theo Role
+├── CHANGELOG_ARCHITECTURE.md             # Chi tiết toàn bộ thay đổi kiến trúc & luồng hệ thống
+└── GEMINI.md                             # Quy chuẩn kỹ thuật cho AI Assistant & Team
 ```
 
 ---
 
-## 📁 3. Cấu Trúc Thư Mục Dự Án
+## 2. Tính năng Cốt lõi Hiện hành
 
-```text
-fitvision-3d/
-├── ai-service/                  # Dịch vụ Trí tuệ Nhân tạo trích xuất 3D (Python/FastAPI)
-│   ├── app.py                   # REST API server (Cổng 8000)
-│   ├── run_measurement.py       # Trích xuất 13 số đo ISO 8559 từ Ảnh hoặc Mesh .OBJ
-│   ├── garment_sizing.py        # Động cơ tư vấn size may mặc đa hệ (VN, US, EU, UK)
-│   ├── download_models.py       # Script tải trọng số mô hình từ HuggingFace
-│   ├── run_on_colab.ipynb       # Notebook chạy GPU T4 miễn phí trên Google Colab
-│   └── data/SHAPY/...           # Thuật toán cắt lát mặt phẳng 3D Body Measurements
-├── backend/                     # Dịch vụ Xác thực & Quản trị Doanh nghiệp (Node.js/Express)
-│   ├── src/
-│   │   ├── modules/
-│   │   │   ├── auth/            # Đăng ký, Đăng nhập, OTP Gmail, Quên mật khẩu, Google OAuth
-│   │   │   └── admin/           # Phê duyệt cửa hàng B2B, Quản lý tài khoản, Audit logs
-│   │   ├── middlewares/         # Rate Limiter 30s, Auth Guard, Role Guard
-│   │   └── services/            # Email Service (Nodemailer Gmail SMTP)
-│   ├── .env                     # Cấu hình cổng, Database, JWT và Gmail SMTP
-│   └── package.json
-├── database/                    # Cơ sở dữ liệu PostgreSQL 16
-│   └── migrations/              # 20261105_complete_schema.sql (10 bảng hoàn chỉnh)
-├── docs/                        # Tài liệu dự án & Cẩm nang bảo vệ đồ án
-│   ├── BAO_CAO_DU_AN_FITVISION_3D.md
-│   ├── BAO_CAO_PHAN_TICH_VA_NANG_CAP_BODY_MEASUREMENTS.md
-│   └── CAM_NANG_BAO_VE_DO_AN_FITVISION_3D.md
-├── src/                         # Giao diện người dùng Frontend (React 18 / TypeScript)
-│   ├── components/
-│   │   ├── auth/                # Modal Xác thực, Đăng nhập, Đăng ký, Nhập OTP
-│   │   └── store/               # Modal Đăng ký mở Cửa hàng B2B & Xem minh chứng
-│   ├── features/
-│   │   ├── anthropometry/       # Bảng hiển thị 13 số đo, Ramanujan Ellipse Calculator
-│   │   └── avatar3d/            # Three.js 3D Viewport, Mannequin, Leader Lines
-│   ├── pages/                   # Dashboard đo 3D, Admin Portal, Landing Page
-│   ├── services/                # Kết nối AI Worker, Auth API, Admin API
-│   ├── i18n/                    # Từ điển song ngữ vi.json và en.json
-│   └── lib/                     # Client-side RateLimiter, Validation Rules
-├── package.json                 # Cấu hình Vite & thư viện Frontend
-└── README.md                    # Tài liệu hướng dẫn sử dụng chính thức
-```
+1. **Đo Nhân Trắc Học 3D Bất Đồng Bộ & Zero-Image Retention:**
+   - Upload ảnh qua `POST /api/v1/measurements/analyze` $\rightarrow$ nhận ngay `202 Accepted { jobId }` $\rightarrow$ polling `/jobs/:jobId`.
+   - `services/ai-worker` (`SMPLer-X` + PyTorch) xử lý hoàn toàn trên RAM, không lưu ảnh gốc lên đĩa/DB (`rawBody.fill(0)` sau suy luận), trả về **13 thông số ISO 8559-1** & dựng **Mannequin 3D xoay 360°** (khóa zoom toàn thân, soi chi tiết từng vùng).
+2. **Thương mại Đa Shop & PayPal Marketplace (PayPal-Only):**
+   - Tách Sub-Order tự động khi mua nhiều Shop trong 1 giỏ hàng (`Orders v2 Create & Capture`).
+   - Cơ chế **Escrow Hold + 5% Hoa hồng Sàn + Payouts v1** kèm khóa 2 pha `FOR UPDATE → PROCESSING` chống chi trùng.
+   - Đổi `paypal_payout_email` tại `/shop` yêu cầu xác nhận lại mật khẩu + ghi audit log.
+3. **Bảo mật & Trợ lý AI Phân Quyền:**
+   - `HttpOnly` Refresh Token Rotation, Honeypot (`extraNotes`), Disposable Email Blacklist, Rate Limiting.
+   - 3 AI Chatbot độc lập (`customer`, `shop`, `admin`) với phân quyền RBAC trên server và bộ lọc chống Prompt Injection.
 
 ---
 
-## 📊 4. Danh Mục 13 Số Đo Nhân Trắc Học Chuẩn ISO 8559-1
+## 3. Hướng dẫn Chạy Nhanh trên Local
 
-| STT | Tên Số Đo (Tiếng Việt) | ISO 8559-1 Metric | Phương Pháp Tính Toán |
-| :-: | :--- | :--- | :--- |
-| **1** | **Chiều cao toàn thân** | Stature (5.1.1) | Khoảng cách trục Y từ đỉnh đầu (Vertex) đến gót chân (Heel) |
-| **2** | **Vòng ngực** | Bust / Chest Girth (5.3.6) | Cắt lát 3D ngang mỏm ngực + ConvexHull 2D |
-| **3** | **Vòng eo** | Waist Girth (5.3.10) | Cắt lát 3D ngang thắt lưng hẹp nhất |
-| **4** | **Vòng hông / Mông** | Hip Girth (5.3.12) | Cắt lát 3D ngang đỉnh nở nhất của mông |
-| **5** | **Chiều rộng vai** | Shoulder Breadth (5.3.4) | Đo cong bề mặt lưng trên qua đốt sống cổ C7 nối 2 mỏm vai |
-| **6** | **Chiều dài tay áo** | Sleeve Length (5.4.18) | Đo cong mặt ngoài cánh tay qua khuỷu tay đến mắt cá xương trụ |
-| **7** | **Vòng bắp tay** | Upper Arm Girth (5.3.16) | Cắt lát 3D vuông góc trục tay tại điểm nở lớn nhất |
-| **8** | **Vòng cổ tay** | Wrist Girth (5.3.18) | Cắt lát 3D ngay phía trên mắt cá xương cổ tay |
-| **9** | **Vòng đùi** | Thigh Girth (5.3.20) | Cắt lát 3D chân độc lập cách nếp lằn mông/đáy quần 4-5 cm |
-| **10**| **Vòng bắp chân** | Calf Girth (5.3.22) | Cắt lát 3D tại tiết diện lớn nhất của cơ bắp chuối |
-| **11**| **Vòng cổ chân** | Ankle Girth (5.3.23) | Cắt lát 3D tiết diện thắt nhỏ nhất trên mắt cá |
-| **12**| **Chiều dài chân trong** | Inside Leg / Inseam (5.4.19)| Khoảng cách trục Y từ đáy quần (Crotch) đến mặt đất/gót |
-| **13**| **Cân nặng ước tính** | Total Body Mass | Tích phân thể tích 3D Mesh × Khối lượng riêng Siri-Deurenberg |
+### Yêu cầu môi trường
+- **Node.js `>= 22.x`** và `npm`
+- **PostgreSQL 16** (hoặc Docker Desktop chạy container `postgres:16-alpine`)
+- **Python 3.10 + PyTorch** (nếu chạy thêm `services/ai-worker` trên `:8000`; xem hướng dẫn chi tiết tại [services/ai-worker/README.md](services/ai-worker/README.md))
 
----
-
-## 🚀 5. Hướng Dẫn Cài Đặt & Chạy Hệ Thống
-
-### 📋 Yêu Cầu Tiên Quyết:
-* **Node.js:** Phiên bản 18.x trở lên (khuyên dùng Node 20 LTS).
-* **PostgreSQL:** Phiên bản 16 (chạy tại `localhost:5432` hoặc `5433`).
-* **Python:** Phiên bản 3.10 hoặc 3.11 (để chạy module AI, hoặc dùng Google Colab).
-
----
-
-### BƯỚC 1: Khởi Tạo Cơ Sở Dữ Liệu PostgreSQL 16
-1. Mở **pgAdmin 4** hoặc Terminal PostgreSQL:
-2. Tạo cơ sở dữ liệu mới mang tên: `fitvision3d`.
-3. Mở file migration tại: [`database/migrations/20261105_complete_schema.sql`](database/migrations/20261105_complete_schema.sql).
-4. Thực thi (Execute / F5) toàn bộ script để khởi tạo 10 bảng dữ liệu, các ràng buộc và tài khoản Quản trị viên mặc định (`admin@fitvision3d.com`).
-
----
-
-### BƯỚC 2: Cài Đặt & Chạy Backend API Server (Port 5000)
+### Bước 1: Cài đặt dependencies & cấu hình `.env`
 ```powershell
-# 1. Di chuyển vào thư mục backend
-cd backend
-
-# 2. Cài đặt thư viện
+cd AI-Tailor
 npm install
-
-# 3. Kiểm tra file cấu hình .env (đã được cấu hình sẵn mẫu kết nối DB & Gmail SMTP)
-# 4. Biên dịch TypeScript và khởi động Backend
-npm run build
-npm start
 ```
-* Backend chạy tại: `http://localhost:5000` (API Prefix: `/api/v1`).
+Sao chép các file mẫu `.env.example` thành `.env` tại:
+- `apps/web/.env` *(từ `apps/web/.env.example`)*
+- `services/api-gateway/.env`, `services/auth-service/.env`, `services/commerce-service/.env`, `services/measurement-assistant-service/.env`
 
----
+*(Hoặc nếu chạy qua Docker Compose, chỉ cần 1 file `infra/.env` từ `infra/.env.example`.)*
 
-### BƯỚC 3: Cài Đặt & Chạy Frontend Web Client (Port 5173)
-Mở một cửa sổ Terminal mới tại thư mục gốc của dự án:
+### Bước 2: Khởi tạo / Migration Database PostgreSQL
+Chạy theo thứ tự các file trong `database/migrations/` và cuối cùng là:
 ```powershell
-# 1. Cài đặt thư viện Frontend
-npm install
-
-# 2. Khởi chạy Vite Development Server
-npm run dev
+psql -U postgres -d fitvision3d -f database/migrations/20261129_microservice_schemas.sql
 ```
-* Mở trình duyệt truy cập: `http://localhost:5173`.
-* Trải nghiệm đầy đủ các tính năng: Đo nhân trắc học 3D, Đăng ký mở cửa hàng B2B, Xác thực OTP Gmail và Quản trị viên.
+*(Chi tiết từng file và lệnh kiểm tra xem tại [database/README.md](database/README.md) và [docs/HUONG_DAN_KIEM_TRA_DATABASE.md](docs/HUONG_DAN_KIEM_TRA_DATABASE.md).)*
 
----
-
-### BƯỚC 4: Khởi Chạy Dịch Vụ AI 3D Worker (Tùy Chọn)
-
-* **Cách A - Chạy Server AI Cục Bộ (Nếu máy có card đồ họa NVIDIA CUDA):**
+### Bước 3: Khởi động Hệ thống
+- **Chạy Web + 4 Node Microservices (`:5173`, `:5000`–`:5003`):**
   ```powershell
-  cd ai-service
-  pip install -r requirements.txt
-  python download_models.py
-  python -m uvicorn app:app --host 0.0.0.0 --port 8000
+  npm run dev:all
   ```
-* **Cách B - Chạy Miễn Phí Trên Google Colab GPU T4 (Khuyên dùng khi máy tính yếu):**
-  1. Mở file [`ai-service/run_on_colab.ipynb`](ai-service/run_on_colab.ipynb) trên **Google Colab**.
-  2. Chọn phần cứng: **T4 GPU**.
-  3. Bấm chạy tuần tự các cell để trích xuất số đo và xuất mô hình 3D `avatar.obj` trong 1-2 giây.
-* **Cách C - Chế độ Giả lập Tích hợp sẵn (Offline AI Engine):**
-  * Frontend đã được tích hợp sẵn động cơ toán học giải tích **Ramanujan ISO 8559** thuần trên TypeScript. Nếu bạn không bật server AI ở cổng 8000, giao diện web sẽ tự động kích hoạt chế độ tính toán tức thì với 13 số đo chính xác 100% để phục vụ thuyết trình và demo mà không lo sập kết nối!
+- **Chạy đầy đủ cả AI Worker Python (`:8000`):**
+  ```powershell
+  npm run dev:full
+  ```
+- **Hoặc chạy toàn bộ qua Docker Compose:**
+  ```powershell
+  docker compose -f infra/docker-compose.yml --env-file infra/.env up --build
+  ```
 
 ---
 
-## 🛡️ 6. Quy Tắc Chụp Ảnh A-Pose Chuẩn May Mặc
+## 4. Kiểm thử & Chất lượng Mã nguồn
 
-Để đạt độ tin cậy trích xuất tối ưu (Sai số MAE $< 1.5\text{ cm}$):
-1. **Tư thế A-Pose:** Đứng thẳng, 2 chân rộng bằng vai, 2 tay dang nhẹ cách thân người một góc $30^\circ - 40^\circ$.
-2. **Góc đặt máy:** Đặt điện thoại ngang tầm thắt lưng / rốn ($90 - 100\text{ cm}$ cách sàn), giữ camera thẳng đứng $90^\circ$.
-3. **Khoảng cách:** Đứng cách camera từ $2.5\text{ m} - 3.0\text{ m}$ (lấy trọn vẹn từ đỉnh đầu đến hết bàn chân).
-4. **Trang phục:** Mặc trang phục ôm sát cơ thể (đồ thể thao, đồ tập yoga, legging).
-
----
-
-## 👥 7. Đơn Vị Thực Hiện & Thành Viên Nhóm (C1SE.12)
-
-* **Học phần:** Capstone Project (Đồ án Tốt nghiệp Đại học)
-* **Mã lớp:** **C1SE.12**
-* **Doanh nghiệp / Đơn vị đồng hành:** TechZen Company
-* **Tên đề tài:** **FitVision 3D - Intelligent Spatial Body Measurement & Virtual Fitting Platform**
-* **Trưởng nhóm (Team Leader):** Lê Văn Thắng (`levanthang0166@gmail.com`)
-* **Thành viên phát triển:** Võ Thanh Quân, Văn Phú Đức Huy, Trần Võ Anh Kiệt, Doãn Bá Rin.
+```powershell
+npm run build            # Build shared-contracts, service-kit & @fitvision3d/web
+npm run build:services   # Compile TypeScript cả 4 Node microservices
+npm run lint             # Chạy oxlint trên toàn bộ frontend, packages & services
+npm run i18n:check       # Kiểm tra đối xứng 100% VI/EN & allowlist từ khóa
+npm test                 # Chạy toàn bộ Unit & Integration Contract Tests
+```
 
 ---
-© 2026 FitVision 3D Team. Bản quyền thuộc về Nhóm Đồ án C1SE.12.
+
+## 5. Bản đồ Tài liệu cho Team
+
+| Tài liệu | Nội dung |
+|---|---|
+| [CHANGELOG_ARCHITECTURE.md](CHANGELOG_ARCHITECTURE.md) | Tổng hợp chi tiết mọi thay đổi luồng nghiệp vụ & tái cấu trúc Microservices |
+| [GEMINI.md](GEMINI.md) | Quy tắc bắt buộc cho AI Agent & thành viên khi code |
+| [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) | Quy chuẩn giao diện Atelier Editorial (màu sắc, font, component) |
+| [docs/auth/](docs/auth/02_API_CONTRACT.md) | Đặc tả Business Rules, Auth API Contract, RBAC Matrix, Security Anti-Spam |
+| [docs/DATABASE_ARCHITECTURE.md](docs/DATABASE_ARCHITECTURE.md) | DBML & sơ đồ quan hệ theo 3 PostgreSQL Schemas (`auth`, `commerce`, `measurement`) |
+| [docs/FV3D_PAYPAL_MARKETPLACE_AND_SHOP_GUIDE.md](docs/FV3D_PAYPAL_MARKETPLACE_AND_SHOP_GUIDE.md) | Quy trình PayPal Checkout, Escrow, công thức tính phí & Giải ngân đa Shop |
+| [docs/FV3D_TONG_KET_THAY_DOI_LUONG_VA_HDSD_THEO_ROLE.md](docs/FV3D_TONG_KET_THAY_DOI_LUONG_VA_HDSD_THEO_ROLE.md) | Luồng thao tác chuẩn của 4 Role (`Visitor`, `USER`, `SHOP_OWNER`, `ADMIN`) |
+| [CAPTURE_GUIDE.md](CAPTURE_GUIDE.md) | Hướng dẫn chụp ảnh chuẩn A-Pose để đo AI chính xác |

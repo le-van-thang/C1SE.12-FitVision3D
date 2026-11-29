@@ -100,6 +100,6 @@ Giao diện FitVision 3D định vị theo phong cách **"Tinh gọn – Editori
 
 ## 6. QUY TẮC ĐA NGÔN NGỮ (I18N) TRIỆT ĐỂ
 
-- **Tách biệt 100%**: Mọi chuỗi hiển thị đều thông qua `src/i18n/vi.json` và `src/i18n/en.json`.
+- **Tách biệt 100%**: Mọi chuỗi hiển thị đều thông qua `apps/web/src/i18n/vi.json` và `apps/web/src/i18n/en.json`.
 - **Không trộn lẫn**: Khi ở tiếng Việt, toàn bộ giao diện thuần Việt ("Nút chính", "Bị khóa", "Chuẩn bị", "Chụp chính diện"...). Chỉ giữ tên riêng chuẩn: ISO 8559, BMI, A4, cm, kg, MediaPipe.
 - **Tự động kiểm toán**: Script `npm run i18n:check` kiểm tra tính đối xứng của khóa dịch và bảo đảm không lọt từ tiếng Anh không cho phép vào tiếng Việt.

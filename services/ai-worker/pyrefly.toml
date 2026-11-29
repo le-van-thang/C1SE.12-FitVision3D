@@ -1,0 +1,25 @@
+preset = "basic"
+
+project-includes = [
+    "**/*.py",
+]
+
+project-excludes = [
+    "**/__pycache__",
+    "pretrained_models",
+    "output",
+    "common/utils/smplx/examples",
+    "common/utils/smplx/tools",
+    "common/utils/human_model_files",
+    "data/SHAPY/**",
+    "main/transformer_utils/**",
+]
+
+search-path = [
+    ".",
+    "main",
+    "main/transformer_utils",
+    "common",
+    "data",
+    "data/SHAPY/mesh-mesh-intersection",
+]

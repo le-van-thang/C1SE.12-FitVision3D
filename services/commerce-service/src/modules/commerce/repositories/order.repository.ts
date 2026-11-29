@@ -1,0 +1,650 @@
+import { pool, query } from '../../../config/database.js';
+import { env } from '../../../config/env.js';
+import { ensureCommerceTablesAndSeed } from '../commerce.bootstrap.js';
+import { paypalService } from '../paypal.service.js';
+import { AppError } from '@fitvision3d/service-kit';
+import { ErrorCode } from '@fitvision3d/service-kit';
+import {
+  calculateCouponDiscount,
+  computeSubOrderShippingFee,
+  convertVndToUsd,
+} from '../payout.helpers.js';
+import {
+  ALLOWED_ORDER_TRANSITIONS,
+  MembershipTierId,
+  OFFER_COST_MAP,
+  expireStaleUnpaidPayPalOrders,
+  matchVariantIndex,
+} from './commerce.shared.js';
+import { membershipRepository } from './membership.repository.js';
+
+export const orderRepository = {
+  async listOrdersForActor(actor: { sub: string; role: string }) {
+    await ensureCommerceTablesAndSeed();
+    const orderCols = `id, customer_id, customer_name, recipient, items,
+                subtotal, shipping_fee, discount_amount, total_amount,
+                payment_method, payment_status, status, store_name, shop_id,
+                has_bespoke_items, measurement_snapshot,
+                payment_group_id, paypal_order_id, paypal_capture_id,
+                exchange_rate_vnd, paid_amount_usd::float, paypal_fee_usd::float,
+                platform_fee_rate::float, completed_at, payout_status,
+                estimated_delivery, created_at, updated_at`;
+
+    if (actor.role === 'ADMIN') {
+      return query(
+        `SELECT ${orderCols}
+         FROM orders
+         ORDER BY created_at DESC`
+      );
+    }
+
+    if (actor.role === 'SHOP_OWNER') {
+      const shopRows = await query<{ id: string; shop_name: string }>(
+        'SELECT id, shop_name FROM shops WHERE owner_id = $1 LIMIT 1',
+        [actor.sub]
+      );
+      const shop = shopRows[0];
+      if (!shop) {
+        return query(
+          `SELECT ${orderCols}
+           FROM orders
+           WHERE customer_id = $1
+           ORDER BY created_at DESC`,
+          [actor.sub]
+        );
+      }
+
+      return query(
+        `SELECT ${orderCols}
+         FROM orders
+         WHERE shop_id = $1
+            OR LOWER(COALESCE(store_name, '')) = LOWER($2)
+            OR EXISTS (
+              SELECT 1 FROM jsonb_array_elements(items) AS el
+              WHERE LOWER(COALESCE(el->'product'->>'brand_name', '')) = LOWER($2)
+            )
+         ORDER BY created_at DESC`,
+        [shop.id, shop.shop_name]
+      );
+    }
+
+    return query(
+      `SELECT ${orderCols}
+       FROM orders
+       WHERE customer_id = $1
+       ORDER BY created_at DESC`,
+      [actor.sub]
+    );
+  },
+
+  async insertValidatedSubOrder(
+    client: any,
+    order: {
+      id: string;
+      customer_id: string;
+      customer_name: string;
+      recipient: any;
+      items: any[];
+      coupon_code?: string;
+      store_name: string;
+      estimated_delivery: string;
+      measurement_snapshot?: any;
+      payment_group_id?: string | null;
+      paypal_order_id?: string | null;
+      exchange_rate_vnd?: number;
+      platform_fee_rate?: number;
+      group_subtotal?: number;
+      preloaded_wallet?: { tierId: MembershipTierId; unlockedCodes: string[] };
+      shop_cache?: Map<string, any>;
+    }
+  ) {
+    if (!Array.isArray(order.items) || order.items.length === 0) {
+      throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Đơn hàng phải có ít nhất 1 sản phẩm.');
+    }
+
+    let resolvedShopId: string | null = null;
+    let resolvedStoreName = order.store_name || 'FitVision Store';
+    let computedSubtotal = 0;
+    const distinctShopKeys = new Set<string>();
+    const normalizedItems: any[] = [];
+    const shopCache = order.shop_cache ?? new Map<string, any>();
+
+    for (const item of order.items) {
+      const productId = item?.product_id || item?.product?.id;
+      const qty = Math.max(1, Math.floor(Number(item?.quantity) || 1));
+      if (!productId) {
+        throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Thiếu mã sản phẩm trong đơn hàng.');
+      }
+
+      const prodRes = await client.query(
+        `SELECT id, name, price, sale_price, variants, is_hidden, shop_id, brand_name
+         FROM products
+         WHERE id = $1
+         FOR UPDATE`,
+        [productId]
+      );
+
+      const dbProd = prodRes.rows[0];
+      if (!dbProd) {
+        throw new AppError(
+          404,
+          ErrorCode.RESOURCE_NOT_FOUND,
+          `Sản phẩm "${item?.product?.name || productId}" không tồn tại trong hệ thống.`
+        );
+      }
+      if (dbProd.is_hidden) {
+        throw new AppError(
+          400,
+          ErrorCode.VALIDATION_FAILED,
+          `Sản phẩm "${dbProd.name}" hiện đang tạm ẩn hoặc ngừng kinh doanh.`
+        );
+      }
+
+      const shopKey = dbProd.shop_id ? `id:${dbProd.shop_id}` : `brand:${String(dbProd.brand_name || '').trim().toLowerCase()}`;
+      distinctShopKeys.add(shopKey);
+      if (distinctShopKeys.size > 1) {
+        throw new AppError(
+          400,
+          ErrorCode.VALIDATION_FAILED,
+          'Mỗi đơn hàng chỉ áp dụng cho sản phẩm thuộc cùng một gian hàng. Vui lòng tách đơn riêng cho từng Shop.'
+        );
+      }
+
+      if (!resolvedShopId && dbProd.shop_id) {
+        resolvedShopId = dbProd.shop_id;
+      }
+      if (dbProd.brand_name) {
+        resolvedStoreName = dbProd.brand_name;
+      }
+
+      let ownerShop = shopCache.get(shopKey);
+      if (ownerShop === undefined) {
+        const shopCheck = await client.query(
+          `SELECT id, shop_name, status, COALESCE(operational_mode, 'ACTIVE') AS operational_mode, vacation_note
+           FROM shops
+           WHERE id = $1 OR LOWER(shop_name) = LOWER($2)
+           LIMIT 1`,
+          [dbProd.shop_id, dbProd.brand_name]
+        );
+        ownerShop = shopCheck.rows[0] ?? null;
+        shopCache.set(shopKey, ownerShop);
+      }
+      if (ownerShop) {
+        if (!resolvedShopId) resolvedShopId = ownerShop.id;
+        if (ownerShop.status === 'SUSPENDED') {
+          throw new AppError(400, ErrorCode.VALIDATION_FAILED, `Gian hàng "${ownerShop.shop_name}" hiện đang tạm ngưng hoạt động.`);
+        }
+        if (ownerShop.status !== 'APPROVED') {
+          throw new AppError(400, ErrorCode.VALIDATION_FAILED, `Gian hàng "${ownerShop.shop_name}" chưa hoàn tất phê duyệt để nhận đơn mới.`);
+        }
+        if (ownerShop.operational_mode === 'VACATION') {
+          throw new AppError(
+            400,
+            ErrorCode.VALIDATION_FAILED,
+            ownerShop.vacation_note
+              ? `Gian hàng "${ownerShop.shop_name}" đang ở chế độ Tạm nghỉ: ${ownerShop.vacation_note}`
+              : `Gian hàng "${ownerShop.shop_name}" hiện đang tạm nghỉ nhận đơn mới.`
+          );
+        }
+      }
+
+      const variants = Array.isArray(dbProd.variants) ? [...dbProd.variants] : [];
+      const { index: vIdx, ambiguousColor } = matchVariantIndex(variants, item);
+
+      if (variants.length > 0 && ambiguousColor) {
+        throw new AppError(
+          400,
+          ErrorCode.VALIDATION_FAILED,
+          `Sản phẩm "${dbProd.name}" có nhiều màu cho cùng size, vui lòng chọn đúng biến thể màu sắc.`
+        );
+      }
+      if (variants.length > 0 && vIdx < 0) {
+        throw new AppError(400, ErrorCode.VALIDATION_FAILED, `Biến thể/size của sản phẩm "${dbProd.name}" không hợp lệ.`);
+      }
+
+      let matchedVariant = item?.variant || {};
+      if (vIdx >= 0) {
+        const currentStock = Number(variants[vIdx].stock ?? 0);
+        if (currentStock < qty) {
+          throw new AppError(
+            400,
+            ErrorCode.VALIDATION_FAILED,
+            `Sản phẩm "${dbProd.name}" (Size ${variants[vIdx].size_label}${variants[vIdx].color_name ? ` - ${variants[vIdx].color_name}` : ''}) chỉ còn ${currentStock} chiếc trong kho.`
+          );
+        }
+        variants[vIdx] = { ...variants[vIdx], stock: currentStock - qty };
+        matchedVariant = variants[vIdx];
+        await client.query(`UPDATE products SET variants = $2::jsonb, updated_at = NOW() WHERE id = $1`, [
+          dbProd.id,
+          JSON.stringify(variants),
+        ]);
+      }
+
+      const authoritativePrice = Number(dbProd.sale_price ?? dbProd.price ?? 0);
+      computedSubtotal += authoritativePrice * qty;
+      normalizedItems.push({
+        ...item,
+        quantity: qty,
+        variant: matchedVariant,
+        product: {
+          ...(item?.product || {}),
+          id: dbProd.id,
+          name: dbProd.name,
+          brand_name: dbProd.brand_name,
+          shop_id: dbProd.shop_id ?? item?.product?.shop_id ?? resolvedShopId ?? null,
+          price: Number(dbProd.price),
+          sale_price: dbProd.sale_price != null ? Number(dbProd.sale_price) : undefined,
+          is_bespoke: false,
+        },
+      });
+    }
+
+    const wallet = order.preloaded_wallet ?? (await membershipRepository.getMembershipWallet(order.customer_id));
+    const cleanCoupon = order.coupon_code ? order.coupon_code.trim().toUpperCase() : '';
+    let computedDiscount = 0;
+
+    if (cleanCoupon) {
+      const voucherRes = await client.query(
+        `SELECT code, discount_type, discount_value, is_active FROM vouchers WHERE UPPER(code) = UPPER($1) LIMIT 1`,
+        [cleanCoupon]
+      );
+      const voucher = voucherRes.rows[0];
+      if (!voucher || !voucher.is_active) {
+        throw new AppError(400, ErrorCode.VALIDATION_FAILED, `Mã giảm giá "${cleanCoupon}" không hợp lệ hoặc đã hết hạn.`);
+      }
+      if (OFFER_COST_MAP[cleanCoupon] && !wallet.unlockedCodes.includes(cleanCoupon)) {
+        throw new AppError(400, ErrorCode.VALIDATION_FAILED, `Mã ${cleanCoupon} cần đổi bằng FitPoints trong mục Hội Viên trước khi sử dụng.`);
+      }
+      if (cleanCoupon === 'FITSILVER5' && wallet.tierId === 'member') {
+        throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Mã FITSILVER5 chỉ áp dụng từ hạng Hội Viên Bạc trở lên.');
+      }
+      const thresholdSubtotal = order.group_subtotal ?? computedSubtotal;
+      if (cleanCoupon === 'FITVISION50' && thresholdSubtotal < 600_000) {
+        throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Mã FITVISION50 yêu cầu đơn hàng tối thiểu 600.000₫.');
+      }
+      computedDiscount = calculateCouponDiscount(
+        computedSubtotal,
+        voucher.discount_type,
+        Number(voucher.discount_value || 0)
+      );
+    }
+
+    const computedShippingFee = computeSubOrderShippingFee(
+      computedSubtotal,
+      wallet.tierId,
+      cleanCoupon,
+      Boolean(cleanCoupon)
+    );
+    const computedTotal = Math.max(0, computedSubtotal - computedDiscount + computedShippingFee);
+
+    const rateVnd = order.exchange_rate_vnd || env.PAYPAL_VND_RATE;
+    const feeRate = order.platform_fee_rate ?? env.PAYPAL_PLATFORM_FEE_RATE;
+    const rows = await client.query(
+      `INSERT INTO orders (
+         id, customer_id, customer_name, recipient, items,
+         subtotal, shipping_fee, discount_amount, total_amount,
+         payment_method, payment_status, status, store_name, shop_id,
+         has_bespoke_items, measurement_snapshot, payment_group_id, paypal_order_id,
+         exchange_rate_vnd, platform_fee_rate, payout_status, estimated_delivery
+       ) VALUES (
+         $1,$2,$3,$4::jsonb,$5::jsonb,
+         $6,$7,$8,$9,
+         'paypal','unpaid','pending',$10,$11,
+         FALSE,$12::jsonb,$13,$14,
+         $15,$16,'PENDING_DELIVERY',$17
+       )
+       RETURNING *`,
+      [
+        order.id,
+        order.customer_id,
+        order.customer_name,
+        JSON.stringify(order.recipient),
+        JSON.stringify(normalizedItems),
+        computedSubtotal,
+        computedShippingFee,
+        computedDiscount,
+        computedTotal,
+        resolvedStoreName,
+        resolvedShopId,
+        order.measurement_snapshot ? JSON.stringify(order.measurement_snapshot) : null,
+        order.payment_group_id || null,
+        order.paypal_order_id || null,
+        rateVnd,
+        feeRate,
+        order.estimated_delivery,
+      ]
+    );
+    return rows.rows[0];
+  },
+
+  async createOrder(order: {
+    id: string;
+    customer_id: string;
+    customer_name: string;
+    recipient: any;
+    items: any[];
+    coupon_code?: string;
+    subtotal: number;
+    shipping_fee: number;
+    discount_amount: number;
+    total_amount: number;
+    payment_method: string;
+    payment_status: string;
+    status: string;
+    store_name: string;
+    estimated_delivery: string;
+    measurement_snapshot?: any;
+  }) {
+    await ensureCommerceTablesAndSeed();
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const created = await orderRepository.insertValidatedSubOrder(client, order);
+      await client.query('COMMIT');
+      return created;
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  },
+
+  async createPayPalCheckoutGroup(input: {
+    customerId: string;
+    customerName: string;
+    recipient: any;
+    items: any[];
+    couponCode?: string;
+    estimatedDelivery?: string;
+    measurementSnapshot?: any;
+  }) {
+    await ensureCommerceTablesAndSeed();
+    if (!Array.isArray(input.items) || input.items.length === 0) {
+      throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Giỏ hàng thanh toán đang trống.');
+    }
+
+    await expireStaleUnpaidPayPalOrders();
+
+    const requestedProductIds = Array.from(
+      new Set(
+        input.items
+          .map((item) => item?.product_id || item?.product?.id)
+          .filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+      )
+    );
+    const prodMetaRows =
+      requestedProductIds.length > 0
+        ? await query<{ id: string; shop_id: string | null; brand_name: string | null; price: number; sale_price: number | null }>(
+            `SELECT id, shop_id, brand_name, price, sale_price FROM products WHERE id = ANY($1::varchar[])`,
+            [requestedProductIds]
+          )
+        : [];
+    const prodMetaById = new Map(prodMetaRows.map((p) => [p.id, p]));
+
+    let groupTotalSubtotal = 0;
+    const groupedMap = new Map<string, { storeName: string; items: any[] }>();
+    for (const item of input.items) {
+      const pid = item?.product_id || item?.product?.id;
+      const qty = Math.max(1, Math.floor(Number(item?.quantity) || 1));
+      const dbMeta = pid ? prodMetaById.get(pid) : undefined;
+      if (dbMeta) {
+        groupTotalSubtotal += Number(dbMeta.sale_price ?? dbMeta.price ?? 0) * qty;
+      }
+      const resolvedShopId = dbMeta?.shop_id || item?.product?.shop_id || null;
+      const resolvedBrand = String(
+        dbMeta?.brand_name || item?.product?.brand_name || 'FitVision Store'
+      ).trim();
+      const shopKey = resolvedShopId
+        ? `shop:${resolvedShopId}`
+        : `brand:${resolvedBrand.toLowerCase()}`;
+      const existingGroup = groupedMap.get(shopKey);
+      if (existingGroup) {
+        existingGroup.items.push(item);
+      } else {
+        groupedMap.set(shopKey, {
+          storeName: resolvedBrand || 'FitVision Store',
+          items: [item],
+        });
+      }
+    }
+
+    const groups = Array.from(groupedMap.values());
+    const paymentGroupId = `FV3DPAY-${Date.now().toString().slice(-6)}${Math.floor(10 + Math.random() * 89)}`;
+    const exchangeRateVnd = env.PAYPAL_VND_RATE;
+    const platformFeeRate = env.PAYPAL_PLATFORM_FEE_RATE;
+    const estDelivery =
+      input.estimatedDelivery ||
+      new Date(Date.now() + 5 * 86_400_000).toLocaleDateString('vi-VN');
+
+    const preloadedWallet = await membershipRepository.getMembershipWallet(input.customerId);
+    const shopCache = new Map<string, any>();
+
+    const client = await pool.connect();
+    const createdSubOrders: any[] = [];
+    try {
+      await client.query('BEGIN');
+      for (let i = 0; i < groups.length; i++) {
+        const g = groups[i];
+        const subOrderId = `FV3D-${Date.now().toString().slice(-5)}${i}${Math.floor(10 + Math.random() * 89)}`;
+        const created = await orderRepository.insertValidatedSubOrder(client, {
+          id: subOrderId,
+          customer_id: input.customerId,
+          customer_name: input.customerName,
+          recipient: input.recipient,
+          items: g.items,
+          coupon_code: i === 0 ? input.couponCode : undefined,
+          store_name: g.storeName,
+          estimated_delivery: estDelivery,
+          measurement_snapshot: input.measurementSnapshot ?? null,
+          payment_group_id: paymentGroupId,
+          exchange_rate_vnd: exchangeRateVnd,
+          platform_fee_rate: platformFeeRate,
+          group_subtotal: groupTotalSubtotal,
+          preloaded_wallet: preloadedWallet,
+          shop_cache: shopCache,
+        });
+        createdSubOrders.push(created);
+      }
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+
+    const totalVnd = createdSubOrders.reduce((s, o) => s + Number(o.total_amount || 0), 0);
+    const totalUsd = convertVndToUsd(totalVnd, exchangeRateVnd);
+    const storeNamesSummary = createdSubOrders.map((o) => o.store_name).join(', ');
+
+    let paypalOrder: { id: string; status: string; approveUrl: string | null };
+    try {
+      paypalOrder = await paypalService.createOrder({
+        referenceId: paymentGroupId,
+        totalUsd,
+        description: `FitVision3D (${createdSubOrders.length} don): ${storeNamesSummary}`,
+      });
+    } catch (ppErr) {
+      for (const o of createdSubOrders) {
+        await orderRepository.updateOrderStatus(o.id, 'cancelled', {
+          sub: input.customerId,
+          role: 'ADMIN',
+        }).catch(() => undefined);
+      }
+      throw ppErr;
+    }
+
+    await query(
+      `UPDATE orders SET paypal_order_id = $2, updated_at = NOW() WHERE payment_group_id = $1`,
+      [paymentGroupId, paypalOrder.id]
+    );
+
+    const updatedOrders = createdSubOrders.map((o) => ({
+      ...o,
+      paypal_order_id: paypalOrder.id,
+    }));
+
+    return {
+      paypalOrderId: paypalOrder.id,
+      approveUrl: paypalOrder.approveUrl,
+      paymentGroupId,
+      totalVnd,
+      totalUsd,
+      exchangeRateVnd,
+      orders: updatedOrders,
+    };
+  },
+
+  async updateOrderStatus(
+    orderId: string,
+    nextStatus: string,
+    actor: { sub: string; role: string }
+  ) {
+    await ensureCommerceTablesAndSeed();
+    const client = await pool.connect();
+
+    try {
+      await client.query('BEGIN');
+      const orderRes = await client.query(
+        `SELECT * FROM orders WHERE id = $1 FOR UPDATE`,
+        [orderId]
+      );
+      const existing = orderRes.rows[0];
+      if (!existing) {
+        await client.query('ROLLBACK');
+        return null;
+      }
+
+      if (actor.role === 'USER') {
+        if (existing.customer_id !== actor.sub) {
+          throw new AppError(403, ErrorCode.FORBIDDEN_INSUFFICIENT_PERMISSIONS, 'Bạn không có quyền thao tác đơn hàng này.');
+        }
+        if (nextStatus !== 'cancelled') {
+          throw new AppError(403, ErrorCode.FORBIDDEN_INSUFFICIENT_PERMISSIONS, 'Khách hàng chỉ có thể hủy đơn hàng đang chờ xác nhận.');
+        }
+        if (!['pending', 'confirmed'].includes(existing.status)) {
+          throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Đơn hàng đang cắt may hoặc giao hàng, không thể hủy.');
+        }
+      } else if (actor.role === 'SHOP_OWNER') {
+        const shopRows = await client.query<{ id: string; shop_name: string }>(
+          'SELECT id, shop_name FROM shops WHERE owner_id = $1 LIMIT 1',
+          [actor.sub]
+        );
+        const shop = shopRows.rows[0];
+        const ownsOrder =
+          shop &&
+          (existing.shop_id === shop.id ||
+            String(existing.store_name || '').toLowerCase() === shop.shop_name.toLowerCase());
+        if (!ownsOrder) {
+          throw new AppError(403, ErrorCode.FORBIDDEN_INSUFFICIENT_PERMISSIONS, 'Bạn không có quyền cập nhật đơn hàng của gian hàng khác.');
+        }
+      }
+
+      if (
+        existing.payment_status !== 'paid' &&
+        ['confirmed', 'shipping', 'completed'].includes(nextStatus)
+      ) {
+        throw new AppError(
+          400,
+          ErrorCode.VALIDATION_FAILED,
+          'Đơn hàng chưa hoàn tất thanh toán PayPal nên chưa thể xác nhận hoặc giao hàng.'
+        );
+      }
+
+      if (existing.status !== nextStatus) {
+        const allowed = ALLOWED_ORDER_TRANSITIONS[existing.status] || [];
+        if (!allowed.includes(nextStatus)) {
+          throw new AppError(
+            400,
+            ErrorCode.VALIDATION_FAILED,
+            `Không thể chuyển trạng thái đơn từ "${existing.status}" sang "${nextStatus}".`
+          );
+        }
+      }
+
+      if (nextStatus === 'cancelled' && existing.status !== 'cancelled' && existing.payment_status === 'paid' && existing.payment_method === 'paypal') {
+        if (['PAID_OUT', 'PROCESSING'].includes(String(existing.payout_status || ''))) {
+          throw new AppError(
+            409,
+            ErrorCode.VALIDATION_FAILED,
+            'Đơn hàng đã giải ngân hoặc đang trong tiến trình chi trả PayPal, không thể hủy trực tiếp.'
+          );
+        }
+        if (!existing.paypal_capture_id) {
+          throw new AppError(409, ErrorCode.VALIDATION_FAILED, 'Không tìm thấy mã giao dịch PayPal Capture để hoàn tiền.');
+        }
+        await paypalService.refundCapture(
+          String(existing.paypal_capture_id),
+          `Hoàn tiền hủy đơn hàng ${orderId}`
+        );
+      }
+
+      if (nextStatus === 'cancelled' && existing.status !== 'cancelled' && Array.isArray(existing.items)) {
+        for (const item of existing.items) {
+          const productId = item?.product_id || item?.product?.id;
+          const qty = Math.max(1, Math.floor(Number(item?.quantity) || 1));
+          if (!productId) continue;
+
+          const prodRes = await client.query<{ id: string; variants: any[] }>(
+            `SELECT id, variants FROM products WHERE id = $1 FOR UPDATE`,
+            [productId]
+          );
+          const dbProd = prodRes.rows[0];
+          if (!dbProd || !Array.isArray(dbProd.variants)) continue;
+
+          const variants = [...dbProd.variants];
+          const { index: vIdx } = matchVariantIndex(variants, item);
+
+          if (vIdx >= 0) {
+            const currentStock = Number(variants[vIdx].stock ?? 0);
+            variants[vIdx] = {
+              ...variants[vIdx],
+              stock: currentStock + qty,
+            };
+            await client.query(
+              `UPDATE products SET variants = $2::jsonb, updated_at = NOW() WHERE id = $1`,
+              [dbProd.id, JSON.stringify(variants)]
+            );
+          }
+        }
+      }
+
+      const isPayPalRefundedOnCancel =
+        nextStatus === 'cancelled' && existing.payment_status === 'paid' && existing.payment_method === 'paypal';
+      const updRes = await client.query(
+        `UPDATE orders
+         SET status = $2::varchar,
+             payment_status = CASE WHEN $3 THEN 'refunded' ELSE payment_status END,
+             payout_status = CASE
+               WHEN $3 THEN 'EXCLUDED'
+               WHEN $2::varchar = 'completed' AND payment_status = 'paid' AND COALESCE(payout_status, 'PENDING_DELIVERY') = 'PENDING_DELIVERY' THEN 'READY_FOR_PAYOUT'
+               ELSE payout_status
+             END,
+             completed_at = CASE WHEN $2::varchar = 'completed' AND completed_at IS NULL THEN NOW() ELSE completed_at END,
+             updated_at = NOW()
+         WHERE id = $1
+         RETURNING *`,
+        [orderId, nextStatus, isPayPalRefundedOnCancel]
+      );
+
+      await client.query('COMMIT');
+      const updated = updRes.rows[0];
+      if (updated?.customer_id) {
+        if (nextStatus === 'completed') {
+          await membershipRepository.awardOrderEarnPointsIfNeeded(updated);
+        } else if (nextStatus === 'cancelled') {
+          await membershipRepository.reconcileCancelledOrderPoints(updated);
+        }
+        await membershipRepository.syncMembershipSpend(updated.customer_id);
+      }
+      return updated || null;
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  },
+};
+

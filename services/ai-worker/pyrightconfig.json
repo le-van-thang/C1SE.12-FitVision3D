@@ -1,0 +1,25 @@
+{
+  "include": [
+    "app.py",
+    "run_measurement.py",
+    "garment_sizing.py",
+    "evaluate_benchmark.py",
+    "download_models.py",
+    "test_sizing.py"
+  ],
+  "exclude": [
+    "**/__pycache__",
+    "pretrained_models",
+    "output"
+  ],
+  "extraPaths": [
+    ".",
+    "main",
+    "main/transformer_utils",
+    "common",
+    "data",
+    "data/SHAPY/mesh-mesh-intersection"
+  ],
+  "reportMissingModuleSource": "none"
+}
+

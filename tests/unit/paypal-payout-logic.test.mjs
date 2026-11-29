@@ -13,7 +13,7 @@ import {
   evaluateOrderPayoutEligibility,
   extractPayPalErrorReason,
   resolvePayPalPayoutItemOutcome,
-} from '../../backend/src/modules/commerce/payout.helpers.ts';
+} from '../../services/commerce-service/src/modules/commerce/payout.helpers.ts';
 
 describe('PayPal Payout & Pricing Pure Helpers (Runtime Execution)', () => {
   it('converts VND to USD accurately and falls back safely on invalid rates', () => {
