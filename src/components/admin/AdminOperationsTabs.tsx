@@ -44,11 +44,6 @@ const ORDER_STATUS_META: Record<OrderStatus, { label: string; badgeCls: string; 
     badgeCls: 'bg-sky-50 text-sky-700 border-sky-200',
     barCls: 'bg-sky-500',
   },
-  tailoring: {
-    label: 'Đang chuẩn bị hàng',
-    badgeCls: 'bg-indigo-50 text-indigo-700 border-indigo-200',
-    barCls: 'bg-indigo-500',
-  },
   shipping: {
     label: 'Đang giao',
     badgeCls: 'bg-blue-50 text-blue-700 border-blue-200',
@@ -76,7 +71,7 @@ export const AdminOverviewSection: React.FC<OverviewProps> = ({
   const validOrders = orders.filter((o) => o.status !== 'cancelled');
   const totalGmv = validOrders.reduce((s, o) => s + (o.total_amount || 0), 0);
   const completedCount = orders.filter((o) => o.status === 'completed').length;
-  const pendingOrders = orders.filter((o) => o.status === 'pending' || o.status === 'tailoring');
+  const pendingOrders = orders.filter((o) => o.status === 'pending' || o.status === 'confirmed');
   const pendingStores = stores.filter((s) => s.status === 'PENDING');
 
   const storeRevenueMap = useMemo(() => {
@@ -216,7 +211,7 @@ export const AdminOverviewSection: React.FC<OverviewProps> = ({
           </div>
 
           <div className="space-y-3.5">
-            {(['pending', 'confirmed', 'tailoring', 'shipping', 'completed', 'cancelled'] as OrderStatus[]).map((st) => {
+            {(['pending', 'confirmed', 'shipping', 'completed', 'cancelled'] as OrderStatus[]).map((st) => {
               const count = orders.filter((o) => o.status === st).length;
               const pct = orders.length > 0 ? Math.round((count / orders.length) * 100) : 0;
               const meta = ORDER_STATUS_META[st];
@@ -287,7 +282,7 @@ export const AdminOverviewSection: React.FC<OverviewProps> = ({
                 className="p-3.5 rounded-xl bg-blue-50 hover:bg-blue-100/80 border border-blue-200 text-left cursor-pointer transition"
               >
                 <span className="text-xl font-black font-mono text-blue-700 block">{pendingOrders.length}</span>
-                <span className="text-[11px] font-semibold text-slate-700">Đơn đang chờ / may đo</span>
+                <span className="text-[11px] font-semibold text-slate-700">Đơn đang chờ xử lý</span>
               </button>
             </div>
           </div>
@@ -334,7 +329,6 @@ export const AdminOrdersSection: React.FC<OrdersProps> = ({
               { id: 'all', label: 'Tất cả' },
               { id: 'pending', label: 'Chờ duyệt' },
               { id: 'confirmed', label: 'Đã xác nhận' },
-              { id: 'tailoring', label: 'Đang may đo' },
               { id: 'shipping', label: 'Đang giao' },
               { id: 'completed', label: 'Hoàn thành' },
               { id: 'cancelled', label: 'Đã hủy' },
@@ -374,7 +368,7 @@ export const AdminOrdersSection: React.FC<OrdersProps> = ({
               <tr className="border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500 bg-slate-50">
                 <th className="py-3.5 px-4 font-bold">Mã Đơn / Ngày</th>
                 <th className="py-3.5 px-4 font-bold">Khách Hàng & Giao Nhận</th>
-                <th className="py-3.5 px-4 font-bold">Shop / Nhà May</th>
+                <th className="py-3.5 px-4 font-bold">Gian Hàng / Shop</th>
                 <th className="py-3.5 px-4 font-bold">Sản Phẩm</th>
                 <th className="py-3.5 px-4 font-bold">Tổng Tiền</th>
                 <th className="py-3.5 px-4 font-bold">Điều Phối Trạng Thái</th>
@@ -439,7 +433,6 @@ export const AdminOrdersSection: React.FC<OrdersProps> = ({
                           >
                             <option value="pending">Chờ duyệt</option>
                             <option value="confirmed">Đã xác nhận</option>
-                            <option value="tailoring">Đang chuẩn bị hàng</option>
                             <option value="shipping">Đang giao hàng</option>
                             <option value="completed">Hoàn thành</option>
                             <option value="cancelled">Hủy đơn</option>
@@ -540,7 +533,7 @@ export const AdminCatalogSection: React.FC<CatalogProps> = ({
             { id: 'polo', label: 'Áo Polo' },
             { id: 'pants', label: 'Quần Tây / Chino' },
             { id: 'dress', label: 'Đầm Lụa' },
-            { id: 'tailored', label: 'Bespoke' },
+            { id: 'blazer', label: 'Blazer / Vest' },
           ].map((c) => (
             <button
               key={c.id}
@@ -752,7 +745,7 @@ export const AdminCmsSection: React.FC<CmsProps> = ({
       titleVi:
         newTitle.trim() ||
         (newType === 'percent'
-          ? `Giảm ${val}% đơn may đo FitVision`
+          ? `Giảm ${val}% đơn hàng FitVision`
           : `Giảm ${val.toLocaleString('vi-VN')}₫ đơn hàng`),
       titleEn:
         newType === 'percent'

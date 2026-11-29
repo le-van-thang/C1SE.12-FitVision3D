@@ -23,7 +23,6 @@ export interface ShopAiContext {
     total: number;
     pending: number;
     confirmed: number;
-    tailoring: number;
     shipping: number;
     completed: number;
     cancelled: number;
@@ -57,7 +56,7 @@ export const shopBot: AiBotDefinition<ShopAiContext> = {
         totalProducts: 0,
         hiddenProducts: 0,
         lowStockItems: [],
-        orders: { total: 0, pending: 0, confirmed: 0, tailoring: 0, shipping: 0, completed: 0, cancelled: 0, completedRevenueVnd: 0 },
+        orders: { total: 0, pending: 0, confirmed: 0, shipping: 0, completed: 0, cancelled: 0, completedRevenueVnd: 0 },
         unrepliedReviewsCount: 0,
         recentUnrepliedReviews: [],
       };
@@ -72,7 +71,7 @@ export const shopBot: AiBotDefinition<ShopAiContext> = {
         totalProducts: 0,
         hiddenProducts: 0,
         lowStockItems: [],
-        orders: { total: 0, pending: 0, confirmed: 0, tailoring: 0, shipping: 0, completed: 0, cancelled: 0, completedRevenueVnd: 0 },
+        orders: { total: 0, pending: 0, confirmed: 0, shipping: 0, completed: 0, cancelled: 0, completedRevenueVnd: 0 },
         unrepliedReviewsCount: 0,
         recentUnrepliedReviews: [],
       };
@@ -105,7 +104,6 @@ export const shopBot: AiBotDefinition<ShopAiContext> = {
       total: orders.length,
       pending: 0,
       confirmed: 0,
-      tailoring: 0,
       shipping: 0,
       completed: 0,
       cancelled: 0,
@@ -116,7 +114,6 @@ export const shopBot: AiBotDefinition<ShopAiContext> = {
       const st = String(o.status || 'pending');
       if (st === 'pending') orderCounts.pending += 1;
       else if (st === 'confirmed') orderCounts.confirmed += 1;
-      else if (st === 'tailoring') orderCounts.tailoring += 1;
       else if (st === 'shipping') orderCounts.shipping += 1;
       else if (st === 'completed') {
         orderCounts.completed += 1;
@@ -152,7 +149,7 @@ export const shopBot: AiBotDefinition<ShopAiContext> = {
       ? [
           `Shop: ${ctx.shopName} (Mall: ${ctx.isMall ? 'Yes' : 'No'})`,
           `Products: ${ctx.totalProducts} total (${ctx.hiddenProducts} hidden)`,
-          `Orders: ${ctx.orders.total} total | pending=${ctx.orders.pending}, confirmed=${ctx.orders.confirmed}, tailoring=${ctx.orders.tailoring}, shipping=${ctx.orders.shipping}, completed=${ctx.orders.completed}, cancelled=${ctx.orders.cancelled}`,
+          `Orders: ${ctx.orders.total} total | pending=${ctx.orders.pending}, confirmed=${ctx.orders.confirmed}, shipping=${ctx.orders.shipping}, completed=${ctx.orders.completed}, cancelled=${ctx.orders.cancelled}`,
           `Completed revenue: ${ctx.orders.completedRevenueVnd.toLocaleString('vi-VN')} VND`,
           `Unreplied reviews: ${ctx.unrepliedReviewsCount}`,
         ].join('\n')
@@ -176,7 +173,7 @@ export const shopBot: AiBotDefinition<ShopAiContext> = {
 Respond professionally, concisely, and actionably in ${lang}.
 
 ROLE SCOPE (THIS SHOP OWNER ONLY):
-- Help optimize product descriptions & SEO keywords, draft polite replies to customer reviews (especially 1–2 star feedback), flag pending/tailoring orders & low-stock variants, and advise on ISO 8559 size charts & bespoke tailoring notes.
+- Help optimize product descriptions & SEO keywords, draft polite replies to customer reviews (especially 1–2 star feedback), flag pending/shipping orders & low-stock variants, and advise on ISO 8559 size charts.
 - STRICT TENANT ISOLATION: You only see THIS shop's data. Politely refuse any request for competitor shops' data, platform-wide revenue, other users' personal data, or Admin Portal actions.
 - READ-ONLY: Draft suggestions only; remind the seller to click the corresponding Save/Reply/Update button in Shop Portal.
 
@@ -218,7 +215,7 @@ ${COMMON_SECURITY_GUARDRAILS}`;
     }
 
     return isEn
-      ? `**${ctx.shopName}** summary: **${ctx.totalProducts}** products, **${ctx.orders.pending}** pending orders, **${ctx.orders.tailoring}** tailoring orders, **${ctx.lowStockItems.length}** low-stock variants, and **${ctx.unrepliedReviewsCount}** unreplied reviews. Ask me to draft product descriptions or review replies!`
-      : `Tóm tắt **${ctx.shopName}**: **${ctx.totalProducts}** sản phẩm, **${ctx.orders.pending}** đơn chờ xác nhận, **${ctx.orders.tailoring}** đơn đang may đo, **${ctx.lowStockItems.length}** biến thể sắp hết kho và **${ctx.unrepliedReviewsCount}** đánh giá chưa trả lời. Bạn muốn mình soạn mô tả sản phẩm hay mẫu phản hồi khách hàng?`;
+      ? `**${ctx.shopName}** summary: **${ctx.totalProducts}** products, **${ctx.orders.pending}** pending orders, **${ctx.orders.shipping}** shipping orders, **${ctx.lowStockItems.length}** low-stock variants, and **${ctx.unrepliedReviewsCount}** unreplied reviews. Ask me to draft product descriptions or review replies!`
+      : `Tóm tắt **${ctx.shopName}**: **${ctx.totalProducts}** sản phẩm, **${ctx.orders.pending}** đơn chờ xác nhận, **${ctx.orders.shipping}** đơn đang giao, **${ctx.lowStockItems.length}** biến thể sắp hết kho và **${ctx.unrepliedReviewsCount}** đánh giá chưa trả lời. Bạn muốn mình soạn mô tả sản phẩm hay mẫu phản hồi khách hàng?`;
   },
 };

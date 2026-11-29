@@ -53,7 +53,7 @@ export const BOT_UI_PROFILES: Record<AiBotId, BotUiProfile> = {
     subtitleVi: 'Tư vấn size & mua sắm · Trực tuyến',
     subtitleEn: 'Sizing & Shopping · Online',
     heroTaglineVi: 'Mình giúp bạn chọn size chuẩn và phối đồ phù hợp',
-    heroTaglineEn: 'I help you choose the right tailored size & outfit',
+    heroTaglineEn: 'I help you choose the right 3D fit size & outfit',
     greetingVi: 'Dạ em có thể giúp gì cho anh/chị hôm nay ạ?',
     greetingEn: 'Hello! How may I help you pick your size today?',
     placeholderVi: 'Nhắn cho FitVision Stylist...',
@@ -119,12 +119,12 @@ export const BOT_UI_PROFILES: Record<AiBotId, BotUiProfile> = {
     quickPromptsVi: [
       { label: 'SP sắp hết kho', query: 'Liệt kê các biến thể sản phẩm đang sắp hết tồn kho (<= 3) tại shop của tôi.' },
       { label: 'Mẫu trả lời đánh giá', query: 'Gợi ý mẫu trả lời lịch sự cho các đánh giá khách hàng chưa phản hồi tại shop.' },
-      { label: 'Tóm tắt vận hành Shop', query: 'Tóm tắt nhanh tình hình đơn hàng chờ xác nhận, đơn may đo và tồn kho hôm nay của shop.' },
+      { label: 'Tóm tắt vận hành Shop', query: 'Tóm tắt nhanh tình hình đơn hàng chờ xác nhận, đơn đang giao và tồn kho hôm nay của shop.' },
     ],
     quickPromptsEn: [
       { label: 'Low-stock alerts', query: 'List product variants with low stock (<= 3) in my shop.' },
       { label: 'Review reply drafts', query: 'Draft polite responses for unreplied customer reviews in my shop.' },
-      { label: 'Shop daily summary', query: 'Summarize my pending orders, tailoring orders, and inventory status.' },
+      { label: 'Shop daily summary', query: 'Summarize my pending orders, shipping orders, and inventory status.' },
     ],
   },
 

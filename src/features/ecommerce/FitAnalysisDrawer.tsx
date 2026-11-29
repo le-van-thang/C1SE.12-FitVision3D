@@ -37,7 +37,6 @@ interface FitAnalysisDrawerProps {
   onSelectSize: (variant: ProductVariant) => void;
   onAddToCart: () => void;
   onQuickBuy?: () => void;
-  onOrderBespoke3D?: () => void;
   onAddSuggestedToCart?: (product: FashionProduct, variant?: ProductVariant) => void;
   onOpenVirtualStudio?: () => void;
 }
@@ -53,7 +52,6 @@ export const FitAnalysisDrawer: React.FC<FitAnalysisDrawerProps> = ({
   onSelectSize,
   onAddToCart,
   onQuickBuy,
-  onOrderBespoke3D,
   onAddSuggestedToCart,
   onOpenVirtualStudio,
 }) => {
@@ -202,8 +200,8 @@ export const FitAnalysisDrawer: React.FC<FitAnalysisDrawerProps> = ({
   // Pick 2 complementary items for Mix & Match cross-sell
   const complementaryProducts = MOCK_PRODUCTS.filter((p) => {
     if (p.id === product.id) return false;
-    if (product.category === 'pants') return ['shirt', 'polo', 'tailored'].includes(p.category);
-    if (['shirt', 'polo', 'tailored'].includes(product.category)) return p.category === 'pants' || p.category === 'tailored';
+    if (product.category === 'pants') return ['shirt', 'polo', 'blazer'].includes(p.category);
+    if (['shirt', 'polo', 'blazer'].includes(product.category)) return p.category === 'pants' || p.category === 'blazer';
     return true;
   }).slice(0, 2);
 
@@ -215,16 +213,16 @@ export const FitAnalysisDrawer: React.FC<FitAnalysisDrawerProps> = ({
 
   const faqItems = [
     {
-      q: isEn ? 'How does ISO 8559 3D Ease Allowance work?' : 'Độ cử động may đo 3D (Ease Allowance) hoạt động thế nào?',
+      q: isEn ? 'How does ISO 8559 3D Ease Allowance work?' : 'Độ cử động chuẩn 3D (Ease Allowance) hoạt động thế nào?',
       a: isEn
         ? 'Instead of raw tight body measurements, FitVision computes the difference between garment dimensions and your body contour (+3cm to +6cm) so the fabric drapes cleanly and moves naturally.'
         : 'Hệ thống so sánh từng thông số rập áo (ngực, vai, eo) với kích thước cơ thể bạn để giữ độ chùng lý tưởng (+3cm đến +6cm), đảm bảo vừa phom nhưng vẫn thoải mái cử động.',
     },
     {
-      q: isEn ? 'Free 14-day size exchange guarantee?' : 'Chính sách đổi trả & chỉnh sửa size trong 14 ngày?',
+      q: isEn ? 'Free 14-day size exchange guarantee?' : 'Chính sách đổi trả & đổi size trong 14 ngày?',
       a: isEn
-        ? 'Every item purchased using an AI Fit recommendation includes complimentary courier exchange or local tailor adjustment within 14 days.'
-        : 'Mọi sản phẩm chọn theo size AI gợi ý đều được miễn phí đổi size tận nhà hoặc hỗ trợ chỉnh sửa số đo trong vòng 14 ngày.',
+        ? 'Every item purchased using an AI Fit recommendation includes complimentary courier size exchange within 14 days.'
+        : 'Mọi sản phẩm chọn theo size AI gợi ý đều được miễn phí đổi size tận nhà trong vòng 14 ngày.',
     },
     {
       q: isEn ? 'Fabric care instructions' : 'Hướng dẫn bảo quản chất liệu cao cấp',
@@ -411,7 +409,7 @@ export const FitAnalysisDrawer: React.FC<FitAnalysisDrawerProps> = ({
                   <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mr-1">
                     {isEn ? 'Vouchers:' : 'Mã ưu đãi:'}
                   </span>
-                  {['FITVISION50', 'TAILOR100'].map((code) => (
+                  {['FITVISION50', 'FREESHIP3D'].map((code) => (
                     <button
                       key={code}
                       type="button"
@@ -1007,18 +1005,6 @@ export const FitAnalysisDrawer: React.FC<FitAnalysisDrawerProps> = ({
                 <ChevronRight size={16} />
               </button>
             </div>
-            {(product.is_bespoke || product.category === 'tailored') && onOrderBespoke3D && (
-              <button
-                type="button"
-                onClick={() => {
-                  onOrderBespoke3D();
-                  onClose();
-                }}
-                className="w-full py-2.5 px-4 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-950 font-bold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
-              >
-                <span>✂️ {isEn ? 'Bespoke Tailor to My 13 3D Measurements' : 'Đặt May Đo Bespoke Theo 13 Số Đo 3D'}</span>
-              </button>
-            )}
             <div className="flex items-center justify-center gap-4 text-[11px] text-slate-500">
               <span className="flex items-center gap-1">
                 <ShieldCheck size={13} className="text-emerald-600" />

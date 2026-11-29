@@ -48,14 +48,14 @@ export const MEMBERSHIP_TIERS: MembershipTierDef[] = [
     cardText: 'text-slate-900',
     accentBar: 'bg-amber-600',
     perksVi: [
-      'Tích 1 FitPoint cho mỗi 10.000₫ chi tiêu may đo',
+      'Tích 1 FitPoint cho mỗi 10.000₫ chi tiêu mua sắm',
       'Miễn phí giao hàng cho đơn hàng từ 1.000.000₫',
-      'Chỉnh sửa phom dáng miễn phí trong 14 ngày',
+      'Đổi trả size miễn phí trong 14 ngày',
     ],
     perksEn: [
-      'Earn 1 FitPoint for every 10,000₫ tailored spend',
+      'Earn 1 FitPoint for every 10,000₫ order spend',
       'Complimentary shipping on orders from 1,000,000₫',
-      'Free 14-day tailored garment fit adjustment',
+      'Free 14-day garment size exchange',
     ],
   },
   {
@@ -84,7 +84,7 @@ export const MEMBERSHIP_TIERS: MembershipTierDef[] = [
   {
     id: 'gold',
     nameVi: 'Hội Viên Vàng',
-    nameEn: 'Gold Tailor',
+    nameEn: 'Gold Member',
     minSpend: 5_000_000,
     discountPct: 10,
     badgeBg: 'bg-amber-100 border-amber-300',
@@ -96,18 +96,18 @@ export const MEMBERSHIP_TIERS: MembershipTierDef[] = [
     perksVi: [
       'Giảm 10% đơn hàng với mã hội viên FITVISION10',
       'Freeship hỏa tốc 0₫ không giới hạn giá trị đơn',
-      'Hỗ trợ bảo hành & chỉnh sửa đường may tận nhà',
+      'Ưu tiên hỗ trợ đổi size tận nhà nhanh chóng',
     ],
     perksEn: [
-      '10% off tailored orders with member code FITVISION10',
+      '10% off orders with member code FITVISION10',
       'Unlimited 0₫ express shipping nationwide',
-      'Complimentary at-home fit alteration pickup',
+      'Priority at-home size exchange pickup',
     ],
   },
   {
     id: 'vip',
-    nameVi: 'Atelier VIP',
-    nameEn: 'Bespoke VIP',
+    nameVi: 'Thành Viên VIP',
+    nameEn: 'VIP Member',
     minSpend: 15_000_000,
     discountPct: 15,
     badgeBg: 'bg-[#14171C] border-amber-400/60',
@@ -117,14 +117,14 @@ export const MEMBERSHIP_TIERS: MembershipTierDef[] = [
     cardText: 'text-[#FBF7EE]',
     accentBar: 'bg-amber-400',
     perksVi: [
-      'Ưu đãi may đo VIP 15% & hoàn thiện ưu tiên trong 48h',
-      'Stylist 3D riêng tư vấn chất liệu & Ease Allowance 1-1',
+      'Ưu đãi thành viên VIP 15% & giao hàng hỏa tốc ưu tiên',
+      'Stylist 3D riêng tư vấn chọn size & phối đồ 1-1',
       'Đặc quyền sinh nhật & bộ chăm sóc trang phục cao cấp',
     ],
     perksEn: [
-      '15% Bespoke VIP privilege & 48h priority tailoring',
-      'Dedicated 3D Stylist 1-on-1 fabric & ease curation',
-      'Birthday bespoke gift & luxury garment care kit',
+      '15% VIP privilege & priority express shipping',
+      'Dedicated 3D Stylist 1-on-1 size & styling curation',
+      'Birthday gift & luxury garment care kit',
     ],
   },
 ];
@@ -142,10 +142,10 @@ interface VoucherOffer {
 const VOUCHER_OFFERS: VoucherOffer[] = [
   {
     code: 'FITMEMBER50',
-    titleVi: 'Giảm 50.000₫ đơn may đo',
-    titleEn: '50,000₫ Off Bespoke Order',
+    titleVi: 'Giảm 50.000₫ đơn hàng 3D',
+    titleEn: '50,000₫ Off FitVision Order',
     descVi: 'Áp dụng trực tiếp ở bước Thanh toán cho mọi đơn hàng',
-    descEn: 'Redeem directly at Checkout for any tailored order',
+    descEn: 'Redeem directly at Checkout for any order',
     costPts: 60,
     minTier: 'member',
   },
@@ -162,17 +162,17 @@ const VOUCHER_OFFERS: VoucherOffer[] = [
     code: 'FITVISION10',
     titleVi: 'Giảm 10% toàn bộ đơn hàng',
     titleEn: '10% Off Entire Order',
-    descVi: 'Tiết kiệm lớn cho combo Blazer / Áo sơ mi may đo',
-    descEn: 'Best savings on tailored Blazers & Shirt combos',
+    descVi: 'Tiết kiệm lớn cho combo Blazer / Áo sơ mi chuẩn phom 3D',
+    descEn: 'Best savings on Blazers & Shirt combos',
     costPts: 180,
     minTier: 'member',
   },
   {
     code: 'FITVIP150',
-    titleVi: 'Voucher 150.000₫ Bespoke',
-    titleEn: '150,000₫ Bespoke Privilege',
-    descVi: 'Dành riêng cho trang phục may đo riêng theo số đo 3D',
-    descEn: 'Exclusive for custom 3D-measured garments',
+    titleVi: 'Voucher 150.000₫ Thành Viên VIP',
+    titleEn: '150,000₫ VIP Member Privilege',
+    descVi: 'Dành riêng cho trang phục gợi ý size chuẩn số đo 3D',
+    descEn: 'Exclusive for 3D-fitted signature garments',
     costPts: 240,
     minTier: 'member',
   },
@@ -529,7 +529,7 @@ export const MembershipTab: React.FC<MembershipTabProps> = ({
                   ? `${effectiveSummary.remainingToNext.toLocaleString('vi-VN')}₫ away from ${effectiveSummary.nextTier.nameEn}`
                   : `Còn ${effectiveSummary.remainingToNext.toLocaleString('vi-VN')}₫ để lên ${effectiveSummary.nextTier.nameVi}`
                 : isEn
-                ? 'Unlocked all exclusive Atelier Bespoke VIP benefits'
+                ? 'Unlocked all exclusive Atelier VIP benefits'
                 : 'Đã mở khóa toàn bộ đặc quyền cao cấp nhất Atelier VIP'}
             </span>
 

@@ -6,7 +6,6 @@ import { I18nProvider } from "./i18n";
 import { Landing } from "./landing/Landing";
 import { FashionStoreHome } from "./features/ecommerce/FashionStoreHome";
 import { Dashboard } from "./pages/Dashboard";
-import { TailorStudio } from "./pages/TailorStudio";
 import { SizeChartManager } from "./pages/SizeChartManager";
 import { AdminPortal } from "./pages/AdminPortal";
 import { ShopPortal } from "./pages/ShopPortal";
@@ -25,7 +24,7 @@ const RequireAuth: React.FC<{ children: React.ReactElement }> = ({ children }) =
 const RequireStore: React.FC<{ children: React.ReactElement }> = ({ children }) => {
   const { isAuthenticated, userRole } = useAuth();
   if (!isAuthenticated) return <Navigate to="/" replace />;
-  if (userRole !== 'store' && userRole !== 'tailor' && userRole !== 'admin') {
+  if (userRole !== 'store' && userRole !== 'admin') {
     return <Navigate to="/" replace />;
   }
   return children;
@@ -83,7 +82,6 @@ export const App: React.FC = () => (
             <Route path="/legacy-landing" element={<Landing />} />
             <Route path="/dashboard" element={<DashboardRoute />} />
             <Route path="/shop" element={<RequireStore><ShopPortal /></RequireStore>} />
-            <Route path="/tailor" element={<RequireStore><TailorStudio /></RequireStore>} />
             <Route path="/size-charts" element={<RequireStore><SizeChartManager /></RequireStore>} />
             <Route path="/admin" element={<AdminRoute />} />
             <Route path="*" element={<RoleFallbackRoute />} />

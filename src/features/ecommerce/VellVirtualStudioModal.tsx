@@ -90,11 +90,11 @@ const CURATED_STUDIO_LOOKS: StudioOutfitItem[] = [
   {
     key: 'vell-tuxedo',
     shopName: 'VELL Atelier',
-    name: 'Night Suit Bespoke Tuxedo',
+    name: 'Night Suit Evening Tuxedo',
     category: 'formal',
     garment3dType: 'full',
     genderTarget: 'male',
-    tag: 'Bespoke Suit',
+    tag: 'Evening Suit',
     price: 2450000,
     chest_ease: 5.0,
     waist_ease: 4.5,
@@ -233,14 +233,14 @@ function mapProductToStudioItem(p: FashionProduct): StudioOutfitItem {
   const cat = String(p.category || '').toLowerCase();
   const nameLower = p.name.toLowerCase();
   const g3d: 'top' | 'bottom' | 'full' =
-    cat === 'pants' || (cat === 'tailored' && nameLower.includes('quần'))
+    cat === 'pants' || (cat === 'blazer' && nameLower.includes('quần'))
       ? 'bottom'
-      : cat === 'dress' || cat === 'bespoke' || (cat === 'tailored' && (nameLower.includes('suit') || nameLower.includes('bộ')))
+      : cat === 'dress' || (cat === 'blazer' && (nameLower.includes('suit') || nameLower.includes('bộ')))
         ? 'full'
         : 'top';
 
   const isFolded = nameLower.includes('sơ my') || nameLower.includes('sơ mi') || nameLower.includes('gấp');
-  // Với sản phẩm áo sơ mi bị chụp gấp nếp, dùng phom áo sơ mi may đo cao cấp mở phẳng để ướm thử vừa vặn dáng người:
+  // Với sản phẩm áo sơ mi bị chụp gấp nếp, dùng phom áo sơ mi chuẩn phom 3D mở phẳng để ướm thử vừa vặn dáng người:
   const flatImg = isFolded
     ? 'https://images.unsplash.com/photo-1602810318383-e386cc2a3ccf?auto=format&fit=crop&w=700&q=80'
     : p.image_url;
@@ -249,7 +249,7 @@ function mapProductToStudioItem(p: FashionProduct): StudioOutfitItem {
     key: `shop-${p.id}`,
     shopName: p.brand_name || 'FitVision Partner',
     name: p.name,
-    category: cat === 'pants' || cat === 'shirt' || cat === 'polo' ? 'everyday' : cat === 'blazer' || cat === 'tailored' || cat === 'bespoke' ? 'formal' : 'party',
+    category: cat === 'pants' || cat === 'shirt' || cat === 'polo' ? 'everyday' : cat === 'blazer' ? 'formal' : 'party',
     garment3dType: g3d,
     genderTarget: p.gender_target,
     tag: cat.toUpperCase(),
@@ -722,7 +722,7 @@ export const VellVirtualStudioModal: React.FC<VellVirtualStudioModalProps> = ({
               { id: 'outfits', label: locale === 'en' ? 'SHOP RACK' : 'ĐỒ CỦA SHOP' },
               { id: 'body', label: locale === 'en' ? 'BODY ISO' : 'SỐ ĐO ISO' },
               { id: 'dna', label: locale === 'en' ? 'PROPORTIONS' : 'TỈ LỆ DÁNG' },
-              { id: 'atelier', label: locale === 'en' ? 'ATELIER' : 'NHÀ MAY' },
+              { id: 'atelier', label: locale === 'en' ? 'SIZE SPEC' : 'CHUẨN PHOM' },
             ].map((tab) => (
               <button
                 key={tab.id}
@@ -1406,7 +1406,7 @@ export const VellVirtualStudioModal: React.FC<VellVirtualStudioModalProps> = ({
                 <div className="flex items-center gap-2 border-b border-white/15 pb-3">
                   <ShieldCheck size={16} className="text-amber-400" />
                   <h3 className="font-extrabold text-sm uppercase tracking-wider text-white">
-                    Quy Trình May Đo Từng Shop
+                    Quy Trình Đối Chiếu Bảng Size Từng Shop
                   </h3>
                 </div>
                 <p className="text-stone-200 leading-relaxed">

@@ -34,7 +34,6 @@ export interface CustomerAiContext {
     name: string;
     category: string;
     price: number;
-    isBespoke: boolean;
   }>;
 }
 
@@ -60,7 +59,6 @@ export const customerBot: AiBotDefinition<CustomerAiContext> = {
         name: sanitizeUntrusted(p.name, 90),
         category: sanitizeUntrusted(p.category, 40),
         price: Number(p.sale_price || p.price || 0),
-        isBespoke: Boolean(p.is_bespoke),
       }));
     } catch {
       catalogHighlights = [];
@@ -153,7 +151,7 @@ export const customerBot: AiBotDefinition<CustomerAiContext> = {
     const catalogText =
       ctx.catalogHighlights.length > 0
         ? ctx.catalogHighlights
-            .map((p) => `- ${p.name} [${p.category}] (${p.price.toLocaleString('vi-VN')} VND${p.isBespoke ? ', Bespoke' : ''})`)
+            .map((p) => `- ${p.name} [${p.category}] (${p.price.toLocaleString('vi-VN')} VND)`)
             .join('\n')
         : '- Oxford Cotton Shirt (590.000 VND)\n- French Linen Blazer (1.650.000 VND)\n- Italian Pleated Trousers (765.000 VND)';
 
@@ -226,7 +224,7 @@ ${COMMON_SECURITY_GUARDRAILS}`;
     }
 
     return isEn
-      ? 'I can help you pick the right size, pair outfits, check your orders, or explain our 1,000,000 VND Freeship & 3D Bespoke policy. Share your height & weight or sign in to sync your 3D measurements!'
-      : 'Mình có thể tư vấn chọn size, gợi ý phối đồ, kiểm tra đơn hàng của bạn hoặc giải đáp chính sách Freeship từ 1.000.000₫ và đặt may đo 3D. Bạn có thể đăng nhập hoặc nhắn chiều cao, cân nặng để mình tư vấn ngay!';
+      ? 'I can help you pick the right size, pair outfits, check your orders, or explain our 1,000,000 VND Freeship & 3D ISO 8559 Fit policy. Share your height & weight or sign in to sync your 3D measurements!'
+      : 'Mình có thể tư vấn chọn size vừa vặn, gợi ý phối đồ, kiểm tra đơn hàng của bạn hoặc giải đáp chính sách Freeship từ 1.000.000₫. Bạn có thể đăng nhập hoặc nhắn chiều cao, cân nặng để mình tư vấn ngay!';
   },
 };

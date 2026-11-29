@@ -397,11 +397,11 @@ export const MaisonVellRunwayModal: React.FC<MaisonVellRunwayModalProps> = ({
                 })}
               </div>
 
-              {/* Bespoke Fit Notes */}
+              {/* 3D Fit Notes */}
               <div className="mt-6 p-4 rounded-2xl bg-amber-50/70 border border-amber-200/80 space-y-2">
                 <div className="flex items-center gap-1.5 text-xs font-bold text-amber-900">
                   <Sparkles size={14} className="text-amber-600" />
-                  <span>Dự Đoán Số Đo May Đo Bespoke</span>
+                  <span>Dự Đoán Size Chuẩn Phom 3D</span>
                 </div>
                 <p className="text-[11px] text-amber-800/90 leading-relaxed font-medium">
                   Trang phục Maison Vell được tính toán độ rũ và cử động tự nhiên (Ease Allowance +4.5cm). Với vòng ngực {userBody.chest_cm}cm và eo {userBody.waist_cm}cm, bạn sẽ mặc vừa chuẩn phom couture như người mẫu trên sàn catwalk.
