@@ -2,10 +2,10 @@
   "brand": {
     "name": "FitVision 3D",
     "tagline": "Nhân trắc học kỹ thuật số & Gợi ý kích cỡ trang phục",
-    "atelier": "Xưởng may đo kỹ thuật số",
-    "urban": "Nhà may Đô Thị",
+    "atelier": "Phòng thử đồ 3D kỹ thuật số",
+    "urban": "Thương hiệu Đô Thị",
     "nordic": "Thời trang Bắc Âu",
-    "hanoi": "Nhà may Hà Nội"
+    "hanoi": "Thương hiệu Hà Nội"
   },
   "nav": {
     "home": "Trang chủ",
@@ -14,7 +14,7 @@
     "results": "Kết quả",
     "fit": "Độ vừa vặn",
     "history": "Lịch sử",
-    "studio": "Xưởng may",
+    "studio": "Kênh Chủ Shop",
     "dossiers": "Hồ sơ khách",
     "charts": "Bảng kích cỡ",
     "rules": "Quy tắc phom",
@@ -27,7 +27,7 @@
   },
   "roles": {
     "shopper": "Khách mua sắm",
-    "tailor": "Nhà may đo",
+    "tailor": "Đối tác gian hàng",
     "admin": "Quản trị viên"
   },
   "common": {
@@ -77,9 +77,9 @@
     "privacyPoint1": "Không lưu ảnh vào bộ nhớ máy chủ hay cơ sở dữ liệu.",
     "privacyPoint2": "Chỉ truyền tải các số đo hình học dạng số.",
     "privacyPoint3": "Quy trình kiểm toán độc lập và minh bạch.",
-    "studioTitle": "Dành cho xưởng may & Nhà thiết kế",
+    "studioTitle": "Dành cho Thương hiệu & Đối tác bán hàng",
     "studioDesc": "Kết nối trực tiếp với khách hàng qua mã hồ sơ bảo mật, thiết lập bảng kích cỡ riêng và tinh chỉnh độ rộng thoải mái cho từng dòng sản phẩm.",
-    "studioCta": "Khám phá xưởng may",
+    "studioCta": "Khám phá Kênh Chủ Shop",
     "statAccuracy": "Độ chính xác",
     "statSla": "Thời gian xử lý",
     "statPrivacy": "Bảo mật hình ảnh"
@@ -153,7 +153,7 @@
     "pillBadge": "Huy hiệu viên thuốc",
     "switchLabel": "Nhận thông báo cập nhật số đo",
     "segmentedLabel": "Chọn đơn vị",
-    "stepperLabel": "Số lượng bản in may đo",
+    "stepperLabel": "Số lượng bản in hồ sơ số đo",
     "fieldLabel": "Vòng ngực thực tế",
     "selectLabel": "Loại trang phục may",
     "bannerInfo": "Thông báo: Hệ thống đã tối ưu hóa xử lý dưới ba giây.",
@@ -166,11 +166,11 @@
   "app": {
     "nav": {
       "dashboard": "Bảng điều khiển 3D",
-      "tailor": "Xưởng may đo 3D",
+      "tailor": "Phòng chuẩn hóa size 3D",
       "sizeCharts": "Bảng kích cỡ",
       "admin": "Cổng quản trị (Hồ sơ cửa hàng)",
       "adminShort": "Cổng quản trị",
-      "partner": "Đăng ký mở Cửa hàng / Dành cho Nhà may",
+      "partner": "Đăng ký mở Cửa hàng / Đối tác B2B",
       "pending": "Hồ sơ cửa hàng đang được duyệt (24h)",
       "pendingTitle": "Xem chi tiết tình trạng hồ sơ xét duyệt",
       "rejected": "Hồ sơ cửa hàng bị từ chối (Xem lý do)",
@@ -186,7 +186,7 @@
       "user": "Người dùng"
     },
     "menu": {
-      "partner": "Đăng ký mở Cửa hàng / Nhà may",
+      "partner": "Đăng ký mở Cửa hàng / Đối tác",
       "pending": "Hồ sơ cửa hàng đang duyệt (24h)",
       "rejected": "Hồ sơ bị từ chối - Xem lý do",
       "details": "Chi tiết ›",
@@ -236,7 +236,7 @@
       "chipSpeed": "Xử lý",
       "chipRetention": "Lưu ảnh",
       "aboutTitle": "Về FitVision 3D",
-      "aboutDesc": "Nền tảng đo nhân trắc học 3D theo chuẩn ISO 8559-1: trích xuất số đo cơ thể từ ảnh chụp, dựng mô hình 3D và gợi ý kích cỡ phù hợp. Kết nối khách hàng với cửa hàng và nhà may, ảnh chỉ xử lý tạm thời và không lưu trữ.",
+      "aboutDesc": "Nền tảng đo nhân trắc học 3D theo chuẩn ISO 8559-1: trích xuất số đo cơ thể từ ảnh chụp, dựng mô hình 3D và gợi ý kích cỡ phù hợp. Kết nối khách hàng với các thương hiệu thời trang, ảnh chỉ xử lý tạm thời và không lưu trữ.",
       "engine": "Công cụ phân tích hình thể không gian",
       "isoBadge": "Chứng nhận nhân trắc học ISO 8559-1",
       "topology": "Lưới 3D hai lớp",
@@ -292,7 +292,7 @@
       "lockedTitle": "Số đo đã bị khóa",
       "lockedDesc": "Đăng nhập để xem số đo chi tiết và tư vấn kích cỡ. Dữ liệu của khách không được lưu.",
       "featMeasure": "Số đo ISO 8559",
-      "featDossier": "Hồ sơ may đo",
+      "featDossier": "Hồ sơ số đo 3D",
       "featSize": "Bảng kích cỡ",
       "emptyRec": "Tải ảnh và nhấn \"Phân tích & Dựng hình thể 3D\" để nhận tư vấn kích cỡ quần áo và số đo may mặc tự động.",
       "tabUpload": "Tải ảnh",
@@ -308,7 +308,8 @@
       "AUTH_EMAIL_NOT_VERIFIED": "Tài khoản chưa được kích hoạt email.",
       "AUTH_DISPOSABLE_EMAIL": "Hệ thống chặn các tên miền email tạm thời/rác.",
       "AUTH_RATE_LIMIT_EXCEEDED": "Quá số lần cho phép. Vui lòng thử lại sau 1-2 phút.",
-      "AUTH_ACCOUNT_LOCKED": "Tài khoản bị tạm khóa do nhập sai mật khẩu nhiều lần.",
+      "AUTH_ACCOUNT_LOCKED": "Tài khoản đã bị khóa. Vui lòng liên hệ Quản trị viên để mở khóa.",
+      "AUTH_ACCOUNT_TEMP_LOCKED": "Tài khoản bị tạm khóa do nhập sai mật khẩu nhiều lần. Vui lòng thử lại sau ít phút.",
       "AUTH_ACCOUNT_BANNED": "Tài khoản này đã bị tạm ngưng hoạt động.",
       "AUTH_OTP_INVALID": "Mã OTP không chính xác hoặc đã hết hạn.",
       "AUTH_PASSWORD_MISMATCH": "Mật khẩu xác nhận không trùng khớp.",
@@ -359,7 +360,7 @@
       "under": "Thiếu cân",
       "normal": "Bình thường",
       "over": "Thừa cân",
-      "preload": "Nạp vào Xưởng may đo 3D"
+      "preload": "Nạp vào Phòng thử đồ 3D"
     },
     "facts": {
       "f1": "Nhân trắc học chuẩn hóa",
@@ -388,15 +389,15 @@
         "desc": "Ảnh chụp chỉ được xử lý tạm thời và tự động xóa ngay lập tức. Không có ảnh hay video cá nhân nào được lưu lại."
       },
       "p4": {
-        "tag": "Cầu nối B2B cho nhà may",
-        "title": "Hồ sơ thông số may đo theo yêu cầu",
+        "tag": "Cầu nối B2B cho thương hiệu",
+        "title": "Hồ sơ thông số vóc dáng chuẩn 3D",
         "desc": "Tạo nhanh hồ sơ số đo khách hàng được mã hóa, truy cập bằng token có thời hạn và xuất bảng phân tích kích cỡ đầy đủ ra PDF."
       }
     },
     "how": {
       "kicker": "Phương pháp",
       "title": "Quy trình sinh trắc học bốn giai đoạn",
-      "sub": "Từ khung hình máy ảnh đến hồ sơ may đo trong chưa đầy 90 giây, xử lý hoàn toàn trên thiết bị."
+      "sub": "Từ khung hình máy ảnh đến hồ sơ số đo 3D trong chưa đầy 90 giây, xử lý hoàn toàn trên thiết bị."
     },
     "steps": {
       "s1": {
@@ -652,7 +653,7 @@
     "stature": "Chiều cao",
     "weight": "Cân nặng",
     "bmi": "Chỉ số BMI",
-    "cardTitle": "Tư vấn Kích cỡ & May mặc (AI May Đo)",
+    "cardTitle": "Tư vấn Kích cỡ & Độ vừa vặn (AI 3D)",
     "cardSub": "Chuẩn quốc tế ISO 8559-1",
     "topwear": "Áo (Thân trên)",
     "topwearStandard": "Hệ chuẩn {system}",
@@ -679,7 +680,7 @@
     "basedOnWaist": "Dựa trên eo {waist}cm (cạp quần ~{effectiveWaist}cm)",
     "trouserTagFormat": "{prefix} {asia} (Số {w})",
     "bodyFit": "Phân loại phom dáng:",
-    "easeAllowance": "Độ cử động may đo khuyên dùng:",
+    "easeAllowance": "Độ cử động trang phục khuyên dùng:",
     "slimChest": "Dáng ôm ngực",
     "regularChest": "Dáng vừa ngực",
     "trouserWaist": "Cạp lưng quần",
@@ -712,11 +713,11 @@
     "sourceFormula": "Nguồn: Công thức giải tích ISO 8559"
   },
   "tailor": {
-    "badge": "Xưởng may B2B",
+    "badge": "Đối tác B2B",
     "subtitle": "Hồ sơ sinh trắc học của khách và thông số CAD chính xác, chia sẻ qua token bảo mật.",
     "privacy": "Chế độ riêng tư: Không lưu ảnh đang bật",
     "iso": "Đạt chuẩn ISO 8559-1",
-    "dossierCode": "Mã hồ sơ may đo",
+    "dossierCode": "Mã hồ sơ số đo",
     "authenticate": "Xác thực",
     "exportPdf": "Xuất PDF",
     "e2ee": "Token mã hóa đầu cuối:",
@@ -752,10 +753,10 @@
       "unisex": "Unisex (Chung)",
       "other": "Khác"
     },
-    "title": "Xưởng May Đo 3D",
+    "title": "Hồ Sơ Số Đo 3D",
     "copy": "Chép",
     "copied": "Đã chép",
-    "openQrTitle": "Mở mã QR hồ sơ may đo",
+    "openQrTitle": "Mở mã QR hồ sơ số đo",
     "qrCode": "Mã QR",
     "codePlaceholder": "Nhập mã (VD: FV-8492-AN) hoặc dán Token...",
     "hideToken": "Ẩn token",
@@ -763,9 +764,9 @@
     "copyTokenTitle": "Sao chép Token 64-bit",
     "copyToken": "Chép token",
     "tokenCopied": "Đã chép token",
-    "copyCodeTitle": "Sao chép mã may đo",
-    "printPdfTitle": "In hoặc lưu hồ sơ may đo chuẩn PDF",
-    "qrModalTitle": "Mã QR Hồ Sơ May Đo",
+    "copyCodeTitle": "Sao chép mã hồ sơ số đo",
+    "printPdfTitle": "In hoặc lưu hồ sơ số đo chuẩn PDF",
+    "qrModalTitle": "Mã QR Hồ Sơ Số Đo",
     "qrModalDesc": "Khách hàng mở app FitVision 3D trên điện thoại hoặc đưa mã QR này để thợ may quét nhận trọn bộ số đo giải phẫu 3D ngay lập tức.",
     "qrSimulate": "Mô phỏng quét mã",
     "close": "Đóng"
@@ -1025,7 +1026,7 @@
       "waist": "Vòng eo (Waist)",
       "waistComfort": "Thoải mái khi ngồi",
       "length": "Chiều dài trang phục",
-      "lengthSub": "Chuẩn may đo thiết kế",
+      "lengthSub": "Thông số chiều dài thiết kế",
       "guarantee": "Cam kết FitVision 3D: Dữ liệu đã hiệu chuẩn theo thước đo Ramanujan ISO 8559-1. Đảm bảo vừa vặn trên 97% hoặc miễn phí đổi size tận nhà.",
       "addToCartSize": "Thêm Size {size} Vào Giỏ Hàng",
       "backedBy": "Được bảo chứng bởi thuật toán AI Sizing Engine v2.5",
@@ -1282,6 +1283,7 @@
       "savingBtn": "Đang lưu...",
       "errNameRequired": "Vui lòng nhập họ và tên.",
       "errPhoneInvalid": "Số điện thoại không hợp lệ (gồm 10 chữ số di động Việt Nam, ví dụ 09xxxxxxxx).",
+      "errBirthDateInvalid": "Ngày sinh không hợp lệ (không được vượt quá ngày hiện tại và từ năm 1900 trở đi).",
       "errImageTooLarge": "Ảnh đại diện phải nhỏ hơn 2MB."
     },
     "security": {

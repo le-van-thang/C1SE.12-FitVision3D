@@ -2,7 +2,7 @@
   "brand": {
     "name": "FitVision 3D",
     "tagline": "Digital Anthropometry & Intelligent Size Recommendation",
-    "atelier": "Digital Bespoke Atelier",
+    "atelier": "Digital 3D Fitting Studio",
     "urban": "Urban Atelier",
     "nordic": "Nordic Thread",
     "hanoi": "Atelier Hanoi"
@@ -308,7 +308,8 @@
       "AUTH_EMAIL_NOT_VERIFIED": "Account email has not been activated yet.",
       "AUTH_DISPOSABLE_EMAIL": "Temporary/disposable email domains are blocked.",
       "AUTH_RATE_LIMIT_EXCEEDED": "Too many attempts. Please try again after 1-2 minutes.",
-      "AUTH_ACCOUNT_LOCKED": "Account is temporarily locked due to multiple failed login attempts.",
+      "AUTH_ACCOUNT_LOCKED": "This account is locked. Please contact an administrator to unlock it.",
+      "AUTH_ACCOUNT_TEMP_LOCKED": "Account is temporarily locked due to multiple failed login attempts. Please try again later.",
       "AUTH_ACCOUNT_BANNED": "This account has been suspended.",
       "AUTH_OTP_INVALID": "Invalid or expired OTP code.",
       "AUTH_PASSWORD_MISMATCH": "Password confirmation does not match.",
@@ -389,7 +390,7 @@
       },
       "p4": {
         "tag": "B2B Atelier Bridge",
-        "title": "Bespoke Tailor Specification Dossiers",
+        "title": "3D Anthropometric Size Dossiers",
         "desc": "Instantly generate encrypted client measurement dossiers accessible via expiring token and export complete sizing breakdowns to PDF."
       }
     },
@@ -716,7 +717,7 @@
     "subtitle": "Client biometric dossiers and precision CAD specifications shared via secure token.",
     "privacy": "Privacy Mode: Zero-Retention Active",
     "iso": "ISO 8559-1 Certified",
-    "dossierCode": "Bespoke Dossier Code",
+    "dossierCode": "3D Size Dossier Code",
     "authenticate": "Authenticate",
     "exportPdf": "Export PDF",
     "e2ee": "E2EE Token:",
@@ -765,7 +766,7 @@
     "tokenCopied": "Token copied",
     "copyCodeTitle": "Copy dossier code",
     "printPdfTitle": "Print or save PDF specification dossier",
-    "qrModalTitle": "Bespoke Dossier QR Code",
+    "qrModalTitle": "3D Size Dossier QR Code",
     "qrModalDesc": "Clients open the FitVision 3D app or present this QR code for tailors to instantly scan and import the full 3D anatomical specifications.",
     "qrSimulate": "Simulate scan",
     "close": "Close"
@@ -1215,7 +1216,7 @@
       "confirmOrder": "Confirm & Place Order",
       "guarantee": "100% AI Fit Guarantee · Free 7-Day Returns",
       "successTitle": "Order Placed Successfully!",
-      "successMessage": "Thank you for ordering at {store}. Your bespoke order is securely recorded on FitVision 3D.",
+      "successMessage": "Thank you for ordering at {store}. Your order is securely recorded on FitVision 3D.",
       "orderCode": "Order ID:",
       "recipient": "Recipient:",
       "deliveryTo": "Delivery address:",
@@ -1282,6 +1283,7 @@
       "savingBtn": "Saving...",
       "errNameRequired": "Please enter your full name.",
       "errPhoneInvalid": "Invalid Vietnam mobile number (10 digits starting with 03, 05, 07, 08, or 09).",
+      "errBirthDateInvalid": "Invalid date of birth (cannot be in the future and must be from 1900 onward).",
       "errImageTooLarge": "Image must be smaller than 2MB."
     },
     "security": {

@@ -118,3 +118,25 @@ test('TC-SETTINGS-04: frontend checks server success, validates phone .valid, is
   assert.match(appSrc, /<Route path="\/settings" element=\{<RequireCustomer><UserSettingsPage \/><\/RequireCustomer>\}/);
   assert.doesNotMatch(profileModal, /Shopee Standard/i);
 });
+
+test('TC-SETTINGS-05: Admin and approved Shop can inspect customer refund bank with strict RBAC/IDOR guards', () => {
+  const commerceRoutes = readRepo('backend/src/modules/commerce/commerce.routes.ts');
+  const commerceRepo = readRepo('backend/src/modules/commerce/commerce.repository.ts');
+  const commerceApiSrc = readRepo('src/services/commerceApi.ts');
+  const adminTabs = readRepo('src/components/admin/AdminOperationsTabs.tsx');
+  const shopPortal = readRepo('src/pages/ShopPortal.tsx');
+  const modalSrc = readRepo('src/components/commerce/OrderRefundBankModal.tsx');
+
+  assert.match(
+    commerceRoutes,
+    /\/orders\/:id\/refund-bank[\s\S]*requireAuth[\s\S]*requireRole\('ADMIN', 'SHOP_OWNER'\)[\s\S]*requireApprovedShop/
+  );
+  assert.match(commerceRepo, /getOrderCustomerRefundBank/);
+  assert.match(commerceRepo, /userSettingsRepository\.getRefundBank/);
+  assert.match(commerceRepo, /shop\.status === 'APPROVED'/);
+
+  assert.match(commerceApiSrc, /getOrderRefundBank\(/);
+  assert.match(modalSrc, /commerceApi\s*\.getOrderRefundBank/);
+  assert.match(adminTabs, /OrderRefundBankModal/);
+  assert.match(shopPortal, /OrderRefundBankModal/);
+});

@@ -34,20 +34,53 @@ export const ProfileTab: React.FC = () => {
   const [avatarUrl, setAvatarUrl] = useState(currentUser?.avatar_url || '');
   const [isSaving, setIsSaving] = useState(false);
   const [success, setSuccess] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [errors, setErrors] = useState<string[]>([]);
+  const [fieldErrors, setFieldErrors] = useState<{
+    fullName?: string;
+    phone?: string;
+    birthDate?: string;
+  }>({});
+
+  const todayIso = new Date().toISOString().slice(0, 10);
+
+  const isValidBirthDate = (value: string): boolean => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const d = new Date(`${value}T00:00:00`);
+    const today = new Date();
+    today.setHours(23, 59, 59, 999);
+    return !Number.isNaN(d.getTime()) && d <= today && d.getFullYear() >= 1900;
+  };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
+    setErrors([]);
+    setFieldErrors({});
     setSuccess(false);
 
+    const nextFieldErrors: { fullName?: string; phone?: string; birthDate?: string } = {};
+    const nextErrors: string[] = [];
+
     if (!fullName.trim()) {
-      setError(t('userSettings.profile.errNameRequired'));
-      return;
+      const msg = t('userSettings.profile.errNameRequired');
+      nextFieldErrors.fullName = msg;
+      nextErrors.push(msg);
     }
 
     if (phone.trim() && !validatePhoneNumber(phone.trim()).valid) {
-      setError(t('userSettings.profile.errPhoneInvalid'));
+      const msg = t('userSettings.profile.errPhoneInvalid');
+      nextFieldErrors.phone = msg;
+      nextErrors.push(msg);
+    }
+
+    if (birthDate && !isValidBirthDate(birthDate)) {
+      const msg = t('userSettings.profile.errBirthDateInvalid');
+      nextFieldErrors.birthDate = msg;
+      nextErrors.push(msg);
+    }
+
+    if (nextErrors.length > 0) {
+      setFieldErrors(nextFieldErrors);
+      setErrors(nextErrors);
       return;
     }
 
@@ -64,7 +97,7 @@ export const ProfileTab: React.FC = () => {
         setSuccess(true);
         setTimeout(() => setSuccess(false), 3500);
       } else {
-        setError(res.error || 'Error');
+        setErrors([res.error || 'Error']);
       }
     } finally {
       setIsSaving(false);
@@ -75,7 +108,7 @@ export const ProfileTab: React.FC = () => {
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.size > 2 * 1024 * 1024) {
-      setError(t('userSettings.profile.errImageTooLarge'));
+      setErrors([t('userSettings.profile.errImageTooLarge')]);
       return;
     }
     const reader = new FileReader();
@@ -101,14 +134,22 @@ export const ProfileTab: React.FC = () => {
         </div>
       )}
 
-      {error && (
-        <div className="mb-4 p-3 rounded-control bg-[#D8452A]/10 border border-[#D8452A]/30 text-[#D8452A] text-xs font-medium flex items-center gap-2">
-          <AlertCircle size={16} className="shrink-0" />
-          <span>{error}</span>
+      {errors.length > 0 && (
+        <div className="mb-4 p-3 rounded-control bg-[#D8452A]/10 border border-[#D8452A]/30 text-[#D8452A] text-xs font-medium flex items-start gap-2">
+          <AlertCircle size={16} className="shrink-0 mt-0.5" />
+          {errors.length === 1 ? (
+            <span>{errors[0]}</span>
+          ) : (
+            <ul className="list-disc pl-4 space-y-1">
+              {errors.map((msg, idx) => (
+                <li key={idx}>{msg}</li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
 
-      <form onSubmit={handleSave} className="space-y-6">
+      <form onSubmit={handleSave} noValidate className="space-y-6">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
           <div className="md:col-span-8 space-y-4">
             {/* Locked Email */}
@@ -148,11 +189,21 @@ export const ProfileTab: React.FC = () => {
               <input
                 type="text"
                 value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
+                onChange={(e) => {
+                  setFullName(e.target.value);
+                  if (fieldErrors.fullName) setFieldErrors((prev) => ({ ...prev, fullName: undefined }));
+                }}
                 placeholder={t('userSettings.profile.fullNamePlaceholder')}
-                className="w-full text-xs px-3.5 py-2.5 rounded-control border border-[#D8CBB1] focus:border-[#26356B] focus:ring-1 focus:ring-[#26356B] outline-none font-medium bg-white"
+                className={`w-full text-xs px-3.5 py-2.5 rounded-control border outline-none font-medium bg-white ${
+                  fieldErrors.fullName
+                    ? 'border-[#D8452A] focus:border-[#D8452A] focus:ring-1 focus:ring-[#D8452A]'
+                    : 'border-[#D8CBB1] focus:border-[#26356B] focus:ring-1 focus:ring-[#26356B]'
+                }`}
                 required
               />
+              {fieldErrors.fullName && (
+                <p className="text-[11px] text-[#D8452A] mt-1 font-medium">{fieldErrors.fullName}</p>
+              )}
             </div>
 
             {/* Phone */}
@@ -163,10 +214,20 @@ export const ProfileTab: React.FC = () => {
               <input
                 type="tel"
                 value={phone}
-                onChange={(e) => setPhone(e.target.value)}
+                onChange={(e) => {
+                  setPhone(e.target.value);
+                  if (fieldErrors.phone) setFieldErrors((prev) => ({ ...prev, phone: undefined }));
+                }}
                 placeholder={t('userSettings.profile.phonePlaceholder')}
-                className="w-full text-xs px-3.5 py-2.5 rounded-control border border-[#D8CBB1] focus:border-[#26356B] focus:ring-1 focus:ring-[#26356B] outline-none font-mono bg-white"
+                className={`w-full text-xs px-3.5 py-2.5 rounded-control border outline-none font-mono bg-white ${
+                  fieldErrors.phone
+                    ? 'border-[#D8452A] focus:border-[#D8452A] focus:ring-1 focus:ring-[#D8452A]'
+                    : 'border-[#D8CBB1] focus:border-[#26356B] focus:ring-1 focus:ring-[#26356B]'
+                }`}
               />
+              {fieldErrors.phone && (
+                <p className="text-[11px] text-[#D8452A] mt-1 font-medium">{fieldErrors.phone}</p>
+              )}
             </div>
 
             {/* Gender & Date of Birth (aligned 2 columns) */}
@@ -204,10 +265,21 @@ export const ProfileTab: React.FC = () => {
                 </label>
                 <input
                   type="date"
+                  max={todayIso}
                   value={birthDate}
-                  onChange={(e) => setBirthDate(e.target.value)}
-                  className="w-full text-xs px-3.5 py-2 rounded-control border border-[#D8CBB1] focus:border-[#26356B] focus:ring-1 focus:ring-[#26356B] outline-none bg-white"
+                  onChange={(e) => {
+                    setBirthDate(e.target.value);
+                    if (fieldErrors.birthDate) setFieldErrors((prev) => ({ ...prev, birthDate: undefined }));
+                  }}
+                  className={`w-full text-xs px-3.5 py-2 rounded-control border outline-none bg-white ${
+                    fieldErrors.birthDate
+                      ? 'border-[#D8452A] focus:border-[#D8452A] focus:ring-1 focus:ring-[#D8452A]'
+                      : 'border-[#D8CBB1] focus:border-[#26356B] focus:ring-1 focus:ring-[#26356B]'
+                  }`}
                 />
+                {fieldErrors.birthDate && (
+                  <p className="text-[11px] text-[#D8452A] mt-1 font-medium">{fieldErrors.birthDate}</p>
+                )}
               </div>
             </div>
           </div>

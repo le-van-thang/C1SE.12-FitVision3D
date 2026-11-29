@@ -112,6 +112,21 @@ export const commerceController = {
     }
   },
 
+  async getOrderRefundBank(req: Request, res: Response, next: NextFunction) {
+    try {
+      if (!req.user) {
+        throw new AppError(401, ErrorCode.AUTH_UNAUTHORIZED, 'Vui lòng đăng nhập để xem thông tin hoàn tiền.');
+      }
+      const result = await commerceRepository.getOrderCustomerRefundBank(String(req.params.id), {
+        sub: req.user.sub,
+        role: req.user.role,
+      });
+      sendSuccess(res, result);
+    } catch (err) {
+      next(err);
+    }
+  },
+
   async createOrder(req: Request, res: Response, next: NextFunction) {
     try {
       if (!req.user) {

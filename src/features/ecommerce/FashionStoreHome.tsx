@@ -517,7 +517,7 @@ export const FashionStoreHome: React.FC = () => {
         recommendedVariant,
       };
     });
-  }, [visibleCatalogProducts, userBody, locale]);
+  }, [visibleCatalogProducts, userBody, easePref]);
 
   // Top 3 personalized product picks based on newly scanned body & gender (hidden until measured)
   const personalizedPicks = useMemo(() => {

@@ -150,12 +150,10 @@ export const AiGarmentCard: React.FC<AiGarmentCardProps> = ({
     return null;
   }, [measurements, gender, activeSystem, preferredFit, data]);
 
-  if (!data) return null;
-
-  const topwear = computed?.topwear || data.topwear;
-  const bottomwear = computed?.bottomwear || data.bottomwear;
-  const bodyShape = computed?.body_shape_classification || data.body_shape_classification;
-  const easeAllowance = computed?.ease_allowance_recommendation || data.ease_allowance_recommendation;
+  const topwear = computed?.topwear || data?.topwear;
+  const bottomwear = computed?.bottomwear || data?.bottomwear;
+  const bodyShape = computed?.body_shape_classification || data?.body_shape_classification;
+  const easeAllowance = computed?.ease_allowance_recommendation || data?.ease_allowance_recommendation;
 
   const systemName =
     activeSystem === "asia"
@@ -168,7 +166,7 @@ export const AiGarmentCard: React.FC<AiGarmentCardProps> = ({
 
   // Format hiển thị kích cỡ áo thích ứng 100% theo ngôn ngữ hiện tại
   const topwearSizeText = useMemo(() => {
-    if (!topwear) return `${t("meas.sizePrefix")} ${data.topwear_shirt_size}`;
+    if (!topwear) return `${t("meas.sizePrefix")} ${data?.topwear_shirt_size ?? ""}`;
     if (topwear.is_boundary && preferredFit === "regular") {
       if (topwear.boundary_sizes && topwear.boundary_sizes.length === 2) {
         return t("meas.boundaryNote")
@@ -184,8 +182,8 @@ export const AiGarmentCard: React.FC<AiGarmentCardProps> = ({
         }
       }
     }
-    return `${t("meas.sizePrefix")} ${topwear.recommended_label || data.topwear_shirt_size}`;
-  }, [topwear, preferredFit, data.topwear_shirt_size, t]);
+    return `${t("meas.sizePrefix")} ${topwear.recommended_label || data?.topwear_shirt_size || ""}`;
+  }, [topwear, preferredFit, data?.topwear_shirt_size, t]);
 
   // Format sub-label các hệ khác theo ngôn ngữ hiện tại
   const topwearSubLabelText = useMemo(() => {
@@ -230,7 +228,7 @@ export const AiGarmentCard: React.FC<AiGarmentCardProps> = ({
   // Format tag quần thích ứng 100% theo ngôn ngữ hiện tại
   const trouserTagText = useMemo(() => {
     if (!bottomwear) {
-      return data.bottomwear_trouser_size
+      return data?.bottomwear_trouser_size
         ? data.bottomwear_trouser_size.replace(/^Size\s+/i, `${t("meas.sizePrefix")} `)
         : "";
     }
@@ -242,7 +240,7 @@ export const AiGarmentCard: React.FC<AiGarmentCardProps> = ({
       .replace(/\{w\}/g, String(w))
       .replace(/\{i\}/g, String(i))
       .replace(/\{asia\}/g, asia);
-  }, [bottomwear, data.bottomwear_trouser_size, t]);
+  }, [bottomwear, data?.bottomwear_trouser_size, t]);
 
   const hasHipAlert = Boolean(bottomwear?.has_hip_alert);
 
@@ -261,6 +259,8 @@ export const AiGarmentCard: React.FC<AiGarmentCardProps> = ({
     }
     return "";
   }, [bottomwear, t]);
+
+  if (!data) return null;
 
   return (
     <section className="bg-white border-2 border-slate-300 rounded-3xl p-4 sm:p-5 shadow-sm hover:border-slate-400 transition-all space-y-3.5 text-slate-900">

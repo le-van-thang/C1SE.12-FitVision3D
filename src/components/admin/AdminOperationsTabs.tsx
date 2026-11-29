@@ -14,8 +14,10 @@ import {
   RotateCcw,
   Save,
   ArrowRight,
+  CreditCard,
 } from 'lucide-react';
 import type { Order, OrderStatus } from '@/features/ecommerce/types';
+import { OrderRefundBankModal } from '@/components/commerce/OrderRefundBankModal';
 import { MOCK_PRODUCTS } from '@/features/ecommerce/mockProducts';
 import type { AdminStats, AdminStoreItem } from '@/services/adminApi';
 import { commerceApi } from '@/services/commerceApi';
@@ -305,6 +307,7 @@ export const AdminOrdersSection: React.FC<OrdersProps> = ({
 }) => {
   const [statusFilter, setStatusFilter] = useState<'all' | OrderStatus>('all');
   const [search, setSearch] = useState('');
+  const [refundBankOrderId, setRefundBankOrderId] = useState<string | null>(null);
 
   const filtered = useMemo(() => {
     return orders.filter((o) => {
@@ -437,6 +440,14 @@ export const AdminOrdersSection: React.FC<OrdersProps> = ({
                             <option value="completed">Hoàn thành</option>
                             <option value="cancelled">Hủy đơn</option>
                           </select>
+                          <button
+                            type="button"
+                            onClick={() => setRefundBankOrderId(order.id)}
+                            className="inline-flex items-center justify-center gap-1 h-7 px-2 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-[11px] font-bold text-blue-800 transition cursor-pointer"
+                          >
+                            <CreditCard size={12} />
+                            <span>STK hoàn tiền</span>
+                          </button>
                         </div>
                       </td>
                     </tr>
@@ -447,6 +458,10 @@ export const AdminOrdersSection: React.FC<OrdersProps> = ({
           </table>
         </div>
       </div>
+      <OrderRefundBankModal
+        orderId={refundBankOrderId}
+        onClose={() => setRefundBankOrderId(null)}
+      />
     </div>
   );
 };

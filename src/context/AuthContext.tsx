@@ -9,7 +9,7 @@ import {
   checkHoneypot,
   RateLimiter,
 } from '@/lib/validationRules';
-import { authApi, settingsApi } from '@/services/authApi';
+import { authApi, settingsApi, setAccessToken } from '@/services/authApi';
 import { adminApi } from '@/services/adminApi';
 import { showGlobalToast } from '@/components/common/GlobalToastHost';
 import { clearTransientStudioPrivacyState, wipeAllUser3DData } from '@/utils/bodyProfileStorage';
@@ -233,10 +233,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // Initial Session Check from Backend (via silent refresh or cookie)
   useEffect(() => {
     let isMounted = true;
+    const demoIds = new Set(Object.values(TEST_USERS).map((u) => u.id));
     async function checkSession() {
       try {
         const res = await authApi.getProfile();
-        if (res.success && res.data && isMounted) {
+        if (!isMounted) return;
+        if (res.success && res.data) {
           const prof = mapBackendUserToProfile(res.data);
           setProfiles((prev) => {
             const exists = prev.some((p) => p.id === prof.id);
@@ -245,6 +247,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setCurrentUserId(prof.id);
           setAuthProvider(res.data.authProvider === 'google' ? 'google' : 'password');
           await syncMyStoreFromBackend(prof.id);
+        } else if (
+          res.error?.code &&
+          ['AUTH_UNAUTHORIZED', 'AUTH_REFRESH_TOKEN_EXPIRED', 'AUTH_ACCOUNT_LOCKED', 'AUTH_ACCOUNT_BANNED'].includes(
+            res.error.code
+          )
+        ) {
+          // Clear stale cached login state when backend confirms session is missing/expired
+          setAccessToken(null);
+          setCurrentUserId((prev) => (prev && !demoIds.has(prev) ? null : prev));
         }
       } catch {
         // Not logged in with live backend session
@@ -255,6 +266,29 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       isMounted = false;
     };
   }, [syncMyStoreFromBackend]);
+
+  // Listen for mid-session 401 expiry so users are never stuck in a ghost-logged-in state
+  useEffect(() => {
+    const demoIds = new Set(Object.values(TEST_USERS).map((u) => u.id));
+    const onExpired = () => {
+      setAccessToken(null);
+      setCurrentUserId((prev) => {
+        if (prev && !demoIds.has(prev)) {
+          showGlobalToast({
+            type: 'warning',
+            title: 'Phiên đăng nhập đã hết hạn',
+            message: 'Vui lòng đăng nhập lại để tiếp tục thao tác.',
+          });
+          setAuthModalTab('signin');
+          setIsAuthModalOpen(true);
+          return null;
+        }
+        return prev;
+      });
+    };
+    window.addEventListener('fv3d:auth-session-expired', onExpired);
+    return () => window.removeEventListener('fv3d:auth-session-expired', onExpired);
+  }, []);
 
   // Sync with localStorage
   useEffect(() => {

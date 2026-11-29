@@ -84,6 +84,12 @@ async function request<T = any>(
         const retryRes = await fetch(url, { ...options, headers, credentials: 'include' });
         return await retryRes.json();
       }
+      if (refreshed.error?.code !== 'NETWORK_ERROR') {
+        setAccessToken(null);
+        if (typeof window !== 'undefined' && endpoint !== '/me') {
+          window.dispatchEvent(new CustomEvent('fv3d:auth-session-expired'));
+        }
+      }
     }
 
     const data = await res.json();

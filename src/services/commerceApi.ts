@@ -253,6 +253,22 @@ export interface DbMembershipWallet {
   logs: DbMembershipLog[];
 }
 
+export interface OrderRefundBankResponse {
+  orderId: string;
+  customerId: string;
+  customerName: string;
+  orderStatus: string;
+  paymentStatus: string;
+  totalAmount: number;
+  refundBank: {
+    bankCode: string;
+    bankName: string;
+    accountNumber: string;
+    accountHolderName: string;
+    linkedAt: string;
+  } | null;
+}
+
 export const commerceApi = {
   getBootstrap(includeHidden = false) {
     return commerceRequest<{
@@ -313,6 +329,12 @@ export const commerceApi = {
 
   getOrders() {
     return commerceRequest<Order[]>('/orders');
+  },
+
+  getOrderRefundBank(orderId: string) {
+    return commerceRequest<OrderRefundBankResponse>(
+      `/orders/${encodeURIComponent(orderId)}/refund-bank`
+    );
   },
 
   createOrder(order: Order) {
