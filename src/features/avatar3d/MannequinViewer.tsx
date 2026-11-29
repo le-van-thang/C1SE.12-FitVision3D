@@ -780,7 +780,7 @@ export const MannequinViewer: React.FC<MannequinViewerProps> = ({
               transition: "border-color 0.15s",
             }}
           >
-            <span>{VIEW_LABELS[currentZone] || t(`viewer.zone.${currentZone}`)}</span>
+            <span>{t(`studioW3.zone.${currentZone}`)}</span>
             <ChevronDown size={14} strokeWidth={2} style={{ color: "#94A3B8" }} />
           </button>
 
@@ -824,7 +824,7 @@ export const MannequinViewer: React.FC<MannequinViewerProps> = ({
                     transition: "background 0.15s, color 0.15s",
                   }}
                 >
-                  {VIEW_LABELS[z] || t(`viewer.zone.${z}`)}
+                  {t(`studioW3.zone.${z}`)}
                 </button>
               ))}
             </div>

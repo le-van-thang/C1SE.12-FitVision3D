@@ -185,7 +185,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </div>
               <div>
                 <span className="font-mono text-xl sm:text-2xl font-semibold text-indigo block">
-                  0% Lưu
+                  {t('landingW2.zeroStorage')}
                 </span>
                 <span className="text-xs text-ink-2 font-sans mt-0.5 block">
                   {t('landing.statPrivacy')}
@@ -198,7 +198,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           <div className="lg:col-span-5 relative">
             <div className="rounded-card border border-kraft/60 bg-paper-2 p-6 shadow-card space-y-4">
               <div className="flex items-center justify-between pb-3 border-b border-kraft/40">
-                <span className="text-xs font-sans text-ink-2">Mô hình ma-nơ-canh ba chiều</span>
+                <span className="text-xs font-sans text-ink-2">{t('landingW2.mannequinTitle')}</span>
                 <Badge variant="moss" dot>ISO 8559</Badge>
               </div>
 
@@ -245,7 +245,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
                 {/* Floating Dimension Callout */}
                 <div className="absolute bottom-3 right-3 px-2.5 py-1 rounded-control bg-paper-2 border border-kraft/60 shadow-subtle text-[11px] font-mono">
-                  Chiều cao: <span className="font-semibold text-ink">172.5 cm</span>
+                  {t('landingW2.heightLabel')}: <span className="font-semibold text-ink">172.5 cm</span>
                 </div>
               </div>
             </div>
@@ -259,7 +259,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               {t('landing.timelineTitle')}
             </h2>
             <p className="text-xs text-ink-2 font-sans">
-              Quy trình đo đạc kỹ thuật số tuân thủ nghiêm ngặt nguyên lý quang học và giải phẫu người.
+              {t('landingW2.timelineSubtitle')}
             </p>
           </div>
 
@@ -346,7 +346,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         <section className="rounded-card border border-kraft/60 bg-kraft/15 p-8 sm:p-10">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
             <div className="space-y-2 max-w-xl">
-              <Badge variant="kraft">Đối tác Gian hàng 3D</Badge>
+              <Badge variant="kraft">{t('landingW2.partnerBadge')}</Badge>
               <h2 className="font-sans text-2xl font-semibold text-ink tracking-tight">
                 {t('landing.studioTitle', 'Dành Cho Thương Hiệu & Gian Hàng Đối Tác')}
               </h2>

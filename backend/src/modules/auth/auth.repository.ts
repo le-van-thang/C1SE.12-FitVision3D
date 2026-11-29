@@ -599,7 +599,6 @@ export const authRepository = {
     saveStore();
     return count;
   },
-
   async lockUserStatus(userId: string): Promise<boolean> {
     const now = new Date();
     if (await isDbAvailable()) {

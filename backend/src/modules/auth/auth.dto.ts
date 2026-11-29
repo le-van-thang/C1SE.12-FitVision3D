@@ -166,7 +166,7 @@ export const GoogleAuthDto = z.object({
 
 export type GoogleAuthDtoType = z.infer<typeof GoogleAuthDto>;
 
-// 9. DTO Đổi Mật Khẩu (Change Password — đồng bộ chuẩn 6–32 ký tự + 1 ký tự đặc biệt)
+// 9. DTO Đổi / Tạo Mật Khẩu (Change Password — đồng bộ chuẩn 6–32 ký tự + 1 ký tự đặc biệt)
 export const ChangePasswordDto = z
   .object({
     currentPassword: z.string().optional().default(''),
@@ -186,4 +186,3 @@ export const ChangePasswordDto = z
   });
 
 export type ChangePasswordDtoType = z.infer<typeof ChangePasswordDto>;
-

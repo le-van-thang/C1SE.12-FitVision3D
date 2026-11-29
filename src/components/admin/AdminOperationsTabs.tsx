@@ -26,6 +26,7 @@ import {
   type PlatformVoucher,
   resetPlatformConfig,
 } from '@/services/platformConfig';
+import { useI18n } from '@/i18n';
 
 interface OverviewProps {
   stats: AdminStats;
@@ -35,29 +36,29 @@ interface OverviewProps {
   onNavigateTab: (tab: 'OVERVIEW' | 'STORES' | 'USERS' | 'ORDERS' | 'CATALOG' | 'CMS' | 'AUDIT') => void;
 }
 
-const ORDER_STATUS_META: Record<OrderStatus, { label: string; badgeCls: string; barCls: string }> = {
+const ORDER_STATUS_META: Record<OrderStatus, { labelKey: string; badgeCls: string; barCls: string }> = {
   pending: {
-    label: 'Chờ duyệt',
+    labelKey: 'adminOpsW3.statusPending',
     badgeCls: 'bg-amber-50 text-amber-800 border-amber-200',
     barCls: 'bg-amber-500',
   },
   confirmed: {
-    label: 'Đã xác nhận',
+    labelKey: 'adminOpsW3.statusConfirmed',
     badgeCls: 'bg-sky-50 text-sky-700 border-sky-200',
     barCls: 'bg-sky-500',
   },
   shipping: {
-    label: 'Đang giao',
+    labelKey: 'adminOpsW3.statusShipping',
     badgeCls: 'bg-blue-50 text-blue-700 border-blue-200',
     barCls: 'bg-blue-600',
   },
   completed: {
-    label: 'Hoàn thành',
+    labelKey: 'adminOpsW3.statusCompleted',
     badgeCls: 'bg-emerald-50 text-emerald-700 border-emerald-200',
     barCls: 'bg-emerald-500',
   },
   cancelled: {
-    label: 'Đã hủy',
+    labelKey: 'adminOpsW3.statusCancelled',
     badgeCls: 'bg-rose-50 text-rose-700 border-rose-200',
     barCls: 'bg-rose-500',
   },
@@ -70,6 +71,7 @@ export const AdminOverviewSection: React.FC<OverviewProps> = ({
   config,
   onNavigateTab,
 }) => {
+  const { t } = useI18n();
   const validOrders = orders.filter((o) => o.status !== 'cancelled');
   const totalGmv = validOrders.reduce((s, o) => s + (o.total_amount || 0), 0);
   const completedCount = orders.filter((o) => o.status === 'completed').length;
@@ -113,7 +115,7 @@ export const AdminOverviewSection: React.FC<OverviewProps> = ({
         <div className="rounded-2xl bg-white border border-slate-200/90 p-5 shadow-xs hover:shadow-md transition">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-              Tổng Doanh Thu Sàn (GMV)
+              {t('adminOpsW3.kpiGmv')}
             </span>
             <div className="p-2 rounded-xl bg-emerald-50 border border-emerald-200/80 text-emerald-700">
               <TrendingUp size={18} />
@@ -123,7 +125,7 @@ export const AdminOverviewSection: React.FC<OverviewProps> = ({
             {totalGmv.toLocaleString('vi-VN')} ₫
           </div>
           <p className="text-[11px] text-emerald-700 font-semibold mt-1">
-            {validOrders.length} đơn hợp lệ · {completedCount} hoàn thành
+            {t('adminOpsW3.kpiGmvSub', { valid: validOrders.length, completed: completedCount })}
           </p>
         </div>
 
@@ -134,7 +136,7 @@ export const AdminOverviewSection: React.FC<OverviewProps> = ({
         >
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold uppercase tracking-wider text-[#9A6E24]">
-              Hồ Sơ Shop Chờ Duyệt
+              {t('adminOpsW3.kpiPendingStores')}
             </span>
             <div className="p-2 rounded-xl bg-amber-50 border border-amber-200 text-[#C8963E]">
               <StoreIcon size={18} />
@@ -144,7 +146,7 @@ export const AdminOverviewSection: React.FC<OverviewProps> = ({
             {stats.pendingStores} <span className="text-base font-bold text-slate-400">/ {stats.totalStores}</span>
           </div>
           <p className="text-[11px] text-slate-600 mt-1 flex items-center gap-1 font-medium">
-            <span>{stats.approvedStores} shop đang hoạt động</span>
+            <span>{t('adminOpsW3.kpiActiveStores', { count: stats.approvedStores })}</span>
             <ArrowRight size={11} className="text-[#C8963E]" />
           </p>
         </button>
@@ -156,7 +158,7 @@ export const AdminOverviewSection: React.FC<OverviewProps> = ({
         >
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-              Tài Khoản Hệ Thống
+              {t('adminOpsW3.kpiUsers')}
             </span>
             <div className="p-2 rounded-xl bg-blue-50 border border-blue-200/80 text-blue-600">
               <Users size={18} />
@@ -166,7 +168,7 @@ export const AdminOverviewSection: React.FC<OverviewProps> = ({
             {stats.totalUsers}
           </div>
           <p className="text-[11px] text-slate-600 mt-1 flex items-center gap-1 font-medium">
-            <span>{stats.totalMeasurements} lần quét nhân trắc 3D</span>
+            <span>{t('adminOpsW3.kpiScansCount', { count: stats.totalMeasurements })}</span>
             <ArrowRight size={11} className="text-blue-600" />
           </p>
         </button>
@@ -178,17 +180,17 @@ export const AdminOverviewSection: React.FC<OverviewProps> = ({
         >
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-              Sản Phẩm & Khuyến Mãi
+              {t('adminOpsW3.kpiCatalogPromo')}
             </span>
             <div className="p-2 rounded-xl bg-slate-100 border border-slate-200 text-[#14171C]">
               <Tag size={18} />
             </div>
           </div>
           <div className="mt-2.5 text-2xl font-black font-mono text-[#14161A]">
-            {visibleCatalogCount}/{totalCatalogProducts} SP
+            {t('adminOpsW3.kpiCatalogRatio', { visible: visibleCatalogCount, total: totalCatalogProducts })}
           </div>
           <p className="text-[11px] text-slate-600 mt-1 flex items-center gap-1 font-medium">
-            <span>{activeVouchersCount} mã giảm giá đang bật</span>
+            <span>{t('adminOpsW3.kpiActiveVouchers', { count: activeVouchersCount })}</span>
             <ArrowRight size={11} />
           </p>
         </button>
@@ -201,14 +203,14 @@ export const AdminOverviewSection: React.FC<OverviewProps> = ({
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
             <h3 className="text-sm font-extrabold text-[#14161A] flex items-center gap-2">
               <ShoppingBag size={16} className="text-blue-600" />
-              <span>Phân Bổ Trạng Thái Đơn Hàng</span>
+              <span>{t('adminOpsW3.orderBreakdownTitle')}</span>
             </h3>
             <button
               type="button"
               onClick={() => onNavigateTab('ORDERS')}
               className="text-xs font-bold text-blue-600 hover:text-blue-700 cursor-pointer bg-transparent border-0"
             >
-              Quản lý đơn →
+              {t('adminOpsW3.manageOrdersLink')}
             </button>
           </div>
 
@@ -220,9 +222,9 @@ export const AdminOverviewSection: React.FC<OverviewProps> = ({
               return (
                 <div key={st} className="space-y-1.5">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="text-slate-700 font-semibold">{meta.label}</span>
+                    <span className="text-slate-700 font-semibold">{t(meta.labelKey)}</span>
                     <span className="font-mono font-bold text-slate-600">
-                      {count} đơn ({pct}%)
+                      {t('adminOpsW3.orderCountPct', { count, pct })}
                     </span>
                   </div>
                   <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
@@ -241,12 +243,12 @@ export const AdminOverviewSection: React.FC<OverviewProps> = ({
         <div className="lg:col-span-6 rounded-2xl bg-white border border-slate-200/90 p-6 shadow-xs space-y-4">
           <h3 className="text-sm font-extrabold text-[#14161A] flex items-center gap-2 border-b border-slate-100 pb-3">
             <StoreIcon size={16} className="text-[#C8963E]" />
-            <span>Doanh Thu Theo Shop & Việc Cần Xử Lý</span>
+            <span>{t('adminOpsW3.storeRevenueTitle')}</span>
           </h3>
 
           <div className="space-y-2.5">
             {storeRevenueMap.length === 0 ? (
-              <p className="text-xs text-slate-500 py-4 text-center">Chưa phát sinh đơn hàng.</p>
+              <p className="text-xs text-slate-500 py-4 text-center">{t('adminOpsW3.noOrdersYet')}</p>
             ) : (
               storeRevenueMap.map((s) => (
                 <div
@@ -255,7 +257,7 @@ export const AdminOverviewSection: React.FC<OverviewProps> = ({
                 >
                   <div>
                     <span className="text-xs font-bold text-[#14161A] block">{s.name}</span>
-                    <span className="text-[11px] text-slate-500">{s.count} đơn đặt may</span>
+                    <span className="text-[11px] text-slate-500">{t('adminOpsW3.tailorOrdersCount', { count: s.count })}</span>
                   </div>
                   <span className="font-mono text-sm font-black text-emerald-700">
                     {s.revenue.toLocaleString('vi-VN')} ₫
@@ -267,7 +269,7 @@ export const AdminOverviewSection: React.FC<OverviewProps> = ({
 
           <div className="pt-3 border-t border-slate-100 space-y-2.5">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">
-              Hàng đợi ưu tiên của Admin
+              {t('adminOpsW3.priorityQueueTitle')}
             </span>
             <div className="grid grid-cols-2 gap-3">
               <button
@@ -276,7 +278,7 @@ export const AdminOverviewSection: React.FC<OverviewProps> = ({
                 className="p-3.5 rounded-xl bg-amber-50 hover:bg-amber-100/80 border border-amber-200 text-left cursor-pointer transition"
               >
                 <span className="text-xl font-black font-mono text-[#9A6E24] block">{pendingStores.length}</span>
-                <span className="text-[11px] font-semibold text-slate-700">Shop chờ phê duyệt</span>
+                <span className="text-[11px] font-semibold text-slate-700">{t('adminOpsW3.queuePendingStores')}</span>
               </button>
               <button
                 type="button"
@@ -284,7 +286,7 @@ export const AdminOverviewSection: React.FC<OverviewProps> = ({
                 className="p-3.5 rounded-xl bg-blue-50 hover:bg-blue-100/80 border border-blue-200 text-left cursor-pointer transition"
               >
                 <span className="text-xl font-black font-mono text-blue-700 block">{pendingOrders.length}</span>
-                <span className="text-[11px] font-semibold text-slate-700">Đơn đang chờ xử lý</span>
+                <span className="text-[11px] font-semibold text-slate-700">{t('adminOpsW3.queuePendingOrders')}</span>
               </button>
             </div>
           </div>
@@ -305,6 +307,7 @@ export const AdminOrdersSection: React.FC<OrdersProps> = ({
   onUpdateStatus,
   onToast,
 }) => {
+  const { t } = useI18n();
   const [statusFilter, setStatusFilter] = useState<'all' | OrderStatus>('all');
   const [search, setSearch] = useState('');
   const [refundBankOrderId, setRefundBankOrderId] = useState<string | null>(null);
@@ -329,12 +332,12 @@ export const AdminOrdersSection: React.FC<OrdersProps> = ({
         <div className="flex flex-wrap gap-1.5">
           {(
             [
-              { id: 'all', label: 'Tất cả' },
-              { id: 'pending', label: 'Chờ duyệt' },
-              { id: 'confirmed', label: 'Đã xác nhận' },
-              { id: 'shipping', label: 'Đang giao' },
-              { id: 'completed', label: 'Hoàn thành' },
-              { id: 'cancelled', label: 'Đã hủy' },
+              { id: 'all', label: t('adminOpsW3.filterAll') },
+              { id: 'pending', label: t('adminOpsW3.statusPending') },
+              { id: 'confirmed', label: t('adminOpsW3.statusConfirmed') },
+              { id: 'shipping', label: t('adminOpsW3.statusShipping') },
+              { id: 'completed', label: t('adminOpsW3.statusCompleted') },
+              { id: 'cancelled', label: t('adminOpsW3.statusCancelled') },
             ] as const
           ).map((f) => (
             <button
@@ -358,7 +361,7 @@ export const AdminOrdersSection: React.FC<OrdersProps> = ({
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Tìm mã đơn, tên khách, shop..."
+            placeholder={t('adminOpsW3.searchOrdersPlaceholder')}
             className="w-full h-9 pl-9 pr-3 rounded-xl bg-[#F7F7F5] border border-slate-200 text-xs text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-blue-500 focus:outline-none"
           />
         </div>
@@ -369,19 +372,19 @@ export const AdminOrdersSection: React.FC<OrdersProps> = ({
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500 bg-slate-50">
-                <th className="py-3.5 px-4 font-bold">Mã Đơn / Ngày</th>
-                <th className="py-3.5 px-4 font-bold">Khách Hàng & Giao Nhận</th>
-                <th className="py-3.5 px-4 font-bold">Gian Hàng / Shop</th>
-                <th className="py-3.5 px-4 font-bold">Sản Phẩm</th>
-                <th className="py-3.5 px-4 font-bold">Tổng Tiền</th>
-                <th className="py-3.5 px-4 font-bold">Điều Phối Trạng Thái</th>
+                <th className="py-3.5 px-4 font-bold">{t('adminOpsW3.colOrderIdDate')}</th>
+                <th className="py-3.5 px-4 font-bold">{t('adminOpsW3.colCustomerDelivery')}</th>
+                <th className="py-3.5 px-4 font-bold">{t('adminOpsW3.colStore')}</th>
+                <th className="py-3.5 px-4 font-bold">{t('adminOpsW3.colProducts')}</th>
+                <th className="py-3.5 px-4 font-bold">{t('adminOpsW3.colTotal')}</th>
+                <th className="py-3.5 px-4 font-bold">{t('adminOpsW3.colStatusControl')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs">
               {filtered.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-12 text-center text-slate-500">
-                    Không có đơn hàng nào khớp bộ lọc.
+                    {t('adminOpsW3.noMatchingOrders')}
                   </td>
                 </tr>
               ) : (
@@ -417,28 +420,28 @@ export const AdminOrdersSection: React.FC<OrdersProps> = ({
                           {order.total_amount.toLocaleString('vi-VN')} ₫
                         </span>
                         <span className="text-[10px] text-slate-500 font-semibold uppercase">
-                          {order.payment_status === 'paid' ? 'Đã thanh toán' : 'COD / Chưa trả'}
+                          {order.payment_status === 'paid' ? t('adminOpsW3.paymentPaid') : t('adminOpsW3.paymentCodUnpaid')}
                         </span>
                       </td>
                       <td className="py-3.5 px-4 align-top">
                         <div className="flex flex-col gap-1.5">
                           <span className={`inline-flex w-fit px-2.5 py-0.5 rounded-full border text-[10px] font-bold whitespace-nowrap ${meta.badgeCls}`}>
-                            {meta.label}
+                            {t(meta.labelKey)}
                           </span>
                           <select
                             value={order.status}
                             onChange={(e) => {
                               const next = e.target.value as OrderStatus;
                               onUpdateStatus(order.id, next);
-                              onToast('success', `Đã cập nhật đơn ${order.id} sang "${ORDER_STATUS_META[next].label}".`);
+                              onToast('success', t('adminOpsW3.toastOrderUpdated', { id: order.id, status: t(ORDER_STATUS_META[next].labelKey) }));
                             }}
                             className="h-8 px-2 rounded-lg bg-white border border-slate-300 text-[11px] font-semibold text-slate-800 focus:border-blue-500 focus:outline-none cursor-pointer"
                           >
-                            <option value="pending">Chờ duyệt</option>
-                            <option value="confirmed">Đã xác nhận</option>
-                            <option value="shipping">Đang giao hàng</option>
-                            <option value="completed">Hoàn thành</option>
-                            <option value="cancelled">Hủy đơn</option>
+                            <option value="pending">{t('adminOpsW3.statusPending')}</option>
+                            <option value="confirmed">{t('adminOpsW3.statusConfirmed')}</option>
+                            <option value="shipping">{t('adminOpsW3.optShipping')}</option>
+                            <option value="completed">{t('adminOpsW3.statusCompleted')}</option>
+                            <option value="cancelled">{t('adminOpsW3.optCancelOrder')}</option>
                           </select>
                           <button
                             type="button"
@@ -477,6 +480,7 @@ export const AdminCatalogSection: React.FC<CatalogProps> = ({
   onSaveConfig,
   onToast,
 }) => {
+  const { t } = useI18n();
   const [search, setSearch] = useState('');
   const [catFilter, setCatFilter] = useState<string>('all');
   const [editingPriceId, setEditingPriceId] = useState<string | null>(null);
@@ -520,22 +524,22 @@ export const AdminCatalogSection: React.FC<CatalogProps> = ({
     onToast(
       'success',
       isHidden
-        ? `Đã mở hiển thị sản phẩm "${prodName}" trên sàn (PostgreSQL).`
-        : `Đã tạm ẩn sản phẩm "${prodName}" khỏi sàn (PostgreSQL).`
+        ? t('adminOpsW3.toastProductShown', { name: prodName })
+        : t('adminOpsW3.toastProductHidden', { name: prodName })
     );
   };
 
   const commitPriceEdit = async (prodId: string) => {
     const parsed = Number(priceDraft.replace(/\D/g, ''));
     if (!Number.isFinite(parsed) || parsed < 50_000) {
-      onToast('error', 'Giá bán phải tối thiểu 50.000₫.');
+      onToast('error', t('adminOpsW3.priceMinError'));
       return;
     }
     const nextOverrides = { ...config.priceOverrides, [prodId]: parsed };
     onSaveConfig({ ...config, priceOverrides: nextOverrides });
     setEditingPriceId(null);
     await commerceApi.moderateProduct(prodId, { salePrice: parsed });
-    onToast('success', 'Đã lưu giá niêm yết mới vào PostgreSQL & đồng bộ trang Cửa hàng.');
+    onToast('success', t('adminOpsW3.toastPriceSaved'));
   };
 
   return (
@@ -543,12 +547,12 @@ export const AdminCatalogSection: React.FC<CatalogProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-white border border-slate-200/90 shadow-xs">
         <div className="flex flex-wrap gap-1.5">
           {[
-            { id: 'all', label: 'Tất cả' },
-            { id: 'shirt', label: 'Áo Sơ Mi' },
-            { id: 'polo', label: 'Áo Polo' },
-            { id: 'pants', label: 'Quần Tây / Chino' },
-            { id: 'dress', label: 'Đầm Lụa' },
-            { id: 'blazer', label: 'Blazer / Vest' },
+            { id: 'all', label: t('adminOpsW3.filterAll') },
+            { id: 'shirt', label: t('adminOpsW3.catShirt') },
+            { id: 'polo', label: t('adminOpsW3.catPolo') },
+            { id: 'pants', label: t('adminOpsW3.catPants') },
+            { id: 'dress', label: t('adminOpsW3.catDress') },
+            { id: 'blazer', label: t('adminOpsW3.catBlazer') },
           ].map((c) => (
             <button
               key={c.id}
@@ -571,7 +575,7 @@ export const AdminCatalogSection: React.FC<CatalogProps> = ({
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Tìm tên áo, thương hiệu..."
+            placeholder={t('adminOpsW3.searchProductsPlaceholder')}
             className="w-full h-9 pl-9 pr-3 rounded-xl bg-[#F7F7F5] border border-slate-200 text-xs text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-blue-500 focus:outline-none"
           />
         </div>
@@ -608,12 +612,12 @@ export const AdminCatalogSection: React.FC<CatalogProps> = ({
                           : 'bg-emerald-50 text-emerald-700 border-emerald-200'
                       }`}
                     >
-                      {isHidden ? 'Đang ẩn' : 'Đang bán'}
+                      {isHidden ? t('adminOpsW3.statusHidden') : t('adminOpsW3.statusSelling')}
                     </span>
                   </div>
                   <h4 className="text-sm font-bold text-[#14161A] truncate mt-0.5">{prod.name}</h4>
                   <p className="text-[11px] text-slate-500 mt-0.5">
-                    {prod.variants.length} phân loại · Tổng tồn: <strong className="text-slate-800">{totalStock}</strong>
+                    {t('adminOpsW3.variantsStock', { variants: prod.variants.length })} <strong className="text-slate-800">{totalStock}</strong>
                   </p>
                 </div>
 
@@ -631,14 +635,14 @@ export const AdminCatalogSection: React.FC<CatalogProps> = ({
                         onClick={() => commitPriceEdit(prod.id)}
                         className="px-2.5 h-8 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold cursor-pointer border-0"
                       >
-                        Lưu
+                        {t('adminOpsW3.saveBtn')}
                       </button>
                       <button
                         type="button"
                         onClick={() => setEditingPriceId(null)}
                         className="px-2 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold cursor-pointer border-0"
                       >
-                        Hủy
+                        {t('adminOpsW3.cancelBtn')}
                       </button>
                     </div>
                   ) : (
@@ -649,12 +653,12 @@ export const AdminCatalogSection: React.FC<CatalogProps> = ({
                         setPriceDraft(String(currentPrice));
                       }}
                       className="text-left group cursor-pointer bg-transparent border-0 p-0"
-                      title="Bấm để chỉnh giá bán"
+                      title={t('adminOpsW3.editPriceTooltip')}
                     >
                       <span className="font-mono text-sm font-black text-[#14161A] group-hover:text-blue-600 group-hover:underline">
                         {currentPrice.toLocaleString('vi-VN')} ₫
                       </span>
-                      <span className="text-[10px] font-semibold text-blue-600 ml-1.5">(Sửa giá)</span>
+                      <span className="text-[10px] font-semibold text-blue-600 ml-1.5">({t('adminOpsW3.editPriceLabel')})</span>
                     </button>
                   )}
 
@@ -668,7 +672,7 @@ export const AdminCatalogSection: React.FC<CatalogProps> = ({
                     }`}
                   >
                     {isHidden ? <Eye size={13} /> : <EyeOff size={13} />}
-                    <span>{isHidden ? 'Hiện lại' : 'Ẩn sản phẩm'}</span>
+                    <span>{isHidden ? t('adminOpsW3.showAgainBtn') : t('adminOpsW3.hideProductBtn')}</span>
                   </button>
                 </div>
               </div>
@@ -691,6 +695,7 @@ export const AdminCmsSection: React.FC<CmsProps> = ({
   onSaveConfig,
   onToast,
 }) => {
+  const { t, locale } = useI18n();
   const [heroBadge, setHeroBadge] = useState(config.heroBadgeVi);
   const [heroTitle, setHeroTitle] = useState(config.heroTitleVi);
   const [heroHighlight, setHeroHighlight] = useState(config.heroHighlightVi);
@@ -734,7 +739,7 @@ export const AdminCmsSection: React.FC<CmsProps> = ({
       heroTitleVi: nextConfig.heroTitleVi,
       heroHighlightVi: nextConfig.heroHighlightVi,
     });
-    onToast('success', 'Đã lưu cấu hình Banner & Marquee vào PostgreSQL! Trang Khách hàng đã cập nhật.');
+    onToast('success', t('adminOpsW3.toastBannerSaved'));
   };
 
   const handleAddVoucher = async (e: React.FormEvent) => {
@@ -742,15 +747,15 @@ export const AdminCmsSection: React.FC<CmsProps> = ({
     const cleanCode = newCode.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
     const val = Number(newValue);
     if (cleanCode.length < 3 || !Number.isFinite(val) || val <= 0) {
-      onToast('error', 'Mã voucher tối thiểu 3 ký tự chữ/số và giá trị > 0.');
+      onToast('error', t('adminOpsW3.voucherInvalidError'));
       return;
     }
     if (newType === 'percent' && val > 100) {
-      onToast('error', 'Voucher giảm theo phần trăm không được vượt quá 100%.');
+      onToast('error', t('adminOpsW3.voucherPercentMaxError'));
       return;
     }
     if (config.vouchers.some((v) => v.code === cleanCode)) {
-      onToast('error', `Mã ${cleanCode} đã tồn tại trên hệ thống.`);
+      onToast('error', t('adminOpsW3.voucherDuplicateError', { code: cleanCode }));
       return;
     }
     const created: PlatformVoucher = {
@@ -775,7 +780,7 @@ export const AdminCmsSection: React.FC<CmsProps> = ({
     await commerceApi.createVoucher(created);
     setNewCode('');
     setNewTitle('');
-    onToast('success', `Đã lưu mã "${cleanCode}" vào PostgreSQL & đồng bộ trang chủ.`);
+    onToast('success', t('adminOpsW3.toastVoucherCreated', { code: cleanCode }));
   };
 
   const toggleVoucherField = async (code: string, field: 'active' | 'showOnStorefront') => {
@@ -792,7 +797,7 @@ export const AdminCmsSection: React.FC<CmsProps> = ({
   const deleteVoucher = async (code: string) => {
     onSaveConfig({ ...config, vouchers: config.vouchers.filter((v) => v.code !== code) });
     await commerceApi.deleteVoucher(code);
-    onToast('success', `Đã xóa mã ${code} khỏi PostgreSQL.`);
+    onToast('success', t('adminOpsW3.toastVoucherDeleted', { code }));
   };
 
   return (
@@ -805,7 +810,7 @@ export const AdminCmsSection: React.FC<CmsProps> = ({
         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
           <h3 className="text-sm font-extrabold text-[#14161A] flex items-center gap-2">
             <Megaphone size={16} className="text-[#C8963E]" />
-            <span>Điều Khiển Banner & Thanh Chạy Chữ</span>
+            <span>{t('adminOpsW3.bannerEditorTitle')}</span>
           </h3>
           <button
             type="button"
@@ -817,17 +822,17 @@ export const AdminCmsSection: React.FC<CmsProps> = ({
               setMarqueeText(reset.marqueeItemsVi.join('\n'));
               setMarqueeOn(reset.marqueeEnabled);
               onSaveConfig(reset);
-              onToast('success', 'Đã khôi phục giao diện & voucher về mặc định.');
+              onToast('success', t('adminOpsW3.toastConfigReset'));
             }}
             className="text-[11px] font-semibold text-slate-500 hover:text-slate-900 flex items-center gap-1 cursor-pointer bg-transparent border-0"
           >
             <RotateCcw size={12} />
-            <span>Khôi phục gốc</span>
+            <span>{t('adminOpsW3.resetDefaultBtn')}</span>
           </button>
         </div>
 
         <label className="flex items-center justify-between p-3 rounded-xl bg-[#F7F7F5] border border-slate-200 cursor-pointer">
-          <span className="text-xs font-bold text-slate-800">Bật thanh chạy thông báo trên cùng</span>
+          <span className="text-xs font-bold text-slate-800">{t('adminOpsW3.enableMarqueeLabel')}</span>
           <input
             type="checkbox"
             checked={marqueeOn}
@@ -838,7 +843,7 @@ export const AdminCmsSection: React.FC<CmsProps> = ({
 
         <div>
           <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block mb-1.5">
-            Nội dung thanh chạy (mỗi dòng 1 câu)
+            {t('adminOpsW3.marqueeContentLabel')}
           </label>
           <textarea
             rows={4}
@@ -850,7 +855,7 @@ export const AdminCmsSection: React.FC<CmsProps> = ({
 
         <div>
           <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block mb-1.5">
-            Nhãn phụ Hero Banner
+            {t('adminOpsW3.heroBadgeLabel')}
           </label>
           <input
             type="text"
@@ -863,7 +868,7 @@ export const AdminCmsSection: React.FC<CmsProps> = ({
         <div className="grid grid-cols-2 gap-2.5">
           <div>
             <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block mb-1.5">
-              Tiêu đề Hero
+              {t('adminOpsW3.heroTitleLabel')}
             </label>
             <input
               type="text"
@@ -874,7 +879,7 @@ export const AdminCmsSection: React.FC<CmsProps> = ({
           </div>
           <div>
             <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block mb-1.5">
-              Từ nhấn vàng
+              {t('adminOpsW3.heroHighlightLabel')}
             </label>
             <input
               type="text"
@@ -890,7 +895,7 @@ export const AdminCmsSection: React.FC<CmsProps> = ({
           className="w-full h-10 rounded-xl bg-[#14171C] hover:bg-blue-600 text-white font-bold text-xs flex items-center justify-center gap-2 cursor-pointer border-0 transition"
         >
           <Save size={14} />
-          <span>Lưu & Áp Dụng Lên Trang Chủ</span>
+          <span>{t('adminOpsW3.saveApplyBannerBtn')}</span>
         </button>
       </form>
 
@@ -899,20 +904,20 @@ export const AdminCmsSection: React.FC<CmsProps> = ({
         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
           <h3 className="text-sm font-extrabold text-[#14161A] flex items-center gap-2">
             <Tag size={16} className="text-emerald-600" />
-            <span>Quản Lý Mã Giảm Giá Toàn Sàn ({config.vouchers.length})</span>
+            <span>{t('adminOpsW3.voucherManagerTitle', { count: config.vouchers.length })}</span>
           </h3>
         </div>
 
         <form onSubmit={handleAddVoucher} className="p-4 rounded-xl bg-[#F7F7F5] border border-slate-200 space-y-2.5">
           <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 block">
-            Phát hành mã khuyến mãi mới
+            {t('adminOpsW3.issueNewVoucherLabel')}
           </span>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <input
               type="text"
               value={newCode}
               onChange={(e) => setNewCode(e.target.value)}
-              placeholder="VD: SALE20"
+              placeholder={t('adminOpsW3.voucherCodePlaceholder')}
               className="h-9 px-3 rounded-lg bg-white border border-slate-200 text-xs font-mono uppercase text-slate-900 focus:border-blue-500 focus:outline-none"
             />
             <select
@@ -920,8 +925,8 @@ export const AdminCmsSection: React.FC<CmsProps> = ({
               onChange={(e) => setNewType(e.target.value as 'fixed' | 'percent')}
               className="h-9 px-2 rounded-lg bg-white border border-slate-200 text-xs text-slate-900 focus:border-blue-500 focus:outline-none"
             >
-              <option value="fixed">Giảm tiền cố định (₫)</option>
-              <option value="percent">Giảm theo phần trăm (%)</option>
+              <option value="fixed">{t('adminOpsW3.discountFixedOpt')}</option>
+              <option value="percent">{t('adminOpsW3.discountPercentOpt')}</option>
             </select>
             <input
               type="number"
@@ -936,7 +941,7 @@ export const AdminCmsSection: React.FC<CmsProps> = ({
               type="text"
               value={newTitle}
               onChange={(e) => setNewTitle(e.target.value)}
-              placeholder="Mô tả hiển thị cho khách (VD: Giảm 20% Tuần Lễ Thời Trang)"
+              placeholder={t('adminOpsW3.voucherDescPlaceholder')}
               className="flex-1 h-9 px-3 rounded-lg bg-white border border-slate-200 text-xs text-slate-900 focus:border-blue-500 focus:outline-none"
             />
             <button
@@ -944,7 +949,7 @@ export const AdminCmsSection: React.FC<CmsProps> = ({
               className="px-4 h-9 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer border-0 shrink-0 transition"
             >
               <Plus size={14} />
-              <span>Tạo Mã</span>
+              <span>{t('adminOpsW3.createVoucherBtn')}</span>
             </button>
           </div>
         </form>
@@ -968,7 +973,7 @@ export const AdminCmsSection: React.FC<CmsProps> = ({
                       : `-${v.discountValue.toLocaleString('vi-VN')}₫`}
                   </span>
                 </div>
-                <p className="text-xs font-semibold text-[#14161A] truncate mt-1">{v.titleVi}</p>
+                <p className="text-xs font-semibold text-[#14161A] truncate mt-1">{locale === 'en' ? v.titleEn : v.titleVi}</p>
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
@@ -981,7 +986,7 @@ export const AdminCmsSection: React.FC<CmsProps> = ({
                       : 'bg-white text-slate-600 border-slate-200'
                   }`}
                 >
-                  {v.showOnStorefront ? 'Hiện trang chủ' : 'Chỉ nhập mã'}
+                  {v.showOnStorefront ? t('adminOpsW3.showOnStorefront') : t('adminOpsW3.codeOnly')}
                 </button>
                 <button
                   type="button"
@@ -992,13 +997,13 @@ export const AdminCmsSection: React.FC<CmsProps> = ({
                       : 'bg-rose-50 text-rose-700 border-rose-200'
                   }`}
                 >
-                  {v.active ? 'Đang bật' : 'Tạm tắt'}
+                  {v.active ? t('adminOpsW3.voucherActive') : t('adminOpsW3.voucherPaused')}
                 </button>
                 <button
                   type="button"
                   onClick={() => deleteVoucher(v.code)}
                   className="p-1.5 rounded-lg bg-white hover:bg-rose-50 text-slate-500 hover:text-rose-600 border border-slate-200 cursor-pointer"
-                  title="Xóa mã"
+                  title={t('adminOpsW3.deleteVoucherTooltip')}
                 >
                   <Trash2 size={13} />
                 </button>

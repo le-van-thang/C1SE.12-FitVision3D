@@ -64,6 +64,7 @@ CREATE TABLE IF NOT EXISTS shop_payouts (
   platform_fee_vnd BIGINT NOT NULL DEFAULT 0,
   net_payout_vnd BIGINT NOT NULL,
   net_payout_usd NUMERIC(12,2) NOT NULL,
+  sender_item_id VARCHAR(80),
   paypal_payout_batch_id VARCHAR(80),
   paypal_payout_item_id VARCHAR(80),
   status VARCHAR(30) NOT NULL DEFAULT 'PROCESSING',
@@ -74,6 +75,8 @@ CREATE TABLE IF NOT EXISTS shop_payouts (
   paid_at TIMESTAMPTZ
 );
 
+ALTER TABLE shop_payouts ADD COLUMN IF NOT EXISTS sender_item_id VARCHAR(80);
 CREATE INDEX IF NOT EXISTS idx_shop_payouts_shop_id ON shop_payouts (shop_id);
 CREATE INDEX IF NOT EXISTS idx_shop_payouts_batch_id ON shop_payouts (paypal_payout_batch_id);
+CREATE INDEX IF NOT EXISTS idx_shop_payouts_sender_item_id ON shop_payouts (sender_item_id);
 

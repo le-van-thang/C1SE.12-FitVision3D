@@ -284,9 +284,14 @@ export const authApi = {
     return res;
   },
 
-  // 11. Đổi mật khẩu cho tài khoản đang đăng nhập (thu hồi các phiên cũ)
+  // 11. Đổi / Tạo mật khẩu cho tài khoản đang đăng nhập (thu hồi các phiên cũ)
   async changePassword(data: { currentPassword?: string; newPassword: string; confirmNewPassword: string }) {
-    return request<{ revokedSessions: number; message: string }>('/change-password', {
+    return request<{
+      revokedSessions?: number;
+      message: string;
+      createdFirstPassword?: boolean;
+      authProvider?: 'google' | 'password';
+    }>('/change-password', {
       method: 'POST',
       body: JSON.stringify(data),
     });
@@ -302,7 +307,6 @@ export const authApi = {
     }
     return res;
   },
-
   // 13. Xóa dữ liệu 3D nhân trắc học (Zero-Retention & GDPR)
   async deleteMy3DData() {
     return request<{ deletedMeasurements: number; message: string }>('/my-3d-data', {

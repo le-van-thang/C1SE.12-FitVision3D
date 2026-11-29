@@ -45,6 +45,10 @@ authRouter.post('/logout', authController.logout);
 // 6. Lấy thông tin phiên hiện tại
 authRouter.get('/me', requireAuth, authController.getMe);
 
+// 6b. Đổi / Tạo mật khẩu & Đăng xuất khỏi tất cả thiết bị (bảo vệ bằng Rate Limiter)
+authRouter.post('/change-password', requireAuth, sensitiveActionRateLimiter, authController.changePassword);
+authRouter.post('/logout-all', requireAuth, registerRateLimiter, authController.logoutAll);
+
 // 7. Endpoint Demo kiểm tra phân quyền ADMIN
 authRouter.get('/admin-dashboard', requireAuth, requireRole('ADMIN'), (req, res) => {
   sendSuccess(res, {
@@ -60,10 +64,6 @@ authRouter.get('/shop-studio', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), 
     user: req.user,
   });
 });
-
-// 9. Cài đặt bảo mật: Đổi mật khẩu & Đăng xuất khỏi tất cả thiết bị (đồng bộ chuẩn endpoint)
-authRouter.post('/change-password', requireAuth, sensitiveActionRateLimiter, authController.changePassword);
-authRouter.post('/logout-all', requireAuth, authController.logoutAll);
 
 // 10. Xóa toàn bộ dữ liệu số đo 3D cá nhân (GDPR & Zero-Retention)
 authRouter.delete('/my-3d-data', requireAuth, authController.deleteMy3DData);

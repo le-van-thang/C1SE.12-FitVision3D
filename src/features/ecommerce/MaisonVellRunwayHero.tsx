@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { ChevronLeft, ChevronRight, ShoppingBag, Sparkles, LogIn, Camera, ArrowDown, Check, ArrowRight } from 'lucide-react';
 import { UserBodyProfile } from './types';
+import { useI18n } from '@/i18n';
 
 interface MaisonVellRunwayHeroProps {
   userBody: UserBodyProfile;
@@ -130,6 +131,7 @@ export const MaisonVellRunwayHero: React.FC<MaisonVellRunwayHeroProps> = ({
   onAddToCart,
   onScrollToCatalog,
 }) => {
+  const { t } = useI18n();
   const [currentLookIdx, setCurrentLookIdx] = useState(0);
   const [isAutoPlaying, setIsAutoPlaying] = useState(true);
   const [addedPieceId, setAddedPieceId] = useState<string | null>(null);
@@ -176,12 +178,12 @@ export const MaisonVellRunwayHero: React.FC<MaisonVellRunwayHeroProps> = ({
       <div className="bg-stone-900 text-white py-2 px-4 flex items-center justify-between text-xs font-mono font-bold tracking-wider z-20 relative">
         <div className="flex items-center gap-2">
           <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-          <span className="text-stone-300">SÀN DIỄN 3D CHUYỂN ĐỘNG · MAISON VELL SPRING/SUMMER 2027</span>
+          <span className="text-stone-300">{t('runwayW1.heroTickerLeft')}</span>
         </div>
         <div className="hidden sm:flex items-center gap-3 text-stone-400 text-[11px]">
-          <span>THUẬT TOÁN ĐO SIZE CHUẨN ISO 8559-1</span>
+          <span>{t('runwayW1.heroTickerIso')}</span>
           <span>•</span>
-          <span className="text-amber-300">TỰ ĐỘNG CHUYỂN LOOK CATWALK (4.2S)</span>
+          <span className="text-amber-300">{t('runwayW1.heroTickerAuto')}</span>
         </div>
       </div>
 
@@ -286,7 +288,7 @@ export const MaisonVellRunwayHero: React.FC<MaisonVellRunwayHeroProps> = ({
                 type="button"
                 onClick={handlePrev}
                 className="w-10 h-10 rounded-full bg-stone-900 hover:bg-black text-white shadow-md flex items-center justify-center cursor-pointer transition-transform hover:scale-105 active:scale-95"
-                title="Look trước"
+                title={t('runwayW1.prevLook')}
               >
                 <ChevronLeft size={20} />
               </button>
@@ -294,12 +296,12 @@ export const MaisonVellRunwayHero: React.FC<MaisonVellRunwayHeroProps> = ({
                 type="button"
                 onClick={handleNext}
                 className="w-10 h-10 rounded-full bg-stone-900 hover:bg-black text-white shadow-md flex items-center justify-center cursor-pointer transition-transform hover:scale-105 active:scale-95"
-                title="Look tiếp theo"
+                title={t('runwayW1.nextLook')}
               >
                 <ChevronRight size={20} />
               </button>
               <span className="text-xs font-mono font-bold text-stone-700 ml-2">
-                Bấm nút hoặc chọn người mẫu để đổi look
+                {t('runwayW1.switchLookHint')}
               </span>
             </div>
 
@@ -310,7 +312,7 @@ export const MaisonVellRunwayHero: React.FC<MaisonVellRunwayHeroProps> = ({
               className="hidden sm:flex items-center gap-2 px-4 py-2 rounded-xl bg-purple-700 hover:bg-purple-800 text-white font-bold text-xs shadow-md transition-all cursor-pointer hover:scale-105"
             >
               <Sparkles size={14} className="text-amber-300" />
-              <span>Thử Đồ Ảo (VELL 3D Studio Wipe)</span>
+              <span>{t('runwayW1.openVellStudioBtn')}</span>
             </button>
           </div>
 
@@ -324,10 +326,10 @@ export const MaisonVellRunwayHero: React.FC<MaisonVellRunwayHeroProps> = ({
             <div className="flex items-center justify-between pb-3 border-b border-stone-200">
               <div>
                 <span className="text-[10px] font-mono font-black uppercase tracking-wider text-stone-400 block">
-                  ĐỒNG PHỤC SÀN CATWALK
+                  {t('runwayW1.catwalkPiecesEyebrow')}
                 </span>
                 <h3 className="text-base font-black text-stone-950 font-sans">
-                  Sản Phẩm Trong Look {currentLook.lookNumber}
+                  {t('runwayW1.productsInLook', { lookNumber: currentLook.lookNumber })}
                 </h3>
               </div>
               <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-mono font-black border border-emerald-300">
@@ -372,7 +374,7 @@ export const MaisonVellRunwayHero: React.FC<MaisonVellRunwayHeroProps> = ({
                         {piece.priceVND.toLocaleString('vi-VN')} ₫
                       </p>
                       <div className="flex items-center gap-1.5 mt-1 text-[11px] text-stone-600 font-medium">
-                        <span>Gợi ý: Size <strong className="text-stone-900">{piece.recSize}</strong></span>
+                        <span>{t('runwayW1.suggestedSizePrefix')} <strong className="text-stone-900">{piece.recSize}</strong></span>
                       </div>
                     </div>
 
@@ -384,7 +386,7 @@ export const MaisonVellRunwayHero: React.FC<MaisonVellRunwayHeroProps> = ({
                           ? 'bg-emerald-600 text-white shadow-md'
                           : 'bg-stone-900 hover:bg-black text-white shadow-xs'
                       }`}
-                      title="Thêm vào giỏ"
+                      title={t('runwayW1.addToCartShort')}
                     >
                       {isAdded ? <Check size={16} /> : <ShoppingBag size={16} />}
                     </button>
@@ -402,7 +404,7 @@ export const MaisonVellRunwayHero: React.FC<MaisonVellRunwayHeroProps> = ({
               className="w-full py-3 px-4 rounded-xl bg-stone-950 hover:bg-black text-white text-xs font-bold shadow-md flex items-center justify-center gap-2 cursor-pointer transition-transform hover:scale-102 active:scale-95"
             >
               <Sparkles size={14} className="text-yellow-400" />
-              <span>Thêm Trọn Bộ Outfit Look {currentLook.lookNumber} (−10%)</span>
+              <span>{t('runwayW1.addWholeLook', { lookNumber: currentLook.lookNumber })}</span>
             </button>
           </div>
 
@@ -415,16 +417,16 @@ export const MaisonVellRunwayHero: React.FC<MaisonVellRunwayHeroProps> = ({
                 </div>
                 <div>
                   <h4 className="text-sm font-black tracking-tight">
-                    Bạn Chưa Đăng Nhập
+                    {t('runwayW1.guestTitle')}
                   </h4>
                   <p className="text-[11px] text-blue-200">
-                    Kích hoạt thuật toán đo size 3D tự động
+                    {t('runwayW1.guestSubtitle')}
                   </p>
                 </div>
               </div>
 
               <p className="text-xs text-blue-100/90 leading-relaxed font-medium">
-                Đăng nhập để tự động lưu số đo 13 điểm chuẩn ISO 8559 và xem độ vừa vặn từng centimet của mọi trang phục.
+                {t('runwayW1.guestDesc')}
               </p>
 
               <div className="grid grid-cols-2 gap-2 pt-1">
@@ -434,7 +436,7 @@ export const MaisonVellRunwayHero: React.FC<MaisonVellRunwayHeroProps> = ({
                   className="py-2.5 px-3 rounded-xl bg-white hover:bg-stone-100 text-stone-950 font-black text-xs shadow-md transition-all cursor-pointer flex items-center justify-center gap-1.5 hover:scale-102"
                 >
                   <LogIn size={14} className="text-blue-600" />
-                  <span>Đăng Nhập</span>
+                  <span>{t('runwayW1.signInBtn')}</span>
                 </button>
                 <button
                   type="button"
@@ -442,7 +444,7 @@ export const MaisonVellRunwayHero: React.FC<MaisonVellRunwayHeroProps> = ({
                   className="py-2.5 px-3 rounded-xl bg-blue-500/80 hover:bg-blue-500 text-white font-bold text-xs border border-white/20 transition-all cursor-pointer flex items-center justify-center gap-1.5"
                 >
                   <Camera size={14} />
-                  <span>Quét Vóc Dáng</span>
+                  <span>{t('runwayW1.scanBodyBtn')}</span>
                 </button>
               </div>
             </div>
@@ -451,7 +453,7 @@ export const MaisonVellRunwayHero: React.FC<MaisonVellRunwayHeroProps> = ({
             <div className="bg-white rounded-3xl p-6 border-2 border-stone-800 shadow-md space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-mono font-bold uppercase text-stone-500">
-                  HỒ SƠ CỦA BẠN
+                  {t('runwayW1.yourProfileHeading')}
                 </span>
                 <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">
                   ISO 8559 ACTIVE
@@ -459,11 +461,11 @@ export const MaisonVellRunwayHero: React.FC<MaisonVellRunwayHeroProps> = ({
               </div>
               <div className="grid grid-cols-2 gap-2 text-xs font-mono">
                 <div className="p-2.5 rounded-xl bg-stone-50 border border-stone-200">
-                  <span className="text-stone-500 text-[10px] block">Chiều cao • Cân nặng</span>
+                  <span className="text-stone-500 text-[10px] block">{t('runwayW1.heightWeightLabel')}</span>
                   <span className="font-bold text-stone-900">{userBody.height_cm}cm • {userBody.weight_kg}kg</span>
                 </div>
                 <div className="p-2.5 rounded-xl bg-stone-50 border border-stone-200">
-                  <span className="text-stone-500 text-[10px] block">Vòng ngực • Vòng eo</span>
+                  <span className="text-stone-500 text-[10px] block">{t('runwayW1.chestWaistLabel')}</span>
                   <span className="font-bold text-blue-700">{userBody.chest_cm}cm • {userBody.waist_cm}cm</span>
                 </div>
               </div>
@@ -472,7 +474,7 @@ export const MaisonVellRunwayHero: React.FC<MaisonVellRunwayHeroProps> = ({
                 onClick={onScrollToCatalog}
                 className="w-full py-2.5 px-3 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-900 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
               >
-                <span>Xem Sản Phẩm Chuẩn Phom Tương Ứng</span>
+                <span>{t('runwayW1.viewMatchingCatalog')}</span>
                 <ArrowDown size={14} />
               </button>
             </div>
@@ -489,7 +491,7 @@ export const MaisonVellRunwayHero: React.FC<MaisonVellRunwayHeroProps> = ({
           onClick={onScrollToCatalog}
           className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white hover:bg-stone-50 border-2 border-stone-800 text-stone-950 text-xs font-black shadow-md transition-all cursor-pointer hover:scale-105"
         >
-          <span>Khám Phá Toàn Bộ Sàn Thời Trang (Catalog 4 Cột)</span>
+          <span>{t('runwayW1.exploreFullCatalog')}</span>
           <ArrowDown size={14} className="animate-bounce" />
         </button>
       </div>

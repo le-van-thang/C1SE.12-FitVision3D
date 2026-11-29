@@ -178,7 +178,7 @@ export const KitPage: React.FC = () => {
                 {t('kit.colors')}
               </h2>
               <p className="text-xs text-ink-2 mt-0.5 max-w-prose-editorial">
-                Bảng màu tự nhiên gồm sợi bông mộc (paper), đường chỉ viền (kraft), mực kỹ thuật (ink), màu lam thương hiệu (indigo), và phấn đỏ (vermilion).
+                {t('kitW3.colorsDesc')}
               </p>
             </div>
 
@@ -233,7 +233,7 @@ export const KitPage: React.FC = () => {
                 {t('kit.typography')}
               </h2>
               <p className="text-xs text-ink-2 mt-0.5 max-w-prose-editorial">
-                Chỉ dùng Fraunces serif (weight 400–500) cho tiêu đề lớn trang trọng. Toàn bộ giao diện và văn bản sử dụng Instrument Sans. Con số hiển thị bằng JetBrains Mono (tabular-nums).
+                {t('kitW3.typographyDesc')}
               </p>
             </div>
 
@@ -281,7 +281,7 @@ export const KitPage: React.FC = () => {
                 {t('kit.buttons')}
               </h2>
               <p className="text-xs text-ink-2 mt-0.5 max-w-prose-editorial">
-                Nút có bo góc 10px (`rounded-control`), độ cao cố định 40px (sm), 44px (md), 52px (lg).
+                {t('kitW3.buttonsDesc')}
               </p>
             </div>
 
@@ -315,7 +315,7 @@ export const KitPage: React.FC = () => {
                 {t('kit.controls')}
               </h2>
               <p className="text-xs text-ink-2 mt-0.5 max-w-prose-editorial">
-                Bộ điều khiển phân đoạn, công tắc chuyển đổi và bộ đếm số lượng.
+                {t('kitW3.controlsDesc')}
               </p>
             </div>
 
@@ -327,8 +327,8 @@ export const KitPage: React.FC = () => {
                   </span>
                   <SegmentedControl
                     options={[
-                      { value: 'cm', label: 'Centimet (cm)' },
-                      { value: 'inch', label: 'Inches (inch)' },
+                      { value: 'cm', label: t('kitW3.unitCm') },
+                      { value: 'inch', label: t('kitW3.unitInch') },
                     ]}
                     value={unitSegment}
                     onChange={(v) => setUnitSegment(v as any)}
@@ -337,7 +337,7 @@ export const KitPage: React.FC = () => {
 
                 <div>
                   <span className="text-xs text-ink-2 font-medium block mb-2 font-sans">
-                    Công tắc (Switch)
+                    {t('kitW3.switchHeading')}
                   </span>
                   <Switch
                     label={t('kit.switchLabel')}
@@ -366,7 +366,7 @@ export const KitPage: React.FC = () => {
                 {t('kit.inputs')}
               </h2>
               <p className="text-xs text-ink-2 mt-0.5 max-w-prose-editorial">
-                Trường nhập liệu có nhãn sạch 13px và huy hiệu đơn vị gắn đuôi cố định.
+                {t('kitW3.inputsDesc')}
               </p>
             </div>
 
@@ -376,20 +376,20 @@ export const KitPage: React.FC = () => {
                   label={t('kit.fieldLabel')}
                   unit="cm"
                   defaultValue="94.0"
-                  hint="Chuẩn ISO 8559-1"
+                  hint={t('kitW3.isoHint')}
                 />
                 <Field
                   label={t('measurements.stature')}
                   unit="cm"
                   defaultValue="172.5"
-                  hint="Từ mốc sọ Nasion đến gót chân"
+                  hint={t('kitW3.nasionHint')}
                 />
                 <Select
                   label={t('kit.selectLabel')}
                   options={[
-                    { value: 'shirt', label: 'Áo sơ mi phom chuẩn' },
-                    { value: 'suit', label: 'Bộ âu phục cổ điển' },
-                    { value: 'pants', label: 'Quần tây phom đứng' },
+                    { value: 'shirt', label: t('kitW3.optShirt') },
+                    { value: 'suit', label: t('kitW3.optSuit') },
+                    { value: 'pants', label: t('kitW3.optPants') },
                   ]}
                 />
               </div>
@@ -403,7 +403,7 @@ export const KitPage: React.FC = () => {
                 {t('kit.feedback')}
               </h2>
               <p className="text-xs text-ink-2 mt-0.5 max-w-prose-editorial">
-                Huy hiệu viên thuốc (pill), khối thông báo (banner), bảng chỉ dẫn (tooltip), và thông báo nổi (toast).
+                {t('kitW3.feedbackDesc')}
               </p>
             </div>
 
@@ -415,12 +415,12 @@ export const KitPage: React.FC = () => {
                     {t('kit.pillBadge')}
                   </span>
                   <div className="flex flex-wrap gap-2">
-                    <Badge variant="indigo" dot>Màu lam</Badge>
-                    <Badge variant="vermilion" dot>Phấn đỏ</Badge>
-                    <Badge variant="moss" dot>Đạt chuẩn</Badge>
-                    <Badge variant="ochre" dot>Lưu ý</Badge>
-                    <Badge variant="kraft">Vải mộc</Badge>
-                    <Badge variant="outline">Đường viền</Badge>
+                    <Badge variant="indigo" dot>{t('kitW3.badgeIndigo')}</Badge>
+                    <Badge variant="vermilion" dot>{t('kitW3.badgeVermilion')}</Badge>
+                    <Badge variant="moss" dot>{t('kitW3.badgeMoss')}</Badge>
+                    <Badge variant="ochre" dot>{t('kitW3.badgeOchre')}</Badge>
+                    <Badge variant="kraft">{t('kitW3.badgeKraft')}</Badge>
+                    <Badge variant="outline">{t('kitW3.badgeOutline')}</Badge>
                   </div>
                 </div>
 
@@ -439,22 +439,22 @@ export const KitPage: React.FC = () => {
 
                 {/* Tooltips & Toasts */}
                 <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-kraft/40">
-                  <Tooltip content="Định nghĩa mốc sọ chuẩn ISO 8559">
+                  <Tooltip content={t('kitW3.tooltipContent')}>
                     <Button variant="secondary" size="sm">
-                      Di chuột xem Tooltip
+                      {t('kitW3.tooltipTrigger')}
                     </Button>
                   </Tooltip>
 
                   <Popover
                     trigger={
                       <Button variant="secondary" size="sm">
-                        Mở Popover Menu
+                        {t('kitW3.popoverTrigger')}
                       </Button>
                     }
                     content={
                       <div className="space-y-2">
-                        <span className="font-semibold text-ink block">Hồ sơ đo gần nhất</span>
-                        <p className="text-xs text-ink-2">Lần quét gần nhất cách đây 2 ngày.</p>
+                        <span className="font-semibold text-ink block">{t('kitW3.popoverTitle')}</span>
+                        <p className="text-xs text-ink-2">{t('kitW3.popoverDesc')}</p>
                       </div>
                     }
                   />
@@ -470,7 +470,7 @@ export const KitPage: React.FC = () => {
                       })
                     }
                   >
-                    Bật Toast Thành Công
+                    {t('kitW3.toastTrigger')}
                   </Button>
                 </div>
               </div>
@@ -484,7 +484,7 @@ export const KitPage: React.FC = () => {
                 {t('kit.rulers')}
               </h2>
               <p className="text-xs text-ink-2 mt-0.5 max-w-prose-editorial">
-                Thước cuộn chỉ xuất hiện ở hai vị trí có tính chức năng: thanh tiến trình wizard và thước đo dung sai độ vừa.
+                {t('kitW3.rulersDesc')}
               </p>
             </div>
 
@@ -520,7 +520,7 @@ export const KitPage: React.FC = () => {
                 {t('kit.cards')}
               </h2>
               <p className="text-xs text-ink-2 mt-0.5 max-w-prose-editorial">
-                Thẻ thông tin tiêu chuẩn, khung trạng thái trống, bộ xương giả lập tải và hộp thoại nổi.
+                {t('kitW3.cardsDesc')}
               </p>
             </div>
 
@@ -538,8 +538,8 @@ export const KitPage: React.FC = () => {
 
               <Card>
                 <CardHeader
-                  title="Bộ khung giả lập đang tải (Skeleton)"
-                  subtitle="Hiển thị trong khi tải dữ liệu số đo"
+                  title={t('kitW3.skeletonTitle')}
+                  subtitle={t('kitW3.skeletonSubtitle')}
                 />
                 <CardBody className="space-y-3">
                   <Skeleton height={20} className="w-3/4" />
@@ -548,10 +548,10 @@ export const KitPage: React.FC = () => {
                 </CardBody>
                 <CardFooter>
                   <Button variant="secondary" size="sm" onClick={() => setIsModalOpen(true)}>
-                    Mở Hộp Thoại (Modal)
+                    {t('kitW3.openModalBtn')}
                   </Button>
                   <Button variant="ghost" size="sm" onClick={() => setIsSheetOpen(true)}>
-                    Mở Ngăn Kéo (Sheet)
+                    {t('kitW3.openSheetBtn')}
                   </Button>
                 </CardFooter>
               </Card>

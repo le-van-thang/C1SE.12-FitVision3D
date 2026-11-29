@@ -23,25 +23,28 @@ export interface AiGarmentCardProps {
 const STORAGE_KEY_SYSTEM = "fv3d_preferred_size_system";
 const STORAGE_KEY_FIT = "fv3d_preferred_fit";
 
-const localizedBodyShape = (text: string, loc: string) => {
+const localizedBodyShape = (text: string, t: (key: string) => string, loc: string) => {
   if (!text) return "";
   const lower = text.toLowerCase();
   if (loc === "vi") {
     const match = text.match(/\(([^)]+)\)/);
     if (match) return match[1].trim();
-    if (lower.includes("athletic") || lower.includes("v-shape")) return "Thể thao, ngực nở eo thon";
-    if (lower.includes("balanced") || lower.includes("regular")) return "Cân đối tiêu chuẩn";
-    if (lower.includes("comfort") || lower.includes("relaxed")) return "Dáng người đầy đặn";
-    if (lower.includes("slim")) return "Dáng người thon gọn";
-    if (lower.includes("hourglass")) return "Dáng đồng hồ cát";
-    if (lower.includes("rectangle")) return "Dáng chữ nhật";
   } else {
     const match = text.match(/^([^(]+)/);
     if (match && text.includes("(")) return match[1].trim();
-    if (lower.includes("thể thao") || lower.includes("ngực nở")) return "V-Shape / Athletic";
-    if (lower.includes("cân đối")) return "Regular / Balanced";
-    if (lower.includes("đầy đặn") || lower.includes("bụng")) return "Comfort / Relaxed Fit";
   }
+  if (lower.includes("athletic") || lower.includes("v-shape") || lower.includes("thể thao") || lower.includes("ngực nở")) {
+    return t("aiGarmentW3.shapeAthletic");
+  }
+  if (lower.includes("balanced") || lower.includes("regular") || lower.includes("cân đối")) {
+    return t("aiGarmentW3.shapeBalanced");
+  }
+  if (lower.includes("comfort") || lower.includes("relaxed") || lower.includes("đầy đặn") || lower.includes("bụng")) {
+    return t("aiGarmentW3.shapeComfort");
+  }
+  if (lower.includes("slim")) return t("aiGarmentW3.shapeSlim");
+  if (lower.includes("hourglass")) return t("aiGarmentW3.shapeHourglass");
+  if (lower.includes("rectangle")) return t("aiGarmentW3.shapeRectangle");
   return text;
 };
 
@@ -121,7 +124,7 @@ export const AiGarmentCard: React.FC<AiGarmentCardProps> = ({
     if (data?.topwear && data?.bottomwear) {
       const top = data.topwear;
       const subParts: string[] = [];
-      if (activeSystem !== "asia") subParts.push(`Châu Á: ${top.asia}`);
+      if (activeSystem !== "asia") subParts.push(`${t("aiGarmentW3.asiaLabel")}: ${top.asia}`);
       if (activeSystem !== "us") subParts.push(`US: ${top.us}`);
       if (activeSystem !== "eu") subParts.push(`EU: ${top.eu}`);
       if (activeSystem !== "uk") subParts.push(`UK: ${top.uk}`);
@@ -426,7 +429,7 @@ export const AiGarmentCard: React.FC<AiGarmentCardProps> = ({
                 {t("meas.bodyFit", "Phân loại vóc dáng")}
               </span>
               <strong className="text-xs sm:text-sm font-black text-slate-900">
-                {localizedBodyShape(bodyShape, locale)}
+                {localizedBodyShape(bodyShape, t, locale)}
               </strong>
             </div>
           </div>
