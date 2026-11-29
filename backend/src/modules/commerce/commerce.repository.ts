@@ -1647,32 +1647,20 @@ export const commerceRepository = {
   },
 
   async verifyShopOwnerPasswordForPayoutChange(userId: string, currentPassword?: string) {
-    const cleanInput = String(currentPassword || '').trim();
-    if (!cleanInput) {
+    const cleanPass = String(currentPassword || '');
+    if (!cleanPass) {
       throw new AppError(
         400,
         ErrorCode.VALIDATION_FAILED,
-        'Vui lòng nhập mật khẩu đăng nhập hiện tại (hoặc Email tài khoản nếu đăng nhập Google) để xác nhận thay đổi.'
+        'Vui lòng nhập mật khẩu đăng nhập hiện tại để xác nhận thay đổi Email PayPal nhận tiền.'
       );
     }
-    const userRows = await query<{ email: string; password_hash: string }>(
-      `SELECT email, password_hash FROM users WHERE id = $1 LIMIT 1`,
+    const userRows = await query<{ password_hash: string }>(
+      `SELECT password_hash FROM users WHERE id = $1 LIMIT 1`,
       [userId]
     );
-    const userRow = userRows[0];
-    const hash = userRow?.password_hash || '';
-    const isGoogleOnlyAccount = hash.startsWith('$2a$12$google_oauth_no_direct_password_');
-    if (isGoogleOnlyAccount) {
-      if (cleanInput.toLowerCase() !== String(userRow?.email || '').trim().toLowerCase()) {
-        throw new AppError(
-          401,
-          ErrorCode.AUTH_INVALID_CREDENTIALS,
-          'Tài khoản Google chưa đặt mật khẩu: vui lòng nhập đúng Email đăng nhập của bạn để xác thực.'
-        );
-      }
-      return;
-    }
-    const valid = hash ? await verifyPassword(cleanInput, hash) : false;
+    const hash = userRows[0]?.password_hash || '';
+    const valid = hash ? await verifyPassword(cleanPass, hash) : false;
     if (!valid) {
       throw new AppError(401, ErrorCode.AUTH_INVALID_CREDENTIALS, 'Mật khẩu xác nhận không chính xác.');
     }

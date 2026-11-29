@@ -2209,7 +2209,7 @@ export const ShopPortal: React.FC = () => {
                         required
                         value={paypalCurrentPassword}
                         onChange={(e) => setPaypalCurrentPassword(e.target.value)}
-                        placeholder="Mật khẩu hiện tại (hoặc Email nếu dùng Google) *"
+                        placeholder="Mật khẩu đăng nhập hiện tại để xác thực *"
                         className="md:col-span-4 px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs outline-none focus:border-blue-600"
                       />
                       <button
