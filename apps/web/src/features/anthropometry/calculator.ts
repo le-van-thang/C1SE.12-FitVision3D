@@ -1,4 +1,4 @@
-﻿import type { BodyMeasurements, PoseLandmark2D, Gender } from '@/types';
+import type { BodyMeasurements, PoseLandmark2D, Gender } from '@/types';
 
 /**
  * Ramanujan First Approximation for Ellipse Perimeter:

@@ -1,4 +1,4 @@
-﻿import React from 'react';
+import React from 'react';
 import { Ruler, Sparkles, Check } from 'lucide-react';
 import { Card, CardHeader, CardBody } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';

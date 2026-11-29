@@ -3,6 +3,7 @@ import { Camera, RefreshCw, CheckCircle2, AlertCircle, Sun, UserCheck, ShieldAle
 import { PoseGuideOverlay } from './PoseGuideOverlay';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
+import { useI18n } from '@/i18n';
 import type { PoseFeedback } from '@/types';
 
 interface CameraFeedProps {
@@ -10,6 +11,7 @@ interface CameraFeedProps {
 }
 
 export const CameraFeed: React.FC<CameraFeedProps> = ({ onCaptureCompleted }) => {
+  const { t } = useI18n();
   const [activeView, setActiveView] = useState<'front' | 'side'>('front');
   const [cameraActive, setCameraActive] = useState(false);
   const [countdown, setCountdown] = useState<number | null>(null);
@@ -29,7 +31,7 @@ export const CameraFeed: React.FC<CameraFeedProps> = ({ onCaptureCompleted }) =>
       areArmsSpread: true,
       areLegsSeparated: true,
     },
-    guidanceMessage: 'Tư thế đạt chuẩn A-pose. Giữ nguyên vị trí để chụp!',
+    guidanceMessage: t('cameraW3.poseAlignedGuidance'),
   });
 
   // Start web camera stream
@@ -45,11 +47,11 @@ export const CameraFeed: React.FC<CameraFeedProps> = ({ onCaptureCompleted }) =>
           setCameraActive(true);
         }
       } else {
-        throw new Error('Camera API không được hỗ trợ trên trình duyệt này');
+        throw new Error(t('cameraW3.cameraApiUnsupported'));
       }
     } catch (err: unknown) {
       console.warn('Camera stream error, activating simulation mode:', err);
-      setPermissionError('Không thể mở Webcam (hoặc đang chạy giả lập). Hệ thống kích hoạt chế độ mô phỏng AI.');
+      setPermissionError(t('cameraW3.webcamFallbackError'));
       setCameraActive(false);
     }
   };
@@ -79,7 +81,8 @@ export const CameraFeed: React.FC<CameraFeedProps> = ({ onCaptureCompleted }) =>
   };
 
   const performCapture = () => {
-    const dummyImage = `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800" fill="%230f172a"><rect width="100%" height="100%"/><text x="50%" y="50%" fill="%2306b6d4" font-family="sans-serif" font-size="24" text-anchor="middle">Ảnh chụp ${activeView === 'front' ? 'Mặt trước (A-Pose)' : 'Mặt nghiêng'}</text></svg>`;
+    const viewLabel = activeView === 'front' ? t('cameraW3.frontPoseLabel') : t('cameraW3.sidePoseLabel');
+    const dummyImage = `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800" fill="%230f172a"><rect width="100%" height="100%"/><text x="50%" y="50%" fill="%2306b6d4" font-family="sans-serif" font-size="24" text-anchor="middle">${t('cameraW3.capturedSvgLabel', { view: viewLabel })}</text></svg>`;
     
     if (activeView === 'front') {
       setFrontCaptured(dummyImage);
@@ -94,7 +97,7 @@ export const CameraFeed: React.FC<CameraFeedProps> = ({ onCaptureCompleted }) =>
           areArmsSpread: false,
           areLegsSeparated: true,
         },
-        guidanceMessage: 'Đã chụp mặt trước! Vui lòng quay nghiêng 90 độ để chụp mặt bên.',
+        guidanceMessage: t('cameraW3.frontCapturedTurnSide'),
       });
     } else {
       setSideCaptured(dummyImage);
@@ -123,10 +126,10 @@ export const CameraFeed: React.FC<CameraFeedProps> = ({ onCaptureCompleted }) =>
         <div>
           <h2 className="text-xl font-bold text-white flex items-center gap-2">
             <Camera className="w-5 h-5 text-cyan-400" />
-            Module Chụp Ảnh & Hướng Dẫn Tư Thế (Pose Guide)
+            {t('cameraW3.moduleTitle')}
           </h2>
           <p className="text-xs text-slate-400 mt-1">
-            Chụp 2 góc (Chính diện A-pose và Nghiêng 90°) theo chuẩn quét nhân trắc học ISO 8559.
+            {t('cameraW3.moduleSubtitle')}
           </p>
         </div>
 
@@ -140,7 +143,7 @@ export const CameraFeed: React.FC<CameraFeedProps> = ({ onCaptureCompleted }) =>
                 : 'text-slate-400 hover:text-white'
             }`}
           >
-            1. Chính diện (A-Pose) {frontCaptured && '✓'}
+            {t('cameraW3.tabFront')} {frontCaptured && '✓'}
           </button>
           <button
             onClick={() => setActiveView('side')}
@@ -150,7 +153,7 @@ export const CameraFeed: React.FC<CameraFeedProps> = ({ onCaptureCompleted }) =>
                 : 'text-slate-400 hover:text-white'
             }`}
           >
-            2. Mặt nghiêng (90°) {sideCaptured && '✓'}
+            {t('cameraW3.tabSide')} {sideCaptured && '✓'}
           </button>
         </div>
       </div>
@@ -173,9 +176,9 @@ export const CameraFeed: React.FC<CameraFeedProps> = ({ onCaptureCompleted }) =>
               <div className="w-16 h-16 rounded-2xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center mb-4 text-cyan-400 animate-pulse">
                 <Camera className="w-8 h-8" />
               </div>
-              <p className="text-sm font-semibold text-slate-200">Kính ngắm AI & Khung hướng dẫn</p>
+              <p className="text-sm font-semibold text-slate-200">{t('cameraW3.viewfinderTitle')}</p>
               <p className="text-xs text-slate-400 max-w-sm mt-1">
-                Bật webcam để tự động căn chỉnh tư thế theo thời gian thực hoặc dùng dữ liệu mẫu.
+                {t('cameraW3.viewfinderDesc')}
               </p>
               <Button
                 variant="secondary"
@@ -184,7 +187,7 @@ export const CameraFeed: React.FC<CameraFeedProps> = ({ onCaptureCompleted }) =>
                 className="mt-4"
                 icon={<Camera className="w-3.5 h-3.5" />}
               >
-                Kích hoạt Webcam
+                {t('cameraW3.activateWebcam')}
               </Button>
             </div>
           )}
@@ -204,15 +207,15 @@ export const CameraFeed: React.FC<CameraFeedProps> = ({ onCaptureCompleted }) =>
           {/* Viewfinder Status Overlay Bar */}
           <div className="absolute top-4 left-4 right-4 flex items-center justify-between z-20 pointer-events-none">
             <Badge variant="indigo" dot>
-              {activeView === 'front' ? 'Góc chụp: Chính diện (Front)' : 'Góc chụp: Bên hông (Side)'}
+              {activeView === 'front' ? t('cameraW3.angleFront') : t('cameraW3.angleSide')}
             </Badge>
 
             <div className="flex items-center gap-2">
               <Badge variant={feedback.lightingQuality === 'good' ? 'moss' : 'ochre'}>
-                <Sun className="w-3 h-3 mr-1 inline" /> Ánh sáng: Tốt
+                <Sun className="w-3 h-3 mr-1 inline" /> {t('cameraW3.lightingGood')}
               </Badge>
               <Badge variant="indigo">
-                <UserCheck className="w-3 h-3 mr-1 inline" /> Toàn thân: Đạt
+                <UserCheck className="w-3 h-3 mr-1 inline" /> {t('cameraW3.fullBodyOk')}
               </Badge>
             </div>
           </div>
@@ -232,7 +235,7 @@ export const CameraFeed: React.FC<CameraFeedProps> = ({ onCaptureCompleted }) =>
               disabled={countdown !== null}
               icon={<Camera className="w-3.5 h-3.5" />}
             >
-              Chụp ảnh ({countdown ?? 'Ready'})
+              {t('cameraW3.captureBtn', { status: countdown ?? t('cameraW3.readyStatus') })}
             </Button>
           </div>
         </div>
@@ -241,55 +244,55 @@ export const CameraFeed: React.FC<CameraFeedProps> = ({ onCaptureCompleted }) =>
         <div className="flex flex-col gap-4">
           <div className="p-5 rounded-2xl glass-panel flex flex-col gap-4">
             <h3 className="font-semibold text-sm text-slate-200 flex items-center gap-2">
-              <UserCheck className="w-4 h-4 text-cyan-400" /> Tiêu chuẩn tư thế (ISO 8559)
+              <UserCheck className="w-4 h-4 text-cyan-400" /> {t('cameraW3.poseStandardsTitle')}
             </h3>
 
             <div className="space-y-3 text-xs">
               <div className="flex items-start gap-2.5 p-2.5 rounded-lg bg-slate-900/60 border border-white/5">
                 <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
                 <div>
-                  <span className="font-semibold text-slate-200">Tư thế A-Pose:</span>
-                  <p className="text-slate-400 mt-0.5">Hai tay dang rộng góc ~35-45°, cách hông 1 khoảng để thuật toán tách biên tay và thân.</p>
+                  <span className="font-semibold text-slate-200">{t('cameraW3.aPoseTitle')}</span>
+                  <p className="text-slate-400 mt-0.5">{t('cameraW3.aPoseDesc')}</p>
                 </div>
               </div>
 
               <div className="flex items-start gap-2.5 p-2.5 rounded-lg bg-slate-900/60 border border-white/5">
                 <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
                 <div>
-                  <span className="font-semibold text-slate-200">Khoảng cách đứng:</span>
-                  <p className="text-slate-400 mt-0.5">Cách camera 2.0m - 2.5m để toàn bộ từ đỉnh đầu đến gót chân nằm trọn trong khung hình.</p>
+                  <span className="font-semibold text-slate-200">{t('cameraW3.distanceTitle')}</span>
+                  <p className="text-slate-400 mt-0.5">{t('cameraW3.distanceDesc')}</p>
                 </div>
               </div>
 
               <div className="flex items-start gap-2.5 p-2.5 rounded-lg bg-slate-900/60 border border-white/5">
                 <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
                 <div>
-                  <span className="font-semibold text-slate-200">Trang phục ôm sát:</span>
-                  <p className="text-slate-400 mt-0.5">Nên mặc đồ tập gym, áo thun ôm hoặc đồ ngủ bó sát để hạn chế sai số độ dày vải.</p>
+                  <span className="font-semibold text-slate-200">{t('cameraW3.clothingTitle')}</span>
+                  <p className="text-slate-400 mt-0.5">{t('cameraW3.clothingDesc')}</p>
                 </div>
               </div>
             </div>
 
             {/* Captured Photos Preview */}
             <div className="pt-2 border-t border-white/10">
-              <span className="text-xs font-semibold text-slate-400 block mb-2">Ảnh đã chụp:</span>
+              <span className="text-xs font-semibold text-slate-400 block mb-2">{t('cameraW3.capturedPhotosLabel')}</span>
               <div className="grid grid-cols-2 gap-3">
                 <div className="h-24 rounded-lg border border-dashed border-white/15 bg-slate-950/60 flex items-center justify-center text-center p-2">
                   {frontCaptured ? (
                     <span className="text-[11px] text-emerald-400 font-semibold flex items-center gap-1">
-                      <CheckCircle2 className="w-3.5 h-3.5" /> Mặt trước ✓
+                      <CheckCircle2 className="w-3.5 h-3.5" /> {t('cameraW3.frontDone')}
                     </span>
                   ) : (
-                    <span className="text-[11px] text-slate-500">Chưa có ảnh trước</span>
+                    <span className="text-[11px] text-slate-500">{t('cameraW3.noFrontPhoto')}</span>
                   )}
                 </div>
                 <div className="h-24 rounded-lg border border-dashed border-white/15 bg-slate-950/60 flex items-center justify-center text-center p-2">
                   {sideCaptured ? (
                     <span className="text-[11px] text-emerald-400 font-semibold flex items-center gap-1">
-                      <CheckCircle2 className="w-3.5 h-3.5" /> Mặt bên ✓
+                      <CheckCircle2 className="w-3.5 h-3.5" /> {t('cameraW3.sideDone')}
                     </span>
                   ) : (
-                    <span className="text-[11px] text-slate-500">Chưa có ảnh nghiêng</span>
+                    <span className="text-[11px] text-slate-500">{t('cameraW3.noSidePhoto')}</span>
                   )}
                 </div>
               </div>
@@ -302,7 +305,7 @@ export const CameraFeed: React.FC<CameraFeedProps> = ({ onCaptureCompleted }) =>
                   className="w-full mt-3 text-xs text-slate-400 hover:text-rose-400"
                   icon={<RefreshCw className="w-3 h-3" />}
                 >
-                  Chụp lại từ đầu
+                  {t('cameraW3.retakeAll')}
                 </Button>
               )}
             </div>

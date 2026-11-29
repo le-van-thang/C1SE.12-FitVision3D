@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { LanguageSwitcher } from '@/components/common/LanguageSwitcher';
 import { useI18n } from '@/i18n';
+import { useNavigate } from 'react-router-dom';
 import { UserBodyProfile } from './types';
 
 interface FashionSidebarNavProps {
@@ -54,7 +55,7 @@ export const FashionSidebarNav: React.FC<FashionSidebarNavProps> = ({
   userBody,
   hasBodyProfile = false,
   userRole = 'user',
-  userName = 'Thắng Lê',
+  userName,
   avatarUrl,
   onOpenVellStudio,
   onOpenMaisonRunway,
@@ -67,35 +68,37 @@ export const FashionSidebarNav: React.FC<FashionSidebarNavProps> = ({
   onOpenSignIn,
   onSignOut,
 }) => {
+  const navigate = useNavigate();
   const { t, locale } = useI18n();
   const isEn = locale === 'en';
+  const displayUserName = userName || t('storefrontW1.defaultCustomerName');
 
   if (!isOpen) return null;
 
   const categoryGroups = [
     {
       id: 'all',
-      label: t('ecommerce.categories.all', 'Tất Cả Sản Phẩm'),
+      label: t('storefrontW1.catAll'),
       count: categoryCounts['all'] || 6,
       children: [],
     },
     {
       id: 'shirt',
-      label: isEn ? 'Tops & Jackets' : 'Áo Sơ Mi & Blazer',
+      label: t('storefrontW1.sidebarGroupTops'),
       count: (categoryCounts['shirt'] || 0) + (categoryCounts['polo'] || 0) + (categoryCounts['blazer'] || 0),
       children: [
-        { id: 'shirt', label: t('ecommerce.categories.shirt', 'Áo Sơ Mi Chuẩn Phom'), count: categoryCounts['shirt'] || 1 },
-        { id: 'polo', label: t('ecommerce.categories.polo', 'Áo Polo Lụa Piqué'), count: categoryCounts['polo'] || 1 },
-        { id: 'blazer', label: t('ecommerce.categories.blazer', 'Áo Blazer & Vest'), count: categoryCounts['blazer'] || 1 },
+        { id: 'shirt', label: t('storefrontW1.catShirt'), count: categoryCounts['shirt'] || 1 },
+        { id: 'polo', label: t('storefrontW1.catPolo'), count: categoryCounts['polo'] || 1 },
+        { id: 'blazer', label: t('storefrontW1.catBlazer'), count: categoryCounts['blazer'] || 1 },
       ],
     },
     {
       id: 'pants',
-      label: isEn ? 'Trousers & Silk Dresses' : 'Quần Tây & Đầm Lụa',
+      label: t('storefrontW1.sidebarGroupBottoms'),
       count: (categoryCounts['pants'] || 0) + (categoryCounts['dress'] || 0),
       children: [
-        { id: 'pants', label: t('ecommerce.categories.pants', 'Quần Tây & Chino Ý'), count: categoryCounts['pants'] || 2 },
-        { id: 'dress', label: t('ecommerce.categories.dress', 'Đầm Lụa Tự Nhiên'), count: categoryCounts['dress'] || 1 },
+        { id: 'pants', label: t('storefrontW1.catPants'), count: categoryCounts['pants'] || 2 },
+        { id: 'dress', label: t('storefrontW1.catDress'), count: categoryCounts['dress'] || 1 },
       ],
     },
   ];
@@ -122,7 +125,7 @@ export const FashionSidebarNav: React.FC<FashionSidebarNavProps> = ({
                 FitVision <span className="text-blue-400">3D</span>
               </span>
               <span className="text-[10px] font-mono font-bold text-slate-400 uppercase tracking-wider block">
-                {t('ecommerce.sidebar.verticalNav', 'DANH MỤC')}
+                {t('storefrontW1.sidebarVerticalNav')}
               </span>
             </div>
           </div>
@@ -133,7 +136,7 @@ export const FashionSidebarNav: React.FC<FashionSidebarNavProps> = ({
               type="button"
               onClick={onClose}
               className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer transition-colors"
-              aria-label="Close navigation"
+              aria-label={t('storefrontW1.sidebarCloseAria')}
             >
               <X size={17} />
             </button>
@@ -147,7 +150,7 @@ export const FashionSidebarNav: React.FC<FashionSidebarNavProps> = ({
           <div className="border-b border-slate-200">
             <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
               <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-slate-500">
-                {t('ecommerce.sidebar.categoriesTitle', 'DANH MỤC SẢN PHẨM')}
+                {t('storefrontW1.sidebarCategoriesTitle')}
               </span>
               <span className="text-[10px] font-mono text-slate-400">ISO 8559</span>
             </div>
@@ -209,7 +212,7 @@ export const FashionSidebarNav: React.FC<FashionSidebarNavProps> = ({
           {/* ── SECTION 2: CÔNG NGHỆ ĐO 3D & PHÒNG THỬ ĐỒ ── */}
           <div className="p-4 space-y-2 border-b border-slate-200">
             <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-slate-500 block mb-1">
-              {t('ecommerce.sidebar.featuresTitle', 'CÔNG NGHỆ ĐO SIZE & 3D STUDIO')}
+              {t('storefrontW1.sidebarFeaturesTitle')}
             </span>
 
             <button
@@ -226,10 +229,10 @@ export const FashionSidebarNav: React.FC<FashionSidebarNavProps> = ({
                 </div>
                 <div className="text-left">
                   <span className="block font-bold text-slate-900 group-hover:text-purple-700">
-                    {t('ecommerce.sidebar.virtualTryOn', 'Phòng Thử Đồ Ảo 3D')}
+                    {t('storefrontW1.sidebarVirtualTryOn')}
                   </span>
                   <span className="text-[10px] text-slate-500 font-mono">
-                    {t('ecommerce.sidebar.virtualTryOnSub', 'Ướm thử trang phục với công nghệ AI')}
+                    {t('storefrontW1.sidebarVirtualTryOnSub')}
                   </span>
                 </div>
               </div>
@@ -246,10 +249,10 @@ export const FashionSidebarNav: React.FC<FashionSidebarNavProps> = ({
                 </div>
                 <div className="text-left">
                   <span className="block font-bold text-slate-900 group-hover:text-blue-700">
-                    {t('ecommerce.sidebar.measurementLab', 'Phòng Đo Nhân Trắc Học 3D')}
+                    {t('storefrontW1.sidebarMeasurementLab')}
                   </span>
                   <span className="text-[10px] text-slate-500 font-mono">
-                    {t('ecommerce.sidebar.measurementLabSub', 'Trích xuất 13 số đo chuẩn ISO 8559-1')}
+                    {t('storefrontW1.sidebarMeasurementLabSub')}
                   </span>
                 </div>
               </div>
@@ -271,10 +274,10 @@ export const FashionSidebarNav: React.FC<FashionSidebarNavProps> = ({
                   </div>
                   <div className="text-left">
                     <span className="block font-bold text-slate-900 group-hover:text-amber-800">
-                      {isEn ? '3D Size Fit Receipt' : 'Phiếu Số Đo Chuẩn 3D'}
+                      {t('storefrontW1.sidebarThermalSlip')}
                     </span>
                     <span className="text-[10px] text-slate-500 font-mono">
-                      ISO 8559-1 Blueprint
+                      {t('storefrontW1.sidebarThermalSlipSub')}
                     </span>
                   </div>
                 </div>
@@ -290,7 +293,7 @@ export const FashionSidebarNav: React.FC<FashionSidebarNavProps> = ({
                 <div className="flex items-center gap-2">
                   <span className={`w-2 h-2 rounded-full ${isAuthenticated && hasBodyProfile ? 'bg-emerald-500 ring-2 ring-emerald-200 animate-pulse' : 'bg-slate-400'}`} />
                   <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-800">
-                    {t('ecommerce.sidebar.bodyProfileTitle', 'HỒ SƠ VÓC DÁNG 3D')}
+                    {t('storefrontW1.sidebarBodyProfileTitle')}
                   </span>
                 </div>
                 {isAuthenticated && (
@@ -302,7 +305,7 @@ export const FashionSidebarNav: React.FC<FashionSidebarNavProps> = ({
                     }}
                     className="text-[11px] font-bold text-blue-600 hover:text-blue-800 hover:underline cursor-pointer transition-colors"
                   >
-                    {t('ecommerce.sidebar.editMeasurements', 'Đổi số đo')}
+                    {t('storefrontW1.sidebarEditMeasurements')}
                   </button>
                 )}
               </div>
@@ -310,19 +313,19 @@ export const FashionSidebarNav: React.FC<FashionSidebarNavProps> = ({
               <div className="p-3 bg-white">
                 <div className="grid grid-cols-2 gap-2 text-xs">
                   <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-200/80">
-                    <span className="text-slate-500 text-[10px] block font-bold uppercase">{t('ecommerce.sidebar.height', 'CHIỀU CAO')}</span>
+                    <span className="text-slate-500 text-[10px] block font-bold uppercase">{t('storefrontW1.sidebarHeight')}</span>
                     <span className="font-mono font-extrabold text-slate-900 text-sm">{isAuthenticated && hasBodyProfile ? `${userBody.height_cm} cm` : '— cm'}</span>
                   </div>
                   <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-200/80">
-                    <span className="text-slate-500 text-[10px] block font-bold uppercase">{t('ecommerce.sidebar.weight', 'CÂN NẶNG')}</span>
+                    <span className="text-slate-500 text-[10px] block font-bold uppercase">{t('storefrontW1.sidebarWeight')}</span>
                     <span className="font-mono font-extrabold text-slate-900 text-sm">{isAuthenticated && hasBodyProfile ? `${userBody.weight_kg} kg` : '— kg'}</span>
                   </div>
                   <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-200/80">
-                    <span className="text-slate-500 text-[10px] block font-bold uppercase">{t('ecommerce.sidebar.chest', 'VÒNG NGỰC')}</span>
+                    <span className="text-slate-500 text-[10px] block font-bold uppercase">{t('storefrontW1.sidebarChest')}</span>
                     <span className="font-mono font-extrabold text-slate-900 text-sm">{isAuthenticated && hasBodyProfile ? `${userBody.chest_cm} cm` : '— cm'}</span>
                   </div>
                   <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-200/80">
-                    <span className="text-slate-500 text-[10px] block font-bold uppercase">{t('ecommerce.sidebar.waist', 'VÒNG EO')}</span>
+                    <span className="text-slate-500 text-[10px] block font-bold uppercase">{t('storefrontW1.sidebarWaist')}</span>
                     <span className="font-mono font-extrabold text-slate-900 text-sm">{isAuthenticated && hasBodyProfile ? `${userBody.waist_cm} cm` : '— cm'}</span>
                   </div>
                 </div>
@@ -345,7 +348,7 @@ export const FashionSidebarNav: React.FC<FashionSidebarNavProps> = ({
                 className="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-98 text-white font-bold text-xs shadow-xs border border-blue-700 flex items-center justify-center gap-2 cursor-pointer transition-all"
               >
                 <LogIn size={15} strokeWidth={2.2} />
-                <span>{t('ecommerce.sidebar.signInSignUp', 'Đăng Nhập / Đăng Ký')}</span>
+                <span>{t('storefrontW1.sidebarSignInSignUp')}</span>
               </button>
             </div>
           ) : (
@@ -356,26 +359,26 @@ export const FashionSidebarNav: React.FC<FashionSidebarNavProps> = ({
                   if (onOpenProfileModal) onOpenProfileModal();
                 }}
                 className="p-2 rounded-xl bg-white border border-slate-300 hover:border-blue-400 shadow-2xs transition-all cursor-pointer group flex items-center justify-between"
-                title={t('ecommerce.sidebar.userPillTooltip', 'Bấm để xem hồ sơ và cài đặt')}
+                title={t('storefrontW1.sidebarUserPillTooltip')}
               >
                 <div className="flex items-center gap-2.5 min-w-0">
                   <div className="w-8 h-8 rounded-lg bg-blue-600 text-white font-bold flex items-center justify-center text-xs shrink-0 shadow-2xs overflow-hidden">
                     {avatarUrl ? (
-                      <img src={avatarUrl} alt={userName} className="w-full h-full object-cover" />
+                      <img src={avatarUrl} alt={displayUserName} className="w-full h-full object-cover" />
                     ) : (
-                      <span>{userName?.charAt(0) || 'T'}</span>
+                      <span>{displayUserName.charAt(0) || 'T'}</span>
                     )}
                   </div>
                   <div className="min-w-0 text-left">
                     <span className="font-bold text-xs text-slate-900 block leading-tight truncate group-hover:text-blue-600">
-                      {userName || 'Thắng Lê'}
+                      {displayUserName}
                     </span>
                     <span className="text-[10px] text-blue-600 font-semibold block truncate">
                       {userRole === 'admin'
-                        ? '🛡️ Super Admin'
+                        ? t('storefrontW1.sidebarRoleAdmin')
                         : userRole === 'store'
-                        ? t('ecommerce.sidebar.roleStore', '🏪 Chủ Shop B2B')
-                        : t('ecommerce.sidebar.roleCustomer', '👤 Khách Hàng')}
+                        ? t('storefrontW1.sidebarRoleStore')
+                        : t('storefrontW1.sidebarRoleCustomer')}
                     </span>
                   </div>
                 </div>
@@ -390,7 +393,7 @@ export const FashionSidebarNav: React.FC<FashionSidebarNavProps> = ({
                         onClose();
                       }}
                       className="p-1.5 rounded-lg bg-slate-100 hover:bg-rose-50 text-slate-600 hover:text-rose-600 border border-slate-200 transition-colors cursor-pointer"
-                      title={t('ecommerce.sidebar.menuSignOut', 'Đăng Xuất Tài Khoản')}
+                      title={t('storefrontW1.sidebarMenuSignOut')}
                     >
                       <LogOut size={13} />
                     </button>
@@ -411,10 +414,28 @@ export const FashionSidebarNav: React.FC<FashionSidebarNavProps> = ({
               >
                 <div className="flex items-center gap-2">
                   <ShoppingBag size={13} className="text-blue-600" />
-                  <span>{t('ecommerce.sidebar.menuOrders', 'Đơn Hàng Của Tôi')}</span>
+                  <span>{t('storefrontW1.sidebarMenuOrders')}</span>
                 </div>
                 <ChevronRight size={13} className="text-blue-600" />
               </button>
+
+              {/* Lối tắt Cài Đặt Tài Khoản — chỉ hiển thị cho khách hàng */}
+              {userRole === 'user' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    navigate('/settings');
+                  }}
+                  className="w-full py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200/70 border border-slate-300 text-slate-800 text-xs font-bold flex items-center justify-between transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center gap-2">
+                    <SlidersHorizontal size={13} className="text-slate-600" />
+                    <span>{isEn ? 'Account Settings' : 'Cài Đặt Tài Khoản'}</span>
+                  </div>
+                  <ChevronRight size={13} className="text-slate-400" />
+                </button>
+              )}
             </div>
           )}
         </div>

@@ -1,4 +1,4 @@
-﻿/**
+/**
  * FitVision 3D (C1SE.12) - Core Type Definitions
  * Based on System Architecture Design & ISO 8559 Anthropometric Standards
  */

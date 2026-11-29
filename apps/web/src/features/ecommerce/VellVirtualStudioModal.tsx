@@ -324,7 +324,7 @@ export const VellVirtualStudioModal: React.FC<VellVirtualStudioModalProps> = ({
   onOpenBiometrics,
   onAddToCart,
 }) => {
-  const { locale } = useI18n();
+  const { t } = useI18n();
   const { currentUser } = useAuth();
   const navigate = useNavigate();
   const photoInputRef = useRef<HTMLInputElement>(null);
@@ -625,14 +625,10 @@ export const VellVirtualStudioModal: React.FC<VellVirtualStudioModalProps> = ({
               FitVision VELL · Virtual Fitting 3D
             </span>
             <h3 className="text-lg font-extrabold text-white">
-              {locale === 'en'
-                ? 'Sign In to Enter 3D Fitting Room'
-                : 'Đăng Nhập Để Dùng Phòng Thử Đồ Ảo 3D'}
+              {t('virtualStudioW1.authGateTitle')}
             </h3>
             <p className="text-xs text-stone-300 leading-relaxed">
-              {locale === 'en'
-                ? 'Please sign in so FitVision can load your real 3D body profile and try on shop garments in 3D.'
-                : 'Vui lòng đăng nhập để đồng bộ vóc dáng 3D cá nhân, vào phòng thử đồ riêng của từng shop và ướm quần áo trực tiếp lên mô hình.'}
+              {t('virtualStudioW1.authGateDesc')}
             </p>
           </div>
 
@@ -642,7 +638,7 @@ export const VellVirtualStudioModal: React.FC<VellVirtualStudioModalProps> = ({
               onClick={onClose}
               className="flex-1 py-2.5 px-4 rounded-xl bg-white/10 hover:bg-white/20 text-stone-200 text-xs font-bold border border-white/15 cursor-pointer transition-colors"
             >
-              {locale === 'en' ? 'Cancel' : 'Để sau'}
+              {t('virtualStudioW1.authGateCancel')}
             </button>
             <button
               type="button"
@@ -653,7 +649,7 @@ export const VellVirtualStudioModal: React.FC<VellVirtualStudioModalProps> = ({
               className="flex-1 py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-extrabold shadow-md flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
             >
               <LogIn size={14} />
-              <span>{locale === 'en' ? 'Sign In Now' : 'Đăng Nhập Ngay'}</span>
+              <span>{t('virtualStudioW1.authGateSignIn')}</span>
             </button>
           </div>
         </div>
@@ -695,7 +691,7 @@ export const VellVirtualStudioModal: React.FC<VellVirtualStudioModalProps> = ({
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-white border border-white/20 text-xs font-bold transition-all cursor-pointer shrink-0"
             >
               <ArrowLeft size={14} />
-              <span className="hidden sm:inline">{locale === 'en' ? 'Back' : 'Quay lại'}</span>
+              <span className="hidden sm:inline">{t('virtualStudioW1.backBtn')}</span>
             </button>
             <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center text-white shadow-md shrink-0">
               <Sparkles size={16} />
@@ -703,26 +699,24 @@ export const VellVirtualStudioModal: React.FC<VellVirtualStudioModalProps> = ({
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <span className="font-extrabold text-sm tracking-wider uppercase text-white truncate">
-                  {selectedShop === 'all' ? 'FitVision Studio' : `Phòng Thử · ${selectedShop}`}
+                  {selectedShop === 'all' ? t('virtualStudioW1.brandTitle') : t('virtualStudioW1.shopRoomTitle', { shop: selectedShop })}
                 </span>
                 <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-blue-500/25 text-blue-200 border border-blue-400/40 hidden sm:inline-block">
-                  3D Fitting Room
+                  {t('virtualStudioW1.roomBadge')}
                 </span>
               </div>
               <p className="text-[11px] text-stone-300 font-medium truncate hidden md:block">
-                {locale === 'en'
-                  ? 'Try shop garments directly on your 3D body & inspect ease clearance'
-                  : 'Mặc thử đồ thật từ từng Shop lên mô hình 3D Nam/Nữ & kiểm tra độ vừa từng vòng'}
+                {t('virtualStudioW1.headerSubtitle')}
               </p>
             </div>
           </div>
 
           <nav className="flex items-center gap-1 p-1 bg-stone-900/90 rounded-full border border-white/15 text-xs font-semibold overflow-x-auto scrollbar-none">
             {[
-              { id: 'outfits', label: locale === 'en' ? 'SHOP RACK' : 'ĐỒ CỦA SHOP' },
-              { id: 'body', label: locale === 'en' ? 'BODY ISO' : 'SỐ ĐO ISO' },
-              { id: 'dna', label: locale === 'en' ? 'PROPORTIONS' : 'TỈ LỆ DÁNG' },
-              { id: 'atelier', label: locale === 'en' ? 'SIZE SPEC' : 'CHUẨN PHOM' },
+              { id: 'outfits', label: t('virtualStudioW1.tabOutfits') },
+              { id: 'body', label: t('virtualStudioW1.tabBody') },
+              { id: 'dna', label: t('virtualStudioW1.tabDna') },
+              { id: 'atelier', label: t('virtualStudioW1.tabAtelier') },
             ].map((tab) => (
               <button
                 key={tab.id}
@@ -742,7 +736,7 @@ export const VellVirtualStudioModal: React.FC<VellVirtualStudioModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close Virtual Studio"
+            aria-label={t('virtualStudioW1.closeAria')}
             className="w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 text-white border border-white/20 flex items-center justify-center transition-all cursor-pointer shrink-0"
           >
             <X size={18} />
@@ -759,7 +753,7 @@ export const VellVirtualStudioModal: React.FC<VellVirtualStudioModalProps> = ({
                 <div className="flex items-center gap-1.5 min-w-0">
                   <User size={14} className="text-blue-400 shrink-0" />
                   <span className="font-extrabold text-[11px] uppercase tracking-wider text-white truncate">
-                    Hồ Sơ Vóc Dáng
+                    {t('virtualStudioW1.bodyProfileHeading')}
                   </span>
                 </div>
                 <div className="inline-flex p-0.5 rounded-lg bg-white/10 border border-white/15 shrink-0">
@@ -772,7 +766,7 @@ export const VellVirtualStudioModal: React.FC<VellVirtualStudioModalProps> = ({
                         studioGender === g ? 'bg-blue-600 text-white shadow-xs' : 'text-stone-300 hover:text-white'
                       }`}
                     >
-                      {g === 'male' ? 'Nam' : 'Nữ'}
+                      {g === 'male' ? t('virtualStudioW1.genderMale') : t('virtualStudioW1.genderFemale')}
                     </button>
                   ))}
                 </div>
@@ -781,25 +775,25 @@ export const VellVirtualStudioModal: React.FC<VellVirtualStudioModalProps> = ({
               {/* 4 Core Dimensions */}
               <div className="grid grid-cols-2 gap-2 text-xs">
                 <div className="p-2 rounded-xl bg-white/10 border border-white/15">
-                  <span className="text-[10px] font-semibold text-stone-300 block">Chiều cao</span>
+                  <span className="text-[10px] font-semibold text-stone-300 block">{t('virtualStudioW1.height')}</span>
                   <span className="font-mono font-extrabold text-emerald-400 text-sm">
                     {hasBodyProfile ? `${effectiveUserBody.height_cm} cm` : '— cm'}
                   </span>
                 </div>
                 <div className="p-2 rounded-xl bg-white/10 border border-white/15">
-                  <span className="text-[10px] font-semibold text-stone-300 block">Cân nặng</span>
+                  <span className="text-[10px] font-semibold text-stone-300 block">{t('virtualStudioW1.weight')}</span>
                   <span className="font-mono font-extrabold text-emerald-400 text-sm">
                     {hasBodyProfile ? `${effectiveUserBody.weight_kg} kg` : '— kg'}
                   </span>
                 </div>
                 <div className="p-2 rounded-xl bg-white/10 border border-white/15">
-                  <span className="text-[10px] font-semibold text-stone-300 block">Vòng ngực</span>
+                  <span className="text-[10px] font-semibold text-stone-300 block">{t('virtualStudioW1.chest')}</span>
                   <span className="font-mono font-extrabold text-white text-sm">
                     {hasBodyProfile ? `${effectiveUserBody.chest_cm} cm` : '— cm'}
                   </span>
                 </div>
                 <div className="p-2 rounded-xl bg-white/10 border border-white/15">
-                  <span className="text-[10px] font-semibold text-stone-300 block">Vòng eo</span>
+                  <span className="text-[10px] font-semibold text-stone-300 block">{t('virtualStudioW1.waist')}</span>
                   <span className="font-mono font-extrabold text-white text-sm">
                     {hasBodyProfile ? `${effectiveUserBody.waist_cm} cm` : '— cm'}
                   </span>
@@ -814,7 +808,7 @@ export const VellVirtualStudioModal: React.FC<VellVirtualStudioModalProps> = ({
                   className="py-2 px-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-extrabold text-[11px] cursor-pointer transition-colors flex items-center justify-center gap-1 shadow-xs"
                 >
                   <Camera size={12} />
-                  <span>{hasBodyProfile ? 'Quét lại 3D' : 'Quét AI 3D'}</span>
+                  <span>{hasBodyProfile ? t('virtualStudioW1.rescan3d') : t('virtualStudioW1.scanAi3d')}</span>
                 </button>
                 {onOpenBiometrics && (
                   <button
@@ -826,7 +820,7 @@ export const VellVirtualStudioModal: React.FC<VellVirtualStudioModalProps> = ({
                     className="py-2 px-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-stone-100 border border-white/15 font-bold text-[11px] cursor-pointer transition-colors flex items-center justify-center gap-1"
                   >
                     <Ruler size={12} />
-                    <span>{hasBodyProfile ? 'Sửa số đo' : 'Nhập tay'}</span>
+                    <span>{hasBodyProfile ? t('virtualStudioW1.editMeasurements') : t('virtualStudioW1.manualInput')}</span>
                   </button>
                 )}
               </div>
@@ -835,7 +829,7 @@ export const VellVirtualStudioModal: React.FC<VellVirtualStudioModalProps> = ({
               {hasBodyProfile && (
                 <div className="p-3 rounded-xl bg-gradient-to-br from-blue-950/90 to-slate-900/90 border border-blue-400/40 space-y-2 shadow-inner">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="text-blue-200 font-bold">Mặc thử Size {activeSize}:</span>
+                    <span className="text-blue-200 font-bold">{t('virtualStudioW1.tryingSizeLabel', { size: activeSize })}</span>
                     <span className={`px-2 py-0.5 rounded-md font-mono font-black text-[11px] ${
                       activeEval.status === 'tight'
                         ? 'bg-rose-500 text-white'
@@ -843,7 +837,7 @@ export const VellVirtualStudioModal: React.FC<VellVirtualStudioModalProps> = ({
                         ? 'bg-sky-500 text-white'
                         : 'bg-emerald-500 text-white'
                     }`}>
-                      {activeEval.pct}% {activeEval.status === 'tight' ? 'Hơi kích' : activeEval.status === 'relaxed' ? 'Rộng êm' : 'Vừa đẹp'}
+                      {activeEval.pct}% {activeEval.status === 'tight' ? t('virtualStudioW1.fitTight') : activeEval.status === 'relaxed' ? t('virtualStudioW1.fitRelaxed') : t('virtualStudioW1.fitIdeal')}
                     </span>
                   </div>
 
@@ -861,7 +855,7 @@ export const VellVirtualStudioModal: React.FC<VellVirtualStudioModalProps> = ({
                               ? 'bg-white text-stone-950 shadow-sm'
                               : 'bg-white/10 hover:bg-white/20 text-stone-200'
                           }`}
-                          title={isBest ? `AI khuyên dùng Size ${sz}` : `Thử Size ${sz}`}
+                          title={isBest ? t('virtualStudioW1.aiRecommendedSizeTitle', { size: sz }) : t('virtualStudioW1.trySizeTitle', { size: sz })}
                         >
                           {sz}
                           {isBest && (
@@ -874,19 +868,19 @@ export const VellVirtualStudioModal: React.FC<VellVirtualStudioModalProps> = ({
 
                   <div className="space-y-1 pt-1 text-[11px]">
                     <div className="flex items-center justify-between">
-                      <span className="text-stone-300">Độ dư Ngực:</span>
+                      <span className="text-stone-300">{t('virtualStudioW1.chestEaseLabel')}</span>
                       <span className={`font-mono font-bold ${activeEval.chestDelta < 1.5 ? 'text-rose-300' : 'text-emerald-300'}`}>
                         {activeEval.chestDelta >= 0 ? '+' : ''}{activeEval.chestDelta} cm
                       </span>
                     </div>
                     <div className="flex items-center justify-between">
-                      <span className="text-stone-300">Độ dư Eo:</span>
+                      <span className="text-stone-300">{t('virtualStudioW1.waistEaseLabel')}</span>
                       <span className={`font-mono font-bold ${activeEval.waistDelta < 1.0 ? 'text-rose-300' : 'text-emerald-300'}`}>
                         {activeEval.waistDelta >= 0 ? '+' : ''}{activeEval.waistDelta} cm
                       </span>
                     </div>
                     <div className="flex items-center justify-between">
-                      <span className="text-stone-300">Độ dư Hông:</span>
+                      <span className="text-stone-300">{t('virtualStudioW1.hipEaseLabel')}</span>
                       <span className={`font-mono font-bold ${activeEval.hipDelta < 1.0 ? 'text-rose-300' : 'text-emerald-300'}`}>
                         {activeEval.hipDelta >= 0 ? '+' : ''}{activeEval.hipDelta} cm
                       </span>
@@ -896,7 +890,7 @@ export const VellVirtualStudioModal: React.FC<VellVirtualStudioModalProps> = ({
               )}
 
               <div className="p-2.5 rounded-xl bg-white/10 border border-white/10 text-[11px]">
-                <span className="font-bold text-stone-200 block mb-0.5">Chất liệu vải ({currentLook.shopName}):</span>
+                <span className="font-bold text-stone-200 block mb-0.5">{t('virtualStudioW1.fabricLabel', { shop: currentLook.shopName })}</span>
                 <p className="text-white/90 font-medium leading-snug">{currentLook.fabric}</p>
               </div>
             </div>
@@ -907,7 +901,7 @@ export const VellVirtualStudioModal: React.FC<VellVirtualStudioModalProps> = ({
                 onClick={handleUndo}
                 disabled={historyPointer <= 0}
                 className="p-2 rounded-xl text-stone-100 hover:text-white hover:bg-white/15 disabled:opacity-30 transition-all cursor-pointer"
-                title="Quay lại bộ trước"
+                title={t('virtualStudioW1.undoTitle')}
               >
                 <Undo2 size={16} />
               </button>
@@ -916,7 +910,7 @@ export const VellVirtualStudioModal: React.FC<VellVirtualStudioModalProps> = ({
                 onClick={handleRedo}
                 disabled={historyPointer >= history.length - 1}
                 className="p-2 rounded-xl text-stone-100 hover:text-white hover:bg-white/15 disabled:opacity-30 transition-all cursor-pointer"
-                title="Tiếp theo"
+                title={t('virtualStudioW1.redoTitle')}
               >
                 <Redo2 size={16} />
               </button>
@@ -924,7 +918,7 @@ export const VellVirtualStudioModal: React.FC<VellVirtualStudioModalProps> = ({
                 type="button"
                 onClick={() => allStudioItems[0] && handleSelectLook(allStudioItems[0].key)}
                 className="p-2 rounded-xl text-stone-100 hover:text-white hover:bg-white/15 transition-all cursor-pointer"
-                title="Khôi phục mặc định"
+                title={t('virtualStudioW1.resetDefaultTitle')}
               >
                 <RotateCcw size={16} />
               </button>
@@ -944,7 +938,7 @@ export const VellVirtualStudioModal: React.FC<VellVirtualStudioModalProps> = ({
                   }`}
                 >
                   <Box size={13} />
-                  <span>Mô Phỏng 3D</span>
+                  <span>{t('virtualStudioW1.mode3d')}</span>
                 </button>
                 <button
                   type="button"
@@ -954,7 +948,7 @@ export const VellVirtualStudioModal: React.FC<VellVirtualStudioModalProps> = ({
                   }`}
                 >
                   <Scissors size={13} />
-                  <span>Ảnh Cá Nhân</span>
+                  <span>{t('virtualStudioW1.modePhoto')}</span>
                 </button>
                 <button
                   type="button"
@@ -964,7 +958,7 @@ export const VellVirtualStudioModal: React.FC<VellVirtualStudioModalProps> = ({
                   }`}
                 >
                   <ImageIcon size={13} />
-                  <span>Mẫu Gốc</span>
+                  <span>{t('virtualStudioW1.modeLookbook')}</span>
                 </button>
               </div>
 
@@ -977,10 +971,10 @@ export const VellVirtualStudioModal: React.FC<VellVirtualStudioModalProps> = ({
                       ? 'bg-emerald-600/90 border-emerald-400 text-white'
                       : 'bg-stone-950/80 border-white/20 text-stone-300'
                   }`}
-                  title="Bật/tắt lớp trang phục 3D ướm trực tiếp lên cơ thể"
+                  title={t('virtualStudioW1.toggleGarment3dTitle')}
                 >
                   <Shirt size={13} />
-                  <span>{wearGarment3D ? 'Đang mặc đồ 3D' : 'Hiện khung 3D'}</span>
+                  <span>{wearGarment3D ? t('virtualStudioW1.wearing3d') : t('virtualStudioW1.wireframe3d')}</span>
                 </button>
               )}
             </div>
@@ -1005,9 +999,9 @@ export const VellVirtualStudioModal: React.FC<VellVirtualStudioModalProps> = ({
                   {/* Fit ring color legend when wearing 3D clothes */}
                   {wearGarment3D && (
                     <div className="absolute top-2 left-1/2 -translate-x-1/2 flex items-center gap-3 px-3 py-1 rounded-full bg-stone-950/75 backdrop-blur-md border border-white/15 text-[10px] font-semibold text-stone-200 z-20 whitespace-nowrap">
-                      <span className="flex items-center gap-1"><i className="w-2 h-2 rounded-full bg-emerald-400 inline-block" /> Vừa đẹp</span>
-                      <span className="flex items-center gap-1"><i className="w-2 h-2 rounded-full bg-sky-400 inline-block" /> Rộng êm</span>
-                      <span className="flex items-center gap-1"><i className="w-2 h-2 rounded-full bg-rose-400 inline-block" /> Kích/Chật</span>
+                      <span className="flex items-center gap-1"><i className="w-2 h-2 rounded-full bg-emerald-400 inline-block" /> {t('virtualStudioW1.fitIdeal')}</span>
+                      <span className="flex items-center gap-1"><i className="w-2 h-2 rounded-full bg-sky-400 inline-block" /> {t('virtualStudioW1.fitRelaxed')}</span>
+                      <span className="flex items-center gap-1"><i className="w-2 h-2 rounded-full bg-rose-400 inline-block" /> {t('virtualStudioW1.fitTightLegend')}</span>
                     </div>
                   )}
                 </div>
@@ -1025,17 +1019,17 @@ export const VellVirtualStudioModal: React.FC<VellVirtualStudioModalProps> = ({
                       </div>
                       <div className="space-y-1">
                         <h4 className="text-sm font-extrabold text-white">
-                          Chọn Ảnh Cá Nhân Đưa Vào Studio
+                          {t('virtualStudioW1.uploadPhotoTitle')}
                         </h4>
                         <p className="text-xs text-stone-300 leading-relaxed">
-                          Tự động cắt phông nền & cân khung chiều cao nhân vật đứng gọn trong phòng Loft, sau đó quét số đo 3D hoặc xem thử đồ ngay.
+                          {t('virtualStudioW1.uploadPhotoDesc')}
                         </p>
                       </div>
                       <button
                         type="button"
                         className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shadow-md cursor-pointer"
                       >
-                        Chọn Ảnh Toàn Thân
+                        {t('virtualStudioW1.uploadPhotoBtn')}
                       </button>
                     </div>
                   ) : (
@@ -1050,12 +1044,12 @@ export const VellVirtualStudioModal: React.FC<VellVirtualStudioModalProps> = ({
                               enableCutout ? 'bg-emerald-600 text-white' : 'bg-white/15 text-stone-200'
                             }`}
                           >
-                            {enableCutout ? (cutoutResult.engine === 'mediapipe' ? '✓ Tách nền AI' : '✓ Đã tách nền') : 'Ảnh gốc'}
+                            {enableCutout ? (cutoutResult.engine === 'mediapipe' ? t('virtualStudioW1.cutoutAiBadge') : t('virtualStudioW1.cutoutDoneBadge')) : t('virtualStudioW1.originalPhotoBadge')}
                           </button>
                           {enableCutout && (
                             <label className="flex items-center gap-1.5 text-stone-200 font-semibold">
                               <SlidersHorizontal size={12} />
-                              <span>Ngưỡng</span>
+                              <span>{t('virtualStudioW1.thresholdLabel')}</span>
                               <input
                                 type="range"
                                 min={0.2}
@@ -1075,7 +1069,7 @@ export const VellVirtualStudioModal: React.FC<VellVirtualStudioModalProps> = ({
                             onClick={() => photoInputRef.current?.click()}
                             className="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white font-bold cursor-pointer"
                           >
-                            Đổi ảnh
+                            {t('virtualStudioW1.changePhotoBtn')}
                           </button>
                           <button
                             type="button"
@@ -1083,7 +1077,7 @@ export const VellVirtualStudioModal: React.FC<VellVirtualStudioModalProps> = ({
                             className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-extrabold flex items-center gap-1 cursor-pointer shadow-sm"
                           >
                             <Camera size={12} />
-                            <span>Quét lấy số đo 3D</span>
+                            <span>{t('virtualStudioW1.scanFor3dBtn')}</span>
                           </button>
                         </div>
                       </div>
@@ -1115,7 +1109,7 @@ export const VellVirtualStudioModal: React.FC<VellVirtualStudioModalProps> = ({
                             {currentLook.name}
                           </span>
                           <span className="text-[10px] font-mono font-bold text-emerald-300 block mt-0.5">
-                            {hasBodyProfile ? `Size ${activeSize} · ${activeEval.pct}% hợp dáng` : 'Chưa có số đo'}
+                            {hasBodyProfile ? t('virtualStudioW1.sizeFitMatchShort', { size: activeSize, pct: activeEval.pct }) : t('virtualStudioW1.noMeasurementsShort')}
                           </span>
                         </div>
                       </div>
@@ -1156,7 +1150,7 @@ export const VellVirtualStudioModal: React.FC<VellVirtualStudioModalProps> = ({
                   {currentLook.price.toLocaleString('vi-VN')} ₫
                   {hasBodyProfile && (
                     <span className="ml-2 text-emerald-300">
-                      · Size {activeSize} ({activeEval.pct}% hợp dáng)
+                      · {t('virtualStudioW1.sizeFitMatchInline', { size: activeSize, pct: activeEval.pct })}
                     </span>
                   )}
                 </span>
@@ -1178,14 +1172,14 @@ export const VellVirtualStudioModal: React.FC<VellVirtualStudioModalProps> = ({
                     className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-extrabold text-xs flex items-center gap-1.5 shadow-md shadow-blue-500/30 transition-all cursor-pointer"
                   >
                     <ShoppingBag size={14} />
-                    <span>{hasBodyProfile ? `Mua Size ${activeSize}` : 'Chọn Mua'}</span>
+                    <span>{hasBodyProfile ? t('virtualStudioW1.buySizeBtn', { size: activeSize }) : t('virtualStudioW1.selectBuyBtn')}</span>
                   </button>
                 ) : (
                   <span
                     className="px-3 py-2 rounded-xl bg-white/10 text-stone-300 border border-white/15 font-bold text-[11px] cursor-default"
-                    title="Mẫu trình diễn thử nghiệm 3D (chưa mở bán)"
+                    title={t('virtualStudioW1.betaSampleTitle')}
                   >
-                    Mẫu Thử Nghiệm Beta
+                    {t('virtualStudioW1.betaSampleBadge')}
                   </span>
                 )}
               </div>
@@ -1201,10 +1195,13 @@ export const VellVirtualStudioModal: React.FC<VellVirtualStudioModalProps> = ({
                   <div className="flex items-center justify-between text-[11px]">
                     <span className="font-extrabold uppercase tracking-wider text-stone-300 flex items-center gap-1.5">
                       <Store size={13} className="text-amber-300" />
-                      <span>Phòng thử theo Shop</span>
+                      <span>{t('virtualStudioW1.shopRoomSelector')}</span>
                     </span>
                     <span className="text-[10px] font-mono text-blue-300 font-bold">
-                      Đồ {studioGender === 'male' ? 'Nam' : 'Nữ'} ({filteredLooks.length})
+                      {t('virtualStudioW1.genderItemsCount', {
+                        gender: studioGender === 'male' ? t('virtualStudioW1.genderMale') : t('virtualStudioW1.genderFemale'),
+                        count: filteredLooks.length,
+                      })}
                     </span>
                   </div>
                   <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none text-[11px]">
@@ -1227,7 +1224,7 @@ export const VellVirtualStudioModal: React.FC<VellVirtualStudioModalProps> = ({
                             : 'bg-white/10 hover:bg-white/20 text-stone-200 border-white/15'
                         }`}
                       >
-                        {shop === 'all' ? 'Tất cả Shop' : shop}
+                        {shop === 'all' ? t('virtualStudioW1.allShops') : shop}
                       </button>
                     ))}
                   </div>
@@ -1236,11 +1233,11 @@ export const VellVirtualStudioModal: React.FC<VellVirtualStudioModalProps> = ({
                 {/* Category Filter Pills */}
                 <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none text-xs">
                   {[
-                    { id: 'all', label: 'Tất Cả' },
-                    { id: 'everyday', label: 'Hàng Ngày' },
-                    { id: 'formal', label: 'Công Sở / Vest' },
-                    { id: 'athletic', label: 'Thể Thao' },
-                    { id: 'party', label: 'Dự Tiệc' },
+                    { id: 'all', label: t('virtualStudioW1.catAll') },
+                    { id: 'everyday', label: t('virtualStudioW1.catEveryday') },
+                    { id: 'formal', label: t('virtualStudioW1.catFormal') },
+                    { id: 'athletic', label: t('virtualStudioW1.catAthletic') },
+                    { id: 'party', label: t('virtualStudioW1.catParty') },
                   ].map((c) => (
                     <button
                       key={c.id}
@@ -1260,7 +1257,11 @@ export const VellVirtualStudioModal: React.FC<VellVirtualStudioModalProps> = ({
                 {/* Matching Shop Items Grid */}
                 {filteredLooks.length === 0 ? (
                   <div className="p-6 rounded-2xl bg-stone-950/70 border border-white/15 text-center text-xs text-stone-300 space-y-2">
-                    <p>Shop này chưa có mẫu {studioGender === 'male' ? 'Nam' : 'Nữ'} thuộc danh mục đang chọn.</p>
+                    <p>
+                      {t('virtualStudioW1.noMatchingItems', {
+                        gender: studioGender === 'male' ? t('virtualStudioW1.genderMale') : t('virtualStudioW1.genderFemale'),
+                      })}
+                    </p>
                     <button
                       type="button"
                       onClick={() => {
@@ -1269,7 +1270,9 @@ export const VellVirtualStudioModal: React.FC<VellVirtualStudioModalProps> = ({
                       }}
                       className="px-3 py-1.5 rounded-lg bg-blue-600 text-white font-bold cursor-pointer"
                     >
-                      Xem tất cả đồ {studioGender === 'male' ? 'Nam' : 'Nữ'}
+                      {t('virtualStudioW1.viewAllGenderItems', {
+                        gender: studioGender === 'male' ? t('virtualStudioW1.genderMale') : t('virtualStudioW1.genderFemale'),
+                      })}
                     </button>
                   </div>
                 ) : (
@@ -1342,30 +1345,32 @@ export const VellVirtualStudioModal: React.FC<VellVirtualStudioModalProps> = ({
                 <div className="flex items-center gap-2 border-b border-white/15 pb-3">
                   <Ruler size={16} className="text-blue-400" />
                   <h3 className="font-extrabold text-sm uppercase tracking-wider text-white">
-                    Số Đo ISO 8559-1 ({studioGender === 'male' ? 'Nam' : 'Nữ'})
+                    {t('virtualStudioW1.isoBodyHeading', {
+                      gender: studioGender === 'male' ? t('virtualStudioW1.genderMale') : t('virtualStudioW1.genderFemale'),
+                    })}
                   </h3>
                 </div>
                 <div className="space-y-2 text-xs">
                   <div className="flex items-center justify-between p-3 rounded-xl bg-white/10 border border-white/10">
-                    <span className="text-stone-200 font-medium">Chu vi ngực (Chest):</span>
+                    <span className="text-stone-200 font-medium">{t('virtualStudioW1.chestCircLabel')}</span>
                     <span className="font-mono font-extrabold text-emerald-400">
                       {hasBodyProfile ? `${effectiveUserBody.chest_cm} cm` : '— cm'}
                     </span>
                   </div>
                   <div className="flex items-center justify-between p-3 rounded-xl bg-white/10 border border-white/10">
-                    <span className="text-stone-200 font-medium">Chu vi eo (Waist):</span>
+                    <span className="text-stone-200 font-medium">{t('virtualStudioW1.waistCircLabel')}</span>
                     <span className="font-mono font-extrabold text-emerald-400">
                       {hasBodyProfile ? `${effectiveUserBody.waist_cm} cm` : '— cm'}
                     </span>
                   </div>
                   <div className="flex items-center justify-between p-3 rounded-xl bg-white/10 border border-white/10">
-                    <span className="text-stone-200 font-medium">Chu vi mông (Hip):</span>
+                    <span className="text-stone-200 font-medium">{t('virtualStudioW1.hipCircLabel')}</span>
                     <span className="font-mono font-extrabold text-emerald-400">
                       {hasBodyProfile ? `${effectiveUserBody.hip_cm} cm` : '— cm'}
                     </span>
                   </div>
                   <div className="flex items-center justify-between p-3 rounded-xl bg-white/10 border border-white/10">
-                    <span className="text-stone-200 font-medium">Rộng vai (Shoulder):</span>
+                    <span className="text-stone-200 font-medium">{t('virtualStudioW1.shoulderBreadthLabel')}</span>
                     <span className="font-mono font-extrabold text-emerald-400">
                       {hasBodyProfile ? `${effectiveUserBody.shoulder_cm || 43} cm` : '— cm'}
                     </span>
@@ -1379,24 +1384,26 @@ export const VellVirtualStudioModal: React.FC<VellVirtualStudioModalProps> = ({
                 <div className="flex items-center gap-2 border-b border-white/15 pb-3">
                   <Sparkles size={16} className="text-purple-400" />
                   <h3 className="font-extrabold text-sm uppercase tracking-wider text-white">
-                    Tỉ Lệ Vóc Dáng & Phom Mặc
+                    {t('virtualStudioW1.dnaHeading')}
                   </h3>
                 </div>
                 {hasBodyProfile ? (
                   <div className="space-y-3 text-stone-200 leading-relaxed">
                     <div className="p-3.5 rounded-xl bg-purple-950/60 border border-purple-400/30">
                       <span className="font-bold text-purple-200 block mb-1">
-                        Tỉ lệ Ngực / Eo: {(effectiveUserBody.chest_cm / Math.max(effectiveUserBody.waist_cm, 1)).toFixed(2)}
+                        {t('virtualStudioW1.chestWaistRatioLabel', {
+                          ratio: (effectiveUserBody.chest_cm / Math.max(effectiveUserBody.waist_cm, 1)).toFixed(2),
+                        })}
                       </span>
                       <span>
                         {effectiveUserBody.chest_cm / Math.max(effectiveUserBody.waist_cm, 1) > 1.2
-                          ? 'Phom dáng V-Shape — rất hợp đồ cắt gọn gàng, tôn bờ vai.'
-                          : 'Phom dáng cân đối tiêu chuẩn — dễ mặc hầu hết phom Regular / Relaxed.'}
+                          ? t('virtualStudioW1.dnaVShape')
+                          : t('virtualStudioW1.dnaBalanced')}
                       </span>
                     </div>
                   </div>
                 ) : (
-                  <p className="text-stone-300">Vui lòng quét 3D hoặc nhập số đo để xem phân tích tỉ lệ hình thể.</p>
+                  <p className="text-stone-300">{t('virtualStudioW1.dnaNoProfile')}</p>
                 )}
               </div>
             )}
@@ -1406,15 +1413,15 @@ export const VellVirtualStudioModal: React.FC<VellVirtualStudioModalProps> = ({
                 <div className="flex items-center gap-2 border-b border-white/15 pb-3">
                   <ShieldCheck size={16} className="text-amber-400" />
                   <h3 className="font-extrabold text-sm uppercase tracking-wider text-white">
-                    Quy Trình Đối Chiếu Bảng Size Từng Shop
+                    {t('virtualStudioW1.atelierHeading')}
                   </h3>
                 </div>
                 <p className="text-stone-200 leading-relaxed">
-                  Mỗi shop sử dụng bảng thông số riêng (Ngực, Eo, Hông, Độ cử động). Khi thử đồ tại phòng của shop nào, hệ thống đối chiếu trực tiếp kích thước từng sản phẩm của chính shop đó lên mô hình 3D của bạn.
+                  {t('virtualStudioW1.atelierDesc')}
                 </p>
                 <div className="p-3.5 rounded-xl bg-amber-950/60 border border-amber-400/30 space-y-1">
-                  <span className="font-bold text-amber-200 block">Cam Kết Vừa Vặn 100%:</span>
-                  <p className="text-[11px] text-stone-200">Hỗ trợ đổi/sửa miễn phí trong 14 ngày nếu không vừa như dự đoán 3D.</p>
+                  <span className="font-bold text-amber-200 block">{t('virtualStudioW1.atelierGuaranteeTitle')}</span>
+                  <p className="text-[11px] text-stone-200">{t('virtualStudioW1.atelierGuaranteeDesc')}</p>
                 </div>
               </div>
             )}

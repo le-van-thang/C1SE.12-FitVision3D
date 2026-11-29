@@ -45,7 +45,6 @@ export const SmartCartDrawer: React.FC<SmartCartDrawerProps> = ({
 
   if (!isOpen) return null;
 
-  const isEn = locale === 'en';
   const activeSelectedIds = selectedIds ?? items.map((i) => i.id);
   const selectedItems = items.filter((i) => activeSelectedIds.includes(i.id));
   const allSelected = items.length > 0 && selectedItems.length === items.length;
@@ -77,10 +76,10 @@ export const SmartCartDrawer: React.FC<SmartCartDrawerProps> = ({
               </div>
               <div>
                 <h3 className="font-bold text-white text-sm sm:text-base">
-                  {t('ecommerce.drawer.cartTitle', 'Giỏ Hàng Thông Minh')}
+                  {t('cartW1.title')}
                 </h3>
                 <p className="text-[11px] text-slate-300">
-                  {t('ecommerce.drawer.cartItemsCount', '{count} sản phẩm vừa vặn số đo').replace('{count}', String(totalQty))}
+                  {t('cartW1.itemsCount', { count: totalQty })}
                 </p>
               </div>
             </div>
@@ -88,7 +87,7 @@ export const SmartCartDrawer: React.FC<SmartCartDrawerProps> = ({
               type="button"
               onClick={onClose}
               className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors cursor-pointer"
-              aria-label="Close cart"
+              aria-label={t('cartW1.closeAria')}
             >
               <X size={17} />
             </button>
@@ -102,10 +101,8 @@ export const SmartCartDrawer: React.FC<SmartCartDrawerProps> = ({
                   <Truck size={14} className={remainingForFreeship === 0 ? 'text-emerald-600' : 'text-amber-600'} />
                   <span>
                     {remainingForFreeship === 0
-                      ? (isEn ? 'Unlocked Free Express 3D Shipping!' : 'Đã mở khóa Freeship Hỏa Tốc Toàn Quốc!')
-                      : (isEn
-                          ? `Add ${remainingForFreeship.toLocaleString('vi-VN')} ₫ for Free Express Delivery`
-                          : `Mua thêm ${remainingForFreeship.toLocaleString('vi-VN')} ₫ để nhận Freeship Hỏa Tốc`)}
+                      ? t('cartW1.freeshipUnlocked')
+                      : t('cartW1.freeshipRemaining', { amount: remainingForFreeship.toLocaleString('vi-VN') })}
                   </span>
                 </div>
                 <span className="font-mono font-bold text-amber-800">{freeshipProgress}%</span>
@@ -128,9 +125,7 @@ export const SmartCartDrawer: React.FC<SmartCartDrawerProps> = ({
                     className="w-3.5 h-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
                   />
                   <span>
-                    {isEn
-                      ? `Select all (${selectedItems.length}/${items.length})`
-                      : `Chọn tất cả (${selectedItems.length}/${items.length})`}
+                    {t('cartW1.selectAll', { selected: selectedItems.length, total: items.length })}
                   </span>
                 </label>
                 {onClearCart && (
@@ -139,7 +134,7 @@ export const SmartCartDrawer: React.FC<SmartCartDrawerProps> = ({
                     onClick={onClearCart}
                     className="text-rose-600 hover:underline font-bold cursor-pointer"
                   >
-                    {isEn ? 'Clear all' : 'Xóa tất cả'}
+                    {t('cartW1.clearAll')}
                   </button>
                 )}
               </div>
@@ -154,17 +149,17 @@ export const SmartCartDrawer: React.FC<SmartCartDrawerProps> = ({
                   <ShoppingBag size={26} />
                 </div>
                 <h4 className="font-bold text-slate-900 text-sm">
-                  {t('ecommerce.drawer.cartEmpty', 'Giỏ hàng của bạn đang trống')}
+                  {t('cartW1.emptyTitle')}
                 </h4>
                 <p className="text-xs text-slate-500 max-w-xs mx-auto">
-                  {t('ecommerce.drawer.cartEmptyDesc', 'Hãy chọn những bộ trang phục thời thượng và để AI ướm thử độ vừa vặn cho bạn!')}
+                  {t('cartW1.emptyDesc')}
                 </p>
                 <button
                   type="button"
                   onClick={onClose}
                   className="mt-2 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#14171C] text-white text-xs font-bold hover:bg-blue-600 transition-colors cursor-pointer"
                 >
-                  <span>{t('ecommerce.drawer.cartExploreNow', 'Khám phá bộ sưu tập ngay')}</span>
+                  <span>{t('cartW1.exploreNow')}</span>
                   <ArrowRight size={14} />
                 </button>
               </div>
@@ -202,13 +197,13 @@ export const SmartCartDrawer: React.FC<SmartCartDrawerProps> = ({
                           type="button"
                           onClick={() => onRemoveItem(item.id)}
                           className="text-slate-400 hover:text-rose-600 transition-colors p-0.5 cursor-pointer"
-                          title={isEn ? 'Remove item' : 'Xóa sản phẩm'}
+                          title={t('cartW1.removeItem')}
                         >
                           <Trash2 size={14} />
                         </button>
                       </div>
                       <h5 className="text-xs font-bold text-slate-900 line-clamp-1 mt-0.5">
-                        {isEn && item.product.name_en ? item.product.name_en : item.product.name}
+                        {locale === 'en' && item.product.name_en ? item.product.name_en : item.product.name}
                       </h5>
 
                       {/* Inline Variant / Size Switcher + AI Badge */}
@@ -217,18 +212,18 @@ export const SmartCartDrawer: React.FC<SmartCartDrawerProps> = ({
                           <select
                             value={item.variant.id}
                             onChange={(e) => onChangeVariant(item.id, e.target.value)}
-                            aria-label="Select size"
+                            aria-label={t('cartW1.selectSizeAria')}
                             className="px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-100 hover:bg-slate-200/70 text-slate-900 border border-slate-200 focus:outline-none focus:border-blue-600 cursor-pointer"
                           >
                             {item.product.variants.map((v) => (
                               <option key={v.id} value={v.id}>
-                                {`${t('ecommerce.drawer.sizePrefix', 'Size')} ${v.size_label} · ${v.color_name.split('(')[0].trim()}`}
+                                {`${t('cartW1.sizePrefix')} ${v.size_label} · ${v.color_name.split('(')[0].trim()}`}
                               </option>
                             ))}
                           </select>
                         ) : (
                           <span className="px-2 py-0.5 rounded-lg text-[11px] font-bold bg-slate-100 text-slate-800 border border-slate-200">
-                            {t('ecommerce.drawer.sizePrefix', 'Cỡ')}: {item.variant.size_label}
+                            {t('cartW1.sizePrefix')}: {item.variant.size_label}
                           </span>
                         )}
 
@@ -236,7 +231,7 @@ export const SmartCartDrawer: React.FC<SmartCartDrawerProps> = ({
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
                             <Sparkles size={10} />
                             <span>
-                              {t('ecommerce.drawer.fitMatchBadge', 'Vừa vặn {score}%').replace('{score}', String(item.fit_score))}
+                              {t('cartW1.fitMatchBadge', { score: item.fit_score })}
                             </span>
                           </span>
                         )}
@@ -262,7 +257,7 @@ export const SmartCartDrawer: React.FC<SmartCartDrawerProps> = ({
                           onClick={() => onUpdateQuantity(item.id, 1)}
                           title={
                             item.quantity >= Math.max(1, item.variant.stock || 1)
-                              ? (isEn ? 'Max stock reached' : 'Đã đạt tối đa tồn kho')
+                              ? t('cartW1.maxStockReached')
                               : undefined
                           }
                           className="w-6 h-6 flex items-center justify-center text-xs font-bold text-slate-700 hover:bg-slate-200 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
@@ -295,19 +290,19 @@ export const SmartCartDrawer: React.FC<SmartCartDrawerProps> = ({
             <div className="p-5 border-t border-slate-200 bg-white space-y-3 shadow-[0_-8px_24px_rgba(0,0,0,0.04)]">
               <div className="space-y-1.5 text-xs">
                 <div className="flex justify-between text-slate-500">
-                  <span>{t('ecommerce.drawer.subtotal', 'Tạm tính ({count} món):').replace('{count}', String(totalQty))}</span>
+                  <span>{t('cartW1.subtotal', { count: totalQty })}</span>
                   <span className="font-semibold text-slate-800">{totalAmount.toLocaleString('vi-VN')} ₫</span>
                 </div>
                 <div className="flex justify-between text-slate-500">
-                  <span>{t('ecommerce.drawer.shipping', 'Phí giao hàng toàn quốc:')}</span>
+                  <span>{t('cartW1.shippingLabel')}</span>
                   <span className={remainingForFreeship === 0 ? 'text-emerald-700 font-bold' : 'font-semibold text-slate-800'}>
                     {remainingForFreeship === 0
-                      ? t('ecommerce.drawer.free', 'Miễn phí (Đạt ngưỡng Freeship)')
-                      : (isEn ? '30,000 ₫ (Free from 1,000,000 ₫)' : '30.000 ₫ (Freeship từ 1.000.000₫)')}
+                      ? t('cartW1.shippingFree')
+                      : t('cartW1.shippingFeeNote')}
                   </span>
                 </div>
                 <div className="flex justify-between text-sm font-black text-slate-950 pt-2 border-t border-slate-200">
-                  <span>{t('ecommerce.drawer.totalAmount', 'Tổng thanh toán:')}</span>
+                  <span>{t('cartW1.totalAmountLabel')}</span>
                   <span className="text-base text-rose-600">
                     {(totalAmount + (selectedItems.length > 0 && remainingForFreeship > 0 ? 30_000 : 0)).toLocaleString('vi-VN')} ₫
                   </span>
@@ -326,10 +321,8 @@ export const SmartCartDrawer: React.FC<SmartCartDrawerProps> = ({
               >
                 <span>
                   {selectedItems.length > 0
-                    ? `${t('ecommerce.drawer.checkout', 'Tiến Hành Đặt Hàng Ngay')} (${selectedItems.length})`
-                    : isEn
-                      ? 'Select at least 1 item'
-                      : 'Vui lòng chọn ít nhất 1 sản phẩm'}
+                    ? t('cartW1.checkoutBtnCount', { count: selectedItems.length })
+                    : t('cartW1.selectAtLeastOne')}
                 </span>
                 <ArrowRight size={16} />
               </button>
@@ -337,12 +330,12 @@ export const SmartCartDrawer: React.FC<SmartCartDrawerProps> = ({
               <div className="flex items-center justify-center gap-3 text-[11px] text-slate-500">
                 <span className="flex items-center gap-1">
                   <ShieldCheck size={13} className="text-emerald-600" />
-                  <span>{t('ecommerce.drawer.checkoutProtected', 'Bảo hiểm vừa vặn 100%')}</span>
+                  <span>{t('cartW1.fitProtected')}</span>
                 </span>
                 <span>•</span>
                 <span className="flex items-center gap-1">
                   <RotateCcw size={12} className="text-blue-600" />
-                  <span>{isEn ? '14-day swap' : 'Đổi size 14 ngày'}</span>
+                  <span>{t('cartW1.swap14Days')}</span>
                 </span>
               </div>
             </div>
