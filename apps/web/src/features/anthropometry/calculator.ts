@@ -169,6 +169,65 @@ export class AnthropometryCalculator {
       createdAt: new Date().toISOString(),
     };
   }
+
+  /**
+   * Direct ISO 8559 analytical fallback when the 3D SMPLer-X AI worker is overloaded,
+   * timed out (>60s), or offline. Combines Ramanujan ellipse approximations with
+   * BMI-calibrated skeletal proportions and soft-tissue volume factors.
+   */
+  public estimateFromBiometrics(params: {
+    height_cm: number;
+    weight_kg: number;
+    gender: 'male' | 'female' | 'neutral';
+  }): BodyMeasurements {
+    const h = Math.max(100, Math.min(250, Number(params.height_cm) || 170));
+    const w = Math.max(30, Math.min(250, Number(params.weight_kg) || 65));
+    const gender = params.gender || 'neutral';
+    const isFemale = gender === 'female';
+    const isMale = gender === 'male';
+
+    const heightM = h / 100;
+    const bmiVal = w / (heightM * heightM);
+    const bmiFactor = Math.sqrt(Math.max(bmiVal / 22.0, 0.72));
+    const boneFactor = 0.5 + 0.5 * bmiFactor;
+
+    const shoulderWidthCm = Math.round(h * (isFemale ? 0.228 : isMale ? 0.252 : 0.24) * boneFactor * 10) / 10;
+    const chestSemiA = (shoulderWidthCm * (isFemale ? 0.78 : 0.81)) / 2;
+    const chestSemiB = chestSemiA * (isFemale ? 0.74 : 0.72) * bmiFactor;
+    const chestRaw = calculateRamanujanPerimeter(chestSemiA, chestSemiB);
+
+    const waistSemiA = chestSemiA * (isFemale ? 0.76 : 0.84) * Math.pow(bmiFactor, 1.15);
+    const waistSemiB = chestSemiB * (isFemale ? 0.74 : 0.84) * Math.pow(bmiFactor, 1.15);
+    const waistRaw = calculateRamanujanPerimeter(waistSemiA, waistSemiB);
+
+    const hipSemiA = (shoulderWidthCm * (isFemale ? 0.91 : 0.82)) / 2 * bmiFactor;
+    const hipSemiB = hipSemiA * (isFemale ? 0.77 : 0.73);
+    const hipRaw = calculateRamanujanPerimeter(hipSemiA, hipSemiB);
+
+    const estimatedVolumeCm3 = Math.PI * chestSemiA * chestSemiB * (h * 0.4) * 1.55;
+    const kPenalty = calculateVolumePenalty(w, estimatedVolumeCm3);
+
+    const round1 = (v: number) => Math.round(v * 10) / 10;
+    return {
+      unit: 'cm',
+      height: round1(h),
+      chestGirth: round1(chestRaw * kPenalty),
+      waistGirth: round1(waistRaw * kPenalty),
+      hipGirth: round1(hipRaw * kPenalty),
+      shoulderBreadth: shoulderWidthCm,
+      armLength: round1(h * (isFemale ? 0.335 : 0.348)),
+      insideLegLength: round1(h * (isFemale ? 0.455 : 0.46)),
+      neckGirth: round1((isFemale ? 33.5 : 38.0) * boneFactor),
+      bicepGirth: round1(h * (isFemale ? 0.15 : 0.165) * bmiFactor),
+      wristGirth: round1(h * (isFemale ? 0.088 : 0.095) * boneFactor),
+      thighGirth: round1(h * (isFemale ? 0.32 : 0.31) * bmiFactor),
+      calfGirth: round1(h * (isFemale ? 0.2 : 0.205) * bmiFactor),
+      ankleGirth: round1(h * (isFemale ? 0.116 : 0.122) * boneFactor),
+      confidenceScore: 0.85,
+      calibrationScaleRatio: 1,
+      createdAt: new Date().toISOString(),
+    };
+  }
 }
 
 export const anthropometryCalculator = new AnthropometryCalculator();

@@ -34,9 +34,9 @@ describe('E-Commerce Hardening — Cart Persistence, Voucher Math & RBAC Securit
       path.join(REPO_ROOT, 'apps', 'web', 'src', 'features', 'ecommerce', 'CustomerProfileModal.tsx'),
       'utf8'
     );
-    assert.match(profileSrc, /phone:\s*details\.phone\s*\|\|\s*''/);
-    assert.match(profileSrc, /city:\s*details\.city\s*\|\|\s*''/);
-    assert.match(profileSrc, /address:\s*details\.address\s*\|\|\s*''/);
+    assert.match(profileSrc, /phone:\s*(?:defaultAddress\?\.phone\s*\|\|\s*)?details\.phone\s*\|\|\s*''/);
+    assert.match(profileSrc, /city:\s*(?:defaultAddress\?\.city\s*\|\|\s*)?details\.city\s*\|\|\s*''/);
+    assert.match(profileSrc, /address:\s*(?:defaultAddress\?\.detailedAddress\s*\|\|\s*)?details\.address\s*\|\|\s*''/);
     assert.match(profileSrc, /notes:\s*details\.notes\s*\|\|\s*''/);
   });
 

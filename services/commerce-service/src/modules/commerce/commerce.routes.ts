@@ -3,7 +3,13 @@ import { commerceController } from './commerce.controller.js';
 import { verifyAccessToken } from '@fitvision3d/service-kit';
 import { requireAuth, requireRole } from '../../middlewares/authGuard.js';
 import { requireApprovedShop } from '../../middlewares/approvedShopGuard.js';
-import { registerRateLimiter } from '../../middlewares/rateLimiter.js';
+import {
+  checkoutRateLimiter,
+  membershipRateLimiter,
+  registerRateLimiter,
+  reviewRateLimiter,
+  shopWriteRateLimiter,
+} from '../../middlewares/rateLimiter.js';
 
 export const commerceRouter = Router();
 
@@ -27,9 +33,9 @@ commerceRouter.get('/stores/:slug', commerceController.getPublicStorefront);
 
 // Orders & PayPal Checkout (Orders v2 + Webhook)
 commerceRouter.get('/paypal/config', commerceController.getPayPalConfig);
-commerceRouter.post('/paypal/create-order', requireAuth, commerceController.createPayPalOrder);
-commerceRouter.post('/paypal/capture-order', requireAuth, commerceController.capturePayPalOrder);
-commerceRouter.post('/paypal/cancel-pending', requireAuth, commerceController.cancelPendingPayPalOrder);
+commerceRouter.post('/paypal/create-order', requireAuth, checkoutRateLimiter, commerceController.createPayPalOrder);
+commerceRouter.post('/paypal/capture-order', requireAuth, checkoutRateLimiter, commerceController.capturePayPalOrder);
+commerceRouter.post('/paypal/cancel-pending', requireAuth, checkoutRateLimiter, commerceController.cancelPendingPayPalOrder);
 commerceRouter.post('/paypal/webhook', commerceController.handlePayPalWebhook);
 
 commerceRouter.get('/orders', requireAuth, commerceController.getOrders);
@@ -44,14 +50,15 @@ commerceRouter.post('/orders', requireAuth, requireRole('ADMIN'), commerceContro
 commerceRouter.patch(
   '/orders/:id/status',
   requireAuth,
+  shopWriteRateLimiter,
   commerceController.updateOrderStatus
 );
 commerceRouter.patch('/orders/:id/pay', requireAuth, requireRole('ADMIN'), commerceController.markOrderPaid);
 
 // Real PostgreSQL Membership Endpoints (Authenticated user)
 commerceRouter.get('/membership', requireAuth, commerceController.getMembership);
-commerceRouter.post('/membership/check-in', requireAuth, commerceController.checkInMembership);
-commerceRouter.post('/membership/redeem', requireAuth, commerceController.redeemMembershipVoucher);
+commerceRouter.post('/membership/check-in', requireAuth, membershipRateLimiter, commerceController.checkInMembership);
+commerceRouter.post('/membership/redeem', requireAuth, membershipRateLimiter, commerceController.redeemMembershipVoucher);
 
 // Admin CMS, Catalog & Escrow Payout Endpoints
 commerceRouter.put('/admin/settings', requireAuth, requireRole('ADMIN'), commerceController.saveSettings);
@@ -68,13 +75,13 @@ commerceRouter.get('/shop/dashboard', requireAuth, requireRole('SHOP_OWNER', 'AD
 commerceRouter.get('/shop/payouts', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), requireApprovedShop, commerceController.getShopPayouts);
 commerceRouter.put('/shop/paypal-account', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), requireApprovedShop, commerceController.updateShopPayPalAccount);
 commerceRouter.post('/shop/bank-account/request-otp', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), requireApprovedShop, registerRateLimiter, commerceController.requestShopBankOtp);
-commerceRouter.patch('/shop/profile', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), requireApprovedShop, commerceController.updateShopProfile);
-commerceRouter.post('/shop/suggest-description', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), requireApprovedShop, commerceController.suggestProductDescription);
-commerceRouter.post('/shop/products', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), requireApprovedShop, commerceController.createShopProduct);
-commerceRouter.patch('/shop/products/:id', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), requireApprovedShop, commerceController.updateShopProduct);
-commerceRouter.delete('/shop/products/:id', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), requireApprovedShop, commerceController.deleteShopProduct);
+commerceRouter.patch('/shop/profile', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), requireApprovedShop, shopWriteRateLimiter, commerceController.updateShopProfile);
+commerceRouter.post('/shop/suggest-description', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), requireApprovedShop, shopWriteRateLimiter, commerceController.suggestProductDescription);
+commerceRouter.post('/shop/products', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), requireApprovedShop, shopWriteRateLimiter, commerceController.createShopProduct);
+commerceRouter.patch('/shop/products/:id', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), requireApprovedShop, shopWriteRateLimiter, commerceController.updateShopProduct);
+commerceRouter.delete('/shop/products/:id', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), requireApprovedShop, shopWriteRateLimiter, commerceController.deleteShopProduct);
 
 // Product Reviews & Star Ratings Endpoints
 commerceRouter.get('/products/:id/reviews', commerceController.listProductReviews);
-commerceRouter.post('/products/:id/reviews', requireAuth, commerceController.createProductReview);
-commerceRouter.patch('/reviews/:reviewId/reply', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), requireApprovedShop, commerceController.replyProductReview);
+commerceRouter.post('/products/:id/reviews', requireAuth, reviewRateLimiter, commerceController.createProductReview);
+commerceRouter.patch('/reviews/:reviewId/reply', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), requireApprovedShop, shopWriteRateLimiter, commerceController.replyProductReview);

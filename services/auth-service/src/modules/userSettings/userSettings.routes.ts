@@ -1,18 +1,21 @@
 import { Router } from 'express';
 import { userSettingsController } from './userSettings.controller.js';
 import { requireAuth } from '../../middlewares/authGuard.js';
+import { userSettingsRateLimiter } from '../../middlewares/rateLimiter.js';
 
 export const userSettingsRouter = Router();
 
-userSettingsRouter.get('/', requireAuth, userSettingsController.getAll);
-userSettingsRouter.put('/profile', requireAuth, userSettingsController.saveProfile);
+userSettingsRouter.use(requireAuth, userSettingsRateLimiter);
 
-userSettingsRouter.post('/addresses', requireAuth, userSettingsController.createAddress);
-userSettingsRouter.put('/addresses/:id', requireAuth, userSettingsController.updateAddress);
-userSettingsRouter.post('/addresses/:id/default', requireAuth, userSettingsController.setDefaultAddress);
-userSettingsRouter.delete('/addresses/:id', requireAuth, userSettingsController.deleteAddress);
+userSettingsRouter.get('/', userSettingsController.getAll);
+userSettingsRouter.put('/profile', userSettingsController.saveProfile);
 
-userSettingsRouter.put('/refund-bank', requireAuth, userSettingsController.saveRefundBank);
-userSettingsRouter.delete('/refund-bank', requireAuth, userSettingsController.deleteRefundBank);
+userSettingsRouter.post('/addresses', userSettingsController.createAddress);
+userSettingsRouter.put('/addresses/:id', userSettingsController.updateAddress);
+userSettingsRouter.post('/addresses/:id/default', userSettingsController.setDefaultAddress);
+userSettingsRouter.delete('/addresses/:id', userSettingsController.deleteAddress);
 
-userSettingsRouter.put('/preferences', requireAuth, userSettingsController.savePreferences);
+userSettingsRouter.put('/refund-bank', userSettingsController.saveRefundBank);
+userSettingsRouter.delete('/refund-bank', userSettingsController.deleteRefundBank);
+
+userSettingsRouter.put('/preferences', userSettingsController.savePreferences);

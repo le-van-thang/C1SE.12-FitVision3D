@@ -1,6 +1,5 @@
 import type { Request, Response, NextFunction } from 'express';
-import { AppError } from '@fitvision3d/service-kit';
-import { ErrorCode } from '@fitvision3d/service-kit';
+import { AppError, ErrorCode, createRateLimiter } from '@fitvision3d/service-kit';
 
 interface RateLimitRecord {
   count: number;
@@ -81,3 +80,17 @@ export function sensitiveActionRateLimiter(req: Request, res: Response, next: Ne
   record.count += 1;
   next();
 }
+
+export const loginRateLimiter = createRateLimiter({
+  bucket: 'auth-login',
+  windowMs: 60_000,
+  maxAttempts: 10,
+  keyBy: 'ip',
+});
+
+export const userSettingsRateLimiter = createRateLimiter({
+  bucket: 'user-settings',
+  windowMs: 60_000,
+  maxAttempts: 30,
+  keyBy: 'user-or-ip',
+});

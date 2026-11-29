@@ -19,7 +19,6 @@ import {
   Truck,
   RotateCcw,
   Edit3,
-  Save,
   Check,
   Upload,
   Crown,
@@ -59,6 +58,7 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
     openStatusModal,
     updateUserProfile,
     getUserProfileDetails,
+    defaultAddress,
   } = useAuth();
   const { getUserOrders, cancelOrder } = useOrders();
 
@@ -78,9 +78,8 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isOpen, onClose]);
 
-  // Edit Profile Form State
+  // Profile summary & avatar picker state
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [isEditing, setIsEditing] = useState<boolean>(false);
   const [showAvatarPicker, setShowAvatarPicker] = useState<boolean>(false);
   const [formData, setFormData] = useState({
     fullName: '',
@@ -90,7 +89,6 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
     gender: 'male' as 'male' | 'female' | 'other',
     notes: '',
   });
-  const [isSaving, setIsSaving] = useState<boolean>(false);
   const [saveSuccessMsg, setSaveSuccessMsg] = useState<string | null>(null);
 
   // Bộ sưu tập avatar mẫu thời trang chuẩn 3D sắc nét
@@ -133,19 +131,18 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
   useEffect(() => {
     if (isOpen && currentUser) {
       setActiveTab(initialTab);
-      setIsEditing(false);
       setSaveSuccessMsg(null);
       const details = getUserProfileDetails(currentUser.id);
       setFormData({
         fullName: currentUser.full_name || '',
-        phone: details.phone || '',
-        city: details.city || '',
-        address: details.address || '',
+        phone: defaultAddress?.phone || details.phone || '',
+        city: defaultAddress?.city || details.city || '',
+        address: defaultAddress?.detailedAddress || details.address || '',
         gender: details.gender || 'male',
         notes: details.notes || '',
       });
     }
-  }, [isOpen, currentUser, initialTab, getUserProfileDetails]);
+  }, [isOpen, currentUser, initialTab, getUserProfileDetails, defaultAddress]);
 
   if (!isOpen || !currentUser) return null;
 
@@ -153,27 +150,9 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
   const isApprovedStore = userRole === 'store' || currentStore?.status === 'APPROVED';
   const membership = computeMembershipSummary(userOrders, userBody);
 
-  const handleSaveProfile = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    setIsSaving(true);
-    setSaveSuccessMsg(null);
-    try {
-      const res = await updateUserProfile({
-        full_name: formData.fullName,
-        phone: formData.phone,
-        city: formData.city,
-        address: formData.address,
-        gender: formData.gender,
-        notes: formData.notes,
-      });
-      if (res.success) {
-        setSaveSuccessMsg(t('profileW1.saveSuccess'));
-        setIsEditing(false);
-        setTimeout(() => setSaveSuccessMsg(null), 4000);
-      }
-    } finally {
-      setIsSaving(false);
-    }
+  const openSettingsTab = (tabKey: 'profile' | 'addresses' | 'privacy') => {
+    onClose();
+    navigate(`/settings?tab=${tabKey}`);
   };
 
   return (
@@ -488,222 +467,130 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                 </div>
               )}
 
-              {/* Header Box thông tin kèm nút bật/tắt Chỉnh Sửa */}
-              <div className="flex items-center justify-between pb-2 border-b border-slate-200">
+              {/* Header Box thông tin (gộp chỉnh sửa về 1 nơi duy nhất tại /settings) */}
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200">
                 <div>
                   <h4 className="font-extrabold text-sm text-slate-900 uppercase tracking-wide">
                     {t('profileW1.customerProfileTitle')}
                   </h4>
                   <p className="text-[11px] text-slate-500 font-medium">
-                    {isEditing ? t('profileW1.editSubtitle') : t('profileW1.viewSubtitle')}
+                    {locale === 'en'
+                      ? 'Synced directly with Account Settings & Default Address Book'
+                      : 'Đồng bộ trực tiếp với Cài Đặt Tài Khoản & Sổ Địa Chỉ mặc định'}
                   </p>
                 </div>
 
-                {!isEditing ? (
+                {userRole === 'user' && (
                   <button
                     type="button"
-                    onClick={() => setIsEditing(true)}
-                    className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#14171C] hover:bg-stone-800 text-white border border-[#14171C] text-xs font-bold transition-all cursor-pointer shadow-2xs"
+                    onClick={() => openSettingsTab('profile')}
+                    className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#14171C] hover:bg-stone-800 text-white border border-[#14171C] text-xs font-bold transition-all cursor-pointer shadow-2xs shrink-0"
                   >
-                    <Edit3 size={14} />
+                    <Edit3 size={13} />
                     <span>{t('profileW1.editProfile')}</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setIsEditing(false)}
-                    className="px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-xs font-bold transition-all cursor-pointer"
-                  >
-                    {t('profileW1.cancelFull')}
                   </button>
                 )}
               </div>
 
-              {/* Chế độ 1: FORM CHỈNH SỬA PROFILE ĐẦY ĐỦ */}
-              {isEditing ? (
-                <form onSubmit={handleSaveProfile} className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3.5 animate-in fade-in">
-                  {/* Họ và Tên */}
-                  <div>
-                    <label className="text-[11px] font-bold uppercase text-slate-700 block mb-1">
-                      {t('profileW1.fullName')} <span className="text-rose-600">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={formData.fullName}
-                      onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
-                      className="w-full px-3 py-2 rounded-xl bg-white border border-slate-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-100 text-xs font-bold text-slate-900 outline-none transition-all"
-                      placeholder={t('profileW1.namePlaceholder')}
-                    />
+              {/* Read-Only Summary Card (Single Source of Truth) */}
+              <div className="p-4 rounded-2xl bg-white border border-slate-200 space-y-3 shadow-2xs">
+                <div className="flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center shrink-0 border border-blue-200">
+                    <User size={18} />
                   </div>
+                  <div className="min-w-0">
+                    <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">
+                      {t('profileW1.fullName')}
+                    </span>
+                    <span className="text-sm font-bold text-slate-900 block truncate">
+                      {currentUser.full_name || formData.fullName || t('profileW1.customerDefault')}
+                    </span>
+                  </div>
+                </div>
 
-                  {/* Email (Readonly) */}
-                  <div>
-                    <label className="text-[11px] font-bold uppercase text-slate-500 block mb-1">
-                      {t('profileW1.emailFixed')}
-                    </label>
-                    <input
-                      type="email"
-                      disabled
-                      value={currentUser.email}
-                      className="w-full px-3 py-2 rounded-xl bg-slate-200/70 border border-slate-300 text-xs font-mono font-semibold text-slate-600 cursor-not-allowed"
-                    />
+                <div className="flex items-center gap-3 border-t border-slate-100 pt-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-700 flex items-center justify-center shrink-0 border border-indigo-200">
+                    <Mail size={18} />
                   </div>
+                  <div className="min-w-0">
+                    <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">
+                      {t('profileW1.email')}
+                    </span>
+                    <span className="text-xs font-mono font-bold text-slate-900 block truncate">{currentUser.email}</span>
+                  </div>
+                </div>
 
-                  {/* Số điện thoại */}
-                  <div>
-                    <label className="text-[11px] font-bold uppercase text-slate-700 block mb-1">
-                      {t('profileW1.phoneNumber')} <span className="text-rose-600">*</span>
-                    </label>
-                    <input
-                      type="tel"
-                      required
-                      value={formData.phone}
-                      onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                      className="w-full px-3 py-2 rounded-xl bg-white border border-slate-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-100 text-xs font-mono font-bold text-slate-900 outline-none transition-all"
-                      placeholder={t('profileW1.phonePlaceholder')}
-                    />
+                <div className="flex items-center gap-3 border-t border-slate-100 pt-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0 border border-emerald-200">
+                    <Phone size={18} />
                   </div>
+                  <div className="min-w-0">
+                    <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">
+                      {t('profileW1.phone')}
+                    </span>
+                    <span className="text-xs font-mono font-bold text-slate-900 block">
+                      {defaultAddress?.phone || formData.phone || (locale === 'en' ? 'Not set' : 'Chưa cập nhật')}
+                    </span>
+                  </div>
+                </div>
 
-                  {/* Tỉnh / Thành Phố */}
-                  <div>
-                    <label className="text-[11px] font-bold uppercase text-slate-700 block mb-1">
-                      {t('profileW1.city')} <span className="text-rose-600">*</span>
-                    </label>
-                    <select
-                      value={formData.city}
-                      onChange={(e) => setFormData({ ...formData, city: e.target.value })}
-                      className="w-full px-3 py-2 rounded-xl bg-white border border-slate-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-100 text-xs font-bold text-slate-900 outline-none transition-all cursor-pointer"
-                    >
-                      <option value="Đà Nẵng">Đà Nẵng</option>
-                      <option value="TP. Hồ Chí Minh">TP. Hồ Chí Minh</option>
-                      <option value="Hà Nội">Hà Nội</option>
-                      <option value="Cần Thơ">Cần Thơ</option>
-                      <option value="Hải Phòng">Hải Phòng</option>
-                      <option value="Huế">Thừa Thiên Huế</option>
-                      <option value="Quảng Nam">Quảng Nam</option>
-                      <option value="Khác">{t('profileW1.cityOther')}</option>
-                    </select>
-                  </div>
-
-                  {/* Địa chỉ chi tiết */}
-                  <div>
-                    <label className="text-[11px] font-bold uppercase text-slate-700 block mb-1">
-                      {t('profileW1.detailedAddress')} <span className="text-rose-600">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={formData.address}
-                      onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-                      className="w-full px-3 py-2 rounded-xl bg-white border border-slate-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-100 text-xs font-bold text-slate-900 outline-none transition-all"
-                      placeholder={t('profileW1.addressPlaceholder')}
-                    />
-                  </div>
-
-                  {/* Nút Submit Form */}
-                  <div className="flex gap-2 pt-2">
-                    <button
-                      type="button"
-                      onClick={() => setIsEditing(false)}
-                      className="flex-1 py-2.5 px-4 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-xs transition-colors cursor-pointer"
-                    >
-                      {t('profileW1.cancel')}
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={isSaving}
-                      className="flex-2 py-2.5 px-4 rounded-xl bg-[#14171C] hover:bg-stone-800 active:scale-98 text-white font-bold text-xs shadow-sm border border-[#14171C] flex items-center justify-center gap-2 transition-all cursor-pointer disabled:opacity-50"
-                    >
-                      <Save size={15} />
-                      <span>{isSaving ? t('profileW1.saving') : t('profileW1.saveChanges')}</span>
-                    </button>
-                  </div>
-                </form>
-              ) : (
-                /* Chế độ 2: XEM HỒ SƠ RÕ RÀNG */
-                <div className="p-4 rounded-2xl bg-white border border-slate-200 space-y-3 shadow-2xs">
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center shrink-0 border border-blue-200">
-                      <User size={18} />
-                    </div>
-                    <div className="min-w-0">
-                      <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">
-                        {t('profileW1.fullName')}
-                      </span>
-                      <span className="text-sm font-bold text-slate-900 block truncate">
-                        {currentUser.full_name || formData.fullName || t('profileW1.customerDefault')}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-3 border-t border-slate-100 pt-2.5">
-                    <div className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-700 flex items-center justify-center shrink-0 border border-indigo-200">
-                      <Mail size={18} />
-                    </div>
-                    <div className="min-w-0">
-                      <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">
-                        {t('profileW1.email')}
-                      </span>
-                      <span className="text-xs font-mono font-bold text-slate-900 block truncate">{currentUser.email}</span>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-3 border-t border-slate-100 pt-2.5">
-                    <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0 border border-emerald-200">
-                      <Phone size={18} />
-                    </div>
-                    <div className="min-w-0">
-                      <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">
-                        {t('profileW1.phone')}
-                      </span>
-                      <span className="text-xs font-mono font-bold text-slate-900 block">{formData.phone}</span>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-3 border-t border-slate-100 pt-2.5">
+                <div className="flex items-center justify-between gap-3 border-t border-slate-100 pt-2.5">
+                  <div className="flex items-center gap-3 min-w-0">
                     <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0 border border-amber-200">
                       <MapPin size={18} />
                     </div>
                     <div className="min-w-0">
-                      <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">
-                        {t('profileW1.deliveryAddress')}
+                      <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider flex items-center gap-1.5">
+                        <span>{t('profileW1.deliveryAddress')}</span>
+                        {defaultAddress && (
+                          <span className="px-1.5 py-0.2 rounded bg-rose-100 text-rose-700 text-[9px] font-bold">
+                            {locale === 'en' ? 'Default' : 'Mặc định'}
+                          </span>
+                        )}
                       </span>
-                      <span className="text-xs font-bold text-slate-900 block leading-tight">{formData.address}, {formData.city}</span>
+                      <span className="text-xs font-bold text-slate-900 block leading-tight truncate">
+                        {defaultAddress
+                          ? `${defaultAddress.detailedAddress}, ${defaultAddress.city}`
+                          : formData.address
+                          ? `${formData.address}, ${formData.city}`
+                          : locale === 'en'
+                          ? 'No default delivery address yet'
+                          : 'Chưa thiết lập địa chỉ nhận hàng mặc định'}
+                      </span>
                     </div>
                   </div>
-                </div>
-              )}
-
-              {/* Tùy chọn tài khoản & bảo mật */}
-              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
-                <span className="text-[11px] font-black uppercase text-slate-900 tracking-wider block">
-                  {t('profileW1.settingsTitle')}
-                </span>
-                
-                <div className="space-y-2 text-xs">
-                  <label className="flex items-center justify-between p-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 cursor-pointer transition-colors">
-                    <span className="font-extrabold text-slate-900">
-                      {t('profileW1.optEase')}
-                    </span>
-                    <input type="checkbox" defaultChecked className="w-4 h-4 text-blue-600 rounded cursor-pointer" />
-                  </label>
-
-                  <label className="flex items-center justify-between p-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 cursor-pointer transition-colors">
-                    <span className="font-extrabold text-slate-900">
-                      {t('profileW1.optEmail')}
-                    </span>
-                    <input type="checkbox" defaultChecked className="w-4 h-4 text-blue-600 rounded cursor-pointer" />
-                  </label>
-
-                  <label className="flex items-center justify-between p-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 cursor-pointer transition-colors">
-                    <span className="font-extrabold text-slate-900">
-                      {t('profileW1.optBadge')}
-                    </span>
-                    <input type="checkbox" defaultChecked className="w-4 h-4 text-blue-600 rounded cursor-pointer" />
-                  </label>
+                  {userRole === 'user' && (
+                    <button
+                      type="button"
+                      onClick={() => openSettingsTab('addresses')}
+                      className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-bold shrink-0 cursor-pointer transition-colors"
+                    >
+                      {locale === 'en' ? 'Address Book' : 'Sổ Địa Chỉ'}
+                    </button>
+                  )}
                 </div>
               </div>
+
+              {/* Shortcut to Notification & 3D Privacy in /settings */}
+              {userRole === 'user' && (
+                <button
+                  type="button"
+                  onClick={() => openSettingsTab('privacy')}
+                  className="w-full p-3.5 rounded-2xl bg-slate-50 hover:bg-slate-100 border border-slate-200 flex items-center justify-between text-left cursor-pointer transition-colors"
+                >
+                  <div>
+                    <span className="text-[11px] font-black uppercase text-slate-900 tracking-wider block">
+                      {t('profileW1.settingsTitle')}
+                    </span>
+                    <span className="text-[11px] text-slate-600 font-medium">
+                      {locale === 'en'
+                        ? 'Manage order notifications, ease fit preferences & 3D Zero-Retention privacy'
+                        : 'Quản lý thông báo đơn hàng, độ ôm trang phục & quyền riêng tư dữ liệu 3D'}
+                    </span>
+                  </div>
+                  <ChevronRight size={16} className="text-slate-500 shrink-0" />
+                </button>
+              )}
 
               <div className="p-3.5 rounded-2xl bg-white border-[1.5px] border-slate-300/85 flex items-center justify-between shadow-2xs">
                 <div className="flex items-center gap-2">

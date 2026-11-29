@@ -21,6 +21,9 @@ export interface MeasurementJobRecord {
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024; // 25 MB RAM cap
 const parsedWorkerTimeout = parseInt(process.env.AI_WORKER_TIMEOUT_MS || '', 10);
 const AI_WORKER_TIMEOUT_MS = Number.isFinite(parsedWorkerTimeout) && parsedWorkerTimeout > 0 ? parsedWorkerTimeout : 180_000;
+const parsedConcurrency = parseInt(process.env.AI_MAX_CONCURRENT_JOBS || '', 10);
+const MAX_CONCURRENT_AI_JOBS = Number.isFinite(parsedConcurrency) && parsedConcurrency > 0 ? parsedConcurrency : 2;
+let activeAiJobs = 0;
 
 // In-memory store guarantees async queue works even when PostgreSQL is unavailable in local dev
 const memoryJobs = new Map<string, MeasurementJobRecord>();
@@ -144,6 +147,15 @@ export async function enqueueAiMeasurementJob(params: {
   rawBody: Buffer;
   ipAddress?: string;
 }): Promise<{ jobId: string; status: MeasurementJobStatus; pollUrl: string }> {
+  if (activeAiJobs >= MAX_CONCURRENT_AI_JOBS) {
+    params.rawBody.fill(0);
+    throw new AppError(
+      503,
+      ErrorCode.INTERNAL_SERVER_ERROR,
+      'Hệ thống AI 3D đang xử lý nhiều lượt đo cùng lúc. Vui lòng thử lại sau ít giây hoặc dùng ước lượng ISO 8559.'
+    );
+  }
+
   const jobId = crypto.randomUUID();
   const now = new Date().toISOString();
 
@@ -158,6 +170,7 @@ export async function enqueueAiMeasurementJob(params: {
     updatedAt: now,
   });
 
+  activeAiJobs += 1;
   // Fire-and-forget asynchronous dispatch to Python SMPLer-X Worker (Rule #8)
   void dispatchJobToAiWorker(jobId, params);
 
@@ -234,6 +247,7 @@ async function dispatchJobToAiWorker(
       executionTimeMs: elapsed,
     });
   } finally {
+    activeAiJobs = Math.max(0, activeAiJobs - 1);
     clearTimeout(timer);
     // Strict Zero-Retention: explicitly wipe in-memory image buffer after processing
     params.rawBody.fill(0);

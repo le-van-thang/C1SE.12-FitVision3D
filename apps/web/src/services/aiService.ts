@@ -7,6 +7,7 @@
 // ============================================================
 
 import { recommendGarmentSizes, GarmentSizeOutput } from '@/utils/garmentSizeCalculator';
+import { anthropometryCalculator } from '@/features/anthropometry/calculator';
 import { GATEWAY_ORIGIN, getAccessToken } from './apiClient';
 
 export interface AiMeasurementResponse {
@@ -47,6 +48,7 @@ export interface AiMeasurementResponse {
   };
   execution_time_seconds: number;
   is_live_backend?: boolean;
+  fallback_reason?: string;
 }
 
 const LOCAL_DIRECT_AI_ENDPOINTS = [
@@ -168,6 +170,62 @@ function normalizeAiWorkerPayload(
   };
 }
 
+const AI_POLL_TIMEOUT_MS = 60_000;
+
+function buildFormulaFallbackMeasurement(
+  params: { height_cm: number; weight_kg: number; gender: "male" | "female" | "neutral" },
+  reason: string
+): AiMeasurementResponse {
+  const est = anthropometryCalculator.estimateFromBiometrics(params);
+  const enriched = recommendGarmentSizes({
+    gender: params.gender,
+    height_cm: est.height,
+    weight_kg: params.weight_kg,
+    chest_cm: est.chestGirth,
+    waist_cm: est.waistGirth,
+    hips_cm: est.hipGirth,
+    shoulder_cm: est.shoulderBreadth,
+    inseam_cm: est.insideLegLength,
+  });
+
+  return {
+    status: "success",
+    is_live_backend: false,
+    fallback_reason: reason,
+    subject_metadata: {
+      gender: params.gender,
+      input_height_cm: params.height_cm,
+      input_weight_kg: params.weight_kg,
+    },
+    iso_8559_measurements: {
+      chieu_cao_cm: est.height,
+      vong_nguc_cm: est.chestGirth,
+      vong_eo_cm: est.waistGirth,
+      vong_mong_cm: est.hipGirth,
+      rong_vai_cm: est.shoulderBreadth,
+      dai_tay_cm: est.armLength,
+      vong_bap_tay_cm: est.bicepGirth,
+      vong_co_tay_cm: est.wristGirth,
+      vong_dui_cm: est.thighGirth,
+      vong_bap_chan_cm: est.calfGirth,
+      vong_co_chan_cm: est.ankleGirth,
+      dai_chan_inseam_cm: est.insideLegLength,
+      can_nang_kg: params.weight_kg,
+    },
+    garment_size_recommendations: {
+      topwear_shirt_size: enriched.topwear.recommended_label,
+      bottomwear_trouser_size: enriched.bottomwear.tag,
+      waist_inches: enriched.bottomwear.waist_inches,
+      inseam_inches: enriched.bottomwear.inseam_inches,
+      body_shape_classification: enriched.body_shape_classification,
+      ease_allowance_recommendation: enriched.ease_allowance_recommendation,
+      topwear: enriched.topwear,
+      bottomwear: enriched.bottomwear,
+    },
+    execution_time_seconds: 0.05,
+  };
+}
+
 async function runViaAsyncGatewayQueue(params: {
   frontFile: File | Blob;
   height_cm: number;
@@ -185,21 +243,24 @@ async function runViaAsyncGatewayQueue(params: {
     credentials: "include",
   });
 
-  if (submitRes.status === 404 || submitRes.status === 502 || submitRes.status === 503) {
-    return null; // Gateway / measurement-service unreachable -> allow local AI-worker fallback
+  if (submitRes.status === 404 || submitRes.status === 502 || submitRes.status === 503 || submitRes.status === 504) {
+    return null; // Gateway / AI worker unreachable or overloaded -> allow fallback
   }
 
   const submitJson: any = await submitRes.json().catch(() => null);
   if (!submitRes.ok || !submitJson?.data?.jobId) {
     const errMsg = submitJson?.error?.message || `HTTP ${submitRes.status}`;
-    if (submitRes.status >= 400 && submitRes.status < 500 && submitRes.status !== 408 && submitRes.status !== 429) {
+    if (submitRes.status === 429) {
+      throw new Error(`Dữ liệu ảnh hoặc thông số chưa hợp lệ (429): ${errMsg}`);
+    }
+    if (submitRes.status >= 400 && submitRes.status < 500 && submitRes.status !== 408) {
       throw new Error(`Dữ liệu ảnh hoặc thông số chưa hợp lệ (${submitRes.status}): ${errMsg}`);
     }
     throw new Error(errMsg);
   }
 
   const pollUrl = submitJson.data.pollUrl || `/api/v1/measurements/jobs/${submitJson.data.jobId}`;
-  const deadlineMs = Date.now() + 185_000;
+  const deadlineMs = Date.now() + AI_POLL_TIMEOUT_MS;
 
   while (Date.now() < deadlineMs) {
     await sleep(750);
@@ -215,15 +276,37 @@ async function runViaAsyncGatewayQueue(params: {
       return normalizeAiWorkerPayload(job.result, params);
     }
     if (job.status === "FAILED") {
-      throw new Error(job.errorMessage || "AI Worker xử lý thất bại.");
+      const msg = String(job.errorMessage || "AI Worker xử lý thất bại.");
+      if (msg.includes("Không thể giải mã") || msg.includes("ảnh") && msg.includes("400")) {
+        throw new Error(`Dữ liệu ảnh hoặc thông số chưa hợp lệ (400): ${msg}`);
+      }
+      throw new Error(msg);
     }
   }
 
-  throw new Error("Quá thời gian chờ AI Worker xử lý ảnh 3D.");
+  throw new Error("Quá thời gian chờ AI Worker xử lý ảnh 3D (60s).");
+}
+
+function isAiInfraOverloadOrTimeout(err: unknown): boolean {
+  if (!(err instanceof Error)) return true;
+  const msg = err.message;
+  if (msg.startsWith("Dữ liệu ảnh hoặc thông số chưa hợp lệ")) return false;
+  return (
+    msg.includes("Quá thời gian chờ AI Worker") ||
+    msg.includes("chưa sẵn sàng") ||
+    msg.includes("unavailable") ||
+    msg.includes("Failed to fetch") ||
+    msg.includes("timeout") ||
+    msg.includes("SMPLer-X") ||
+    msg.includes("AI Worker") ||
+    msg.includes("HTTP 5")
+  );
 }
 
 /**
  * Dispatches body scan to the Gateway Async Measurement Queue (SMPLer-X / ISO 8559).
+ * Transparently falls back to `anthropometryCalculator.estimateFromBiometrics`
+ * after 60s timeout or when the AI Worker is overloaded/unavailable (never on 400/429).
  */
 export async function runAiMeasurement(params: {
   frontFile: File | Blob;
@@ -232,76 +315,66 @@ export async function runAiMeasurement(params: {
   gender: "male" | "female" | "neutral";
 }): Promise<AiMeasurementResponse> {
   let lastError: unknown = null;
-  const maxRetries = 2;
   const isLocalBrowser =
     typeof window !== "undefined" &&
     (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
 
-  for (let attempt = 1; attempt <= maxRetries; attempt++) {
-    let gatewayUnreachable = false;
-    try {
-      const queued = await runViaAsyncGatewayQueue(params);
-      if (queued) return queued;
-      gatewayUnreachable = true;
-      lastError = new Error("Dịch vụ đo 3D hiện chưa sẵn sàng qua Gateway (HTTP 404/502/503).");
-    } catch (err) {
-      // Surface real validation, AI worker failure, or timeout errors instead of masking them behind direct-worker fallbacks
-      if (
-        err instanceof Error &&
-        (err.message.startsWith("Dữ liệu ảnh hoặc thông số chưa hợp lệ") ||
-          err.message.includes("Quá thời gian chờ AI Worker") ||
-          err.message.includes("SMPLer-X") ||
-          err.message.includes("AI Worker"))
-      ) {
-        throw err;
-      }
-      lastError = err;
+  let gatewayUnreachable = false;
+  try {
+    const queued = await runViaAsyncGatewayQueue(params);
+    if (queued) return queued;
+    gatewayUnreachable = true;
+    lastError = new Error("Dịch vụ AI 3D hiện đang quá tải hoặc chưa sẵn sàng qua Gateway.");
+  } catch (err) {
+    if (err instanceof Error && err.message.startsWith("Dữ liệu ảnh hoặc thông số chưa hợp lệ")) {
+      throw err;
     }
-
-    if (gatewayUnreachable && isLocalBrowser) {
-      for (const endpoint of LOCAL_DIRECT_AI_ENDPOINTS) {
-        try {
-          const controller = new AbortController();
-          const timeoutId = setTimeout(() => controller.abort(), 30000);
-
-          const res = await fetch(endpoint, {
-            method: "POST",
-            body: buildMeasureFormData(params),
-            signal: controller.signal,
-          });
-          clearTimeout(timeoutId);
-
-          if (res.ok) {
-            const data = await res.json();
-            return normalizeAiWorkerPayload(data, params);
-          } else {
-            const errText = await res.text().catch(() => `HTTP ${res.status}`);
-            const clientErr = new Error(`Dữ liệu ảnh hoặc thông số chưa hợp lệ (${res.status}): ${errText}`);
-            if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) {
-              throw clientErr;
-            }
-            lastError = clientErr;
-          }
-        } catch (err) {
-          if (err instanceof Error && err.message.startsWith("Dữ liệu ảnh hoặc thông số chưa hợp lệ")) {
-            throw err;
-          }
-          lastError = err;
-        }
-      }
-    }
-
-    if (attempt < maxRetries) {
-      console.warn(
-        `[FitVision 3D] Đang thử kết nối lại dịch vụ AI... Lần ${attempt}/${maxRetries}`
+    lastError = err;
+    if (isAiInfraOverloadOrTimeout(err)) {
+      return buildFormulaFallbackMeasurement(
+        params,
+        "Model AI 3D đang quá tải hoặc quá 60s phản hồi — đã tự động ước lượng theo công thức ISO 8559."
       );
-      await sleep(1500);
     }
   }
 
-  throw new Error(
-    `Không thể kết nối tới dịch vụ đo 3D AI lúc này. ${
-      lastError instanceof Error ? lastError.message : String(lastError)
-    }`
+  if (gatewayUnreachable && isLocalBrowser) {
+    for (const endpoint of LOCAL_DIRECT_AI_ENDPOINTS) {
+      try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 30000);
+
+        const res = await fetch(endpoint, {
+          method: "POST",
+          body: buildMeasureFormData(params),
+          signal: controller.signal,
+        });
+        clearTimeout(timeoutId);
+
+        if (res.ok) {
+          const data = await res.json();
+          return normalizeAiWorkerPayload(data, params);
+        } else {
+          const errText = await res.text().catch(() => `HTTP ${res.status}`);
+          const clientErr = new Error(`Dữ liệu ảnh hoặc thông số chưa hợp lệ (${res.status}): ${errText}`);
+          if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) {
+            throw clientErr;
+          }
+          lastError = clientErr;
+        }
+      } catch (err) {
+        if (err instanceof Error && err.message.startsWith("Dữ liệu ảnh hoặc thông số chưa hợp lệ")) {
+          throw err;
+        }
+        lastError = err;
+      }
+    }
+  }
+
+  return buildFormulaFallbackMeasurement(
+    params,
+    lastError instanceof Error
+      ? `Dịch vụ AI 3D tạm gián đoạn (${lastError.message}) — đã tự động ước lượng theo công thức ISO 8559.`
+      : "Dịch vụ AI 3D tạm gián đoạn — đã tự động ước lượng theo công thức ISO 8559."
   );
 }

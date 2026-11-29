@@ -3,8 +3,6 @@ import {
   X,
   ShoppingBag,
   MapPin,
-  Phone,
-  User,
   CreditCard,
   ShieldCheck,
   CheckCircle2,
@@ -58,6 +56,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     userAddresses,
     defaultAddress,
     saveAddress,
+    setDefaultAddress,
+    updateUserProfile,
   } = useAuth();
   const { recordCapturedOrders } = useOrders();
   const { t, locale } = useI18n();
@@ -89,7 +89,10 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const [pendingGoBackToCart, setPendingGoBackToCart] = useState(false);
   const [paypalResetSeq, setPaypalResetSeq] = useState(0);
   const [showAddressPicker, setShowAddressPicker] = useState(false);
-  const [saveToAddressBook, setSaveToAddressBook] = useState(false);
+  const [selectedAddressId, setSelectedAddressId] = useState<string | null>(defaultAddress?.id || null);
+  const [isCustomAddressMode, setIsCustomAddressMode] = useState(userAddresses.length === 0);
+  const [saveToAddressBook, setSaveToAddressBook] = useState(userAddresses.length === 0);
+  const [makeNewAddressDefault, setMakeNewAddressDefault] = useState(userAddresses.length === 0);
 
   const isBusy = paymentPhase === 'creating_order' || paymentPhase === 'capturing';
   const isFormLocked = paymentPhase !== 'idle';
@@ -135,7 +138,10 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       setCaptureMeta(null);
       setPaymentPhase('idle');
       setShowAddressPicker(false);
-      setSaveToAddressBook(false);
+      setSelectedAddressId(defaultAddress?.id || null);
+      setIsCustomAddressMode(userAddresses.length === 0);
+      setSaveToAddressBook(userAddresses.length === 0);
+      setMakeNewAddressDefault(userAddresses.length === 0);
 
       let active = true;
       if (isAuthenticated) {
@@ -182,7 +188,10 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       setCaptureMeta(null);
       setPaymentPhase('idle');
       setShowAddressPicker(false);
-      setSaveToAddressBook(false);
+      setSelectedAddressId(defaultAddress?.id || null);
+      setIsCustomAddressMode(userAddresses.length === 0);
+      setSaveToAddressBook(userAddresses.length === 0);
+      setMakeNewAddressDefault(userAddresses.length === 0);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, currentUser?.id]);
@@ -448,25 +457,42 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         return;
       }
       if (saveToAddressBook && address.trim() && fullName.trim() && phone.trim()) {
-        const addrRes = await saveAddress({
-          recipientName: fullName.trim(),
-          phone: phone.trim(),
-          city: city.trim(),
-          detailedAddress: address.trim(),
-          label: 'other',
-          isDefault: userAddresses.length === 0,
-        });
-        if (!addrRes.success) {
-          showGlobalToast({
-            type: 'warning',
-            title: locale === 'en' ? 'Address not saved to Address Book' : 'Chưa lưu được vào Sổ Địa Chỉ',
-            message:
-              addrRes.error ||
-              (locale === 'en'
-                ? 'Order was placed, but the address could not be saved.'
-                : 'Đơn hàng đã đặt thành công, nhưng địa chỉ chưa lưu được vào Sổ Địa Chỉ.'),
+        const cleanNorm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
+        const matchedExisting = userAddresses.find(
+          (a) =>
+            cleanNorm(a.phone) === cleanNorm(phone) &&
+            cleanNorm(a.detailedAddress) === cleanNorm(address) &&
+            cleanNorm(a.city) === cleanNorm(city)
+        );
+        const wantsDefault = userAddresses.length === 0 || makeNewAddressDefault;
+        if (matchedExisting) {
+          if (wantsDefault && !matchedExisting.isDefault) {
+            await setDefaultAddress(matchedExisting.id);
+          }
+        } else {
+          const addrRes = await saveAddress({
+            recipientName: fullName.trim(),
+            phone: phone.trim(),
+            city: city.trim(),
+            detailedAddress: address.trim(),
+            label: userAddresses.length === 0 ? 'home' : 'other',
+            isDefault: wantsDefault,
           });
+          if (!addrRes.success) {
+            showGlobalToast({
+              type: 'warning',
+              title: locale === 'en' ? 'Address not saved to Address Book' : 'Chưa lưu được vào Sổ Địa Chỉ',
+              message:
+                addrRes.error ||
+                (locale === 'en'
+                  ? 'Order was placed, but the address could not be saved.'
+                  : 'Đơn hàng đã đặt thành công, nhưng địa chỉ chưa lưu được vào Sổ Địa Chỉ.'),
+            });
+          }
         }
+      }
+      if (!savedDetails?.phone && phone.trim()) {
+        void updateUserProfile({ phone: phone.trim() });
       }
       setCaptureMeta((prev) => ({
         ...prev,
@@ -675,25 +701,84 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 </div>
               </div>
 
-              {/* 2. Thông tin người nhận hàng & Sổ địa chỉ */}
+              {/* 2. Thông tin người nhận hàng & Sổ địa chỉ (chuẩn TMĐT: Mặc định + Thay đổi / Giao nơi khác) */}
               <div className="space-y-3">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div className="flex items-center gap-2 text-xs font-black uppercase text-slate-900 tracking-wider">
                     <MapPin size={15} className="text-blue-600" />
                     <span>{t('checkoutW1.deliveryInfo')}</span>
                   </div>
 
                   {userAddresses && userAddresses.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setShowAddressPicker(!showAddressPicker)}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 transition-colors cursor-pointer"
-                    >
-                      <BookOpen size={12} />
-                      <span>{locale === 'en' ? 'Address Book' : 'Sổ Địa Chỉ'} ({userAddresses.length})</span>
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={isFormLocked}
+                        onClick={() => {
+                          setShowAddressPicker((v) => !v);
+                          setIsCustomAddressMode(false);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        <BookOpen size={12} />
+                        <span>{locale === 'en' ? 'Change' : 'Thay đổi'} ({userAddresses.length})</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isFormLocked}
+                        onClick={() => {
+                          setShowAddressPicker(false);
+                          setIsCustomAddressMode((v) => {
+                            const next = !v;
+                            if (!next && defaultAddress) {
+                              setFullName(defaultAddress.recipientName);
+                              setPhone(defaultAddress.phone);
+                              setCity(defaultAddress.city);
+                              setAddress(defaultAddress.detailedAddress);
+                              setSelectedAddressId(defaultAddress.id);
+                              setSaveToAddressBook(false);
+                            }
+                            return next;
+                          });
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        <span>
+                          {isCustomAddressMode
+                            ? locale === 'en'
+                              ? 'Use Saved Address'
+                              : 'Dùng địa chỉ đã lưu'
+                            : locale === 'en'
+                            ? '+ New / Other Address'
+                            : '+ Giao địa chỉ khác'}
+                        </span>
+                      </button>
+                    </div>
                   )}
                 </div>
+
+                {/* Selected Saved Address Summary Card (when not in custom address mode) */}
+                {userAddresses && userAddresses.length > 0 && !isCustomAddressMode && (
+                  <div className="p-3.5 rounded-2xl bg-slate-50 border-2 border-blue-200/80 flex items-start justify-between gap-3">
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-xs font-black text-slate-900">{fullName}</span>
+                        <span className="text-slate-300">|</span>
+                        <span className="text-xs font-mono font-bold text-slate-700">{phone}</span>
+                        {(selectedAddressId
+                          ? userAddresses.find((a) => a.id === selectedAddressId)?.isDefault
+                          : defaultAddress?.detailedAddress === address) && (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-rose-100 text-rose-700 border border-rose-200">
+                            {locale === 'en' ? 'Default' : 'Mặc định'}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-slate-700 font-medium leading-snug">
+                        {address}, {city}
+                      </p>
+                    </div>
+                  </div>
+                )}
 
                 {/* Sổ địa chỉ Quick Selector Popup */}
                 {showAddressPicker && userAddresses && userAddresses.length > 0 && (
@@ -709,9 +794,11 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                       </button>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-52 overflow-y-auto">
                       {userAddresses.map((addr) => {
-                        const isSelected = address === addr.detailedAddress && phone === addr.phone;
+                        const isSelected =
+                          selectedAddressId === addr.id ||
+                          (address === addr.detailedAddress && phone === addr.phone);
                         return (
                           <div
                             key={addr.id}
@@ -720,33 +807,50 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                               setPhone(addr.phone);
                               setCity(addr.city);
                               setAddress(addr.detailedAddress);
+                              setSelectedAddressId(addr.id);
+                              setIsCustomAddressMode(false);
+                              setSaveToAddressBook(false);
                               setShowAddressPicker(false);
                             }}
-                            className={`p-2.5 rounded-lg border text-left cursor-pointer transition-all ${
+                            className={`p-2.5 rounded-lg border text-left cursor-pointer transition-all flex flex-col justify-between gap-1.5 ${
                               isSelected
                                 ? 'bg-blue-100/80 border-blue-500 shadow-2xs ring-1 ring-blue-400'
                                 : 'bg-white hover:bg-slate-50 border-slate-200'
                             }`}
                           >
-                            <div className="flex items-center justify-between">
-                              <span className="text-xs font-bold text-slate-900 truncate">{addr.recipientName}</span>
-                              <div className="flex items-center gap-1">
-                                {addr.isDefault && (
-                                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-rose-100 text-rose-700">
-                                    {locale === 'en' ? 'Default' : 'Mặc định'}
+                            <div>
+                              <div className="flex items-center justify-between gap-1">
+                                <span className="text-xs font-bold text-slate-900 truncate">{addr.recipientName}</span>
+                                <div className="flex items-center gap-1 shrink-0">
+                                  {addr.isDefault && (
+                                    <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-rose-100 text-rose-700">
+                                      {locale === 'en' ? 'Default' : 'Mặc định'}
+                                    </span>
+                                  )}
+                                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 uppercase">
+                                    {addr.label === 'home'
+                                      ? (locale === 'en' ? 'Home' : 'Nhà riêng')
+                                      : addr.label === 'office'
+                                      ? (locale === 'en' ? 'Office' : 'Văn phòng')
+                                      : (locale === 'en' ? 'Other' : 'Khác')}
                                   </span>
-                                )}
-                                <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 uppercase">
-                                  {addr.label === 'home'
-                                    ? (locale === 'en' ? 'Home' : 'Nhà riêng')
-                                    : addr.label === 'office'
-                                    ? (locale === 'en' ? 'Office' : 'Văn phòng')
-                                    : (locale === 'en' ? 'Other' : 'Khác')}
-                                </span>
+                                </div>
                               </div>
+                              <div className="text-[11px] font-mono text-slate-600 mt-0.5">{addr.phone}</div>
+                              <div className="text-[11px] text-slate-700 mt-0.5 line-clamp-1">{addr.detailedAddress}, {addr.city}</div>
                             </div>
-                            <div className="text-[11px] font-mono text-slate-600 mt-0.5">{addr.phone}</div>
-                            <div className="text-[11px] text-slate-700 mt-0.5 line-clamp-1">{addr.detailedAddress}, {addr.city}</div>
+                            {!addr.isDefault && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void setDefaultAddress(addr.id);
+                                }}
+                                className="self-start text-[10px] font-bold text-blue-700 hover:underline cursor-pointer"
+                              >
+                                {locale === 'en' ? 'Set as default' : 'Đặt làm mặc định'}
+                              </button>
+                            )}
                           </div>
                         );
                       })}
@@ -754,6 +858,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                   </div>
                 )}
 
+                {(isCustomAddressMode || !userAddresses || userAddresses.length === 0) && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-[11px] font-bold text-slate-700 mb-1">
@@ -815,8 +920,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     />
                   </div>
 
-                  {/* Lưu vào sổ địa chỉ checkbox */}
-                  <div className="sm:col-span-2">
+                  {/* Lưu vào sổ địa chỉ + chọn mặc định */}
+                  <div className="sm:col-span-2 space-y-1.5">
                     <label className="flex items-center gap-2 text-xs text-slate-700 font-medium cursor-pointer select-none">
                       <input
                         type="checkbox"
@@ -825,11 +930,33 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                         onChange={(e) => setSaveToAddressBook(e.target.checked)}
                         className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
                       />
-                      <span>{locale === 'en' ? 'Save this address to my Address Book for future orders' : 'Lưu địa chỉ này vào Sổ Địa Chỉ để dùng cho các đơn hàng sau'}</span>
+                      <span>
+                        {userAddresses.length === 0
+                          ? locale === 'en'
+                            ? 'Save as my default delivery address for future orders'
+                            : 'Lưu làm địa chỉ nhận hàng mặc định cho các đơn sau'
+                          : locale === 'en'
+                          ? 'Save this new address to my Address Book (uncheck if sending once / gift)'
+                          : 'Lưu địa chỉ mới này vào Sổ Địa Chỉ (bỏ tick nếu chỉ giao hộ / tặng 1 lần)'}
+                      </span>
                     </label>
+                    {saveToAddressBook && userAddresses.length > 0 && (
+                      <label className="flex items-center gap-2 text-xs text-blue-800 font-semibold pl-6 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          disabled={isFormLocked}
+                          checked={makeNewAddressDefault}
+                          onChange={(e) => setMakeNewAddressDefault(e.target.checked)}
+                          className="w-3.5 h-3.5 rounded border-blue-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                        />
+                        <span>{locale === 'en' ? 'Set as new default address' : 'Đặt địa chỉ này làm mặc định mới'}</span>
+                      </label>
+                    )}
                   </div>
+                </div>
+                )}
 
-                  <div className="sm:col-span-2">
+                  <div>
                     <label className="block text-[11px] font-bold text-slate-700 mb-1">
                       {t('checkoutW1.note')}
                     </label>
@@ -842,7 +969,6 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                       className="w-full text-xs px-3.5 py-2.5 rounded-xl border-2 border-slate-300 focus:border-blue-600 focus:ring-1 focus:ring-blue-600 outline-none font-medium bg-white disabled:bg-slate-100 disabled:text-slate-500"
                     />
                   </div>
-                </div>
               </div>
 
               {/* 3. Phương thức thanh toán (PayPal-Only Marketplace Escrow) */}

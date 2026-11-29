@@ -236,6 +236,14 @@ export const Dashboard: React.FC = () => {
         setGarmentRec(res.garment_size_recommendations);
         setIsLiveBackend(Boolean(res.is_live_backend));
         setExecutionTime(res.execution_time_seconds || elapsed);
+        if (!res.is_live_backend && res.fallback_reason) {
+          showGlobalToast({
+            type: "info",
+            title: "Đã chuyển sang công thức ISO 8559",
+            message: res.fallback_reason,
+            durationMs: 6500,
+          });
+        }
 
         // Sync scanned anthropometric profile immediately to Storefront (Homepage recommendations)
         if (currentUser?.id) {

@@ -1,7 +1,11 @@
 import { Router } from 'express';
 import { authController } from './auth.controller.js';
 import { requireAuth, requireRole } from '../../middlewares/authGuard.js';
-import { registerRateLimiter, sensitiveActionRateLimiter } from '../../middlewares/rateLimiter.js';
+import {
+  loginRateLimiter,
+  registerRateLimiter,
+  sensitiveActionRateLimiter,
+} from '../../middlewares/rateLimiter.js';
 import { sendSuccess } from '@fitvision3d/service-kit';
 
 export const authRouter = Router();
@@ -17,20 +21,20 @@ authRouter.post('/register', registerRateLimiter, authController.register);
 authRouter.post('/register-shop', registerRateLimiter, authController.registerShop);
 
 // 3. Kích hoạt Email / OTP (Mục 3.3 Contract)
-authRouter.post('/verify-email', authController.verifyEmail);
+authRouter.post('/verify-email', loginRateLimiter, authController.verifyEmail);
 
 // 4. Gửi lại mã kích hoạt (Mục 3.4 Contract)
 authRouter.post('/resend-verification', registerRateLimiter, authController.resendVerification);
 
 // 5. Đăng nhập
-authRouter.post('/login', authController.login);
+authRouter.post('/login', loginRateLimiter, authController.login);
 
 // 6. Quên & Đặt lại mật khẩu (Forgot / Reset Password)
 authRouter.post('/forgot-password', registerRateLimiter, authController.forgotPassword);
 authRouter.post('/reset-password', registerRateLimiter, authController.resetPassword);
 
 // 7. Đăng nhập / Đăng ký Google (Google OAuth Social Login)
-authRouter.post('/google', authController.googleLogin);
+authRouter.post('/google', loginRateLimiter, authController.googleLogin);
 
 // 4. Cấp mới Access Token (Refresh Token Rotation)
 authRouter.post('/refresh-token', authController.refreshToken);
@@ -66,8 +70,8 @@ authRouter.get('/shop-studio', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), 
 });
 
 // 10. Xóa toàn bộ dữ liệu số đo 3D cá nhân (GDPR & Zero-Retention)
-authRouter.delete('/my-3d-data', requireAuth, authController.deleteMy3DData);
+authRouter.delete('/my-3d-data', requireAuth, sensitiveActionRateLimiter, authController.deleteMy3DData);
 
 // 11. Yêu cầu khóa tài khoản (chỉ khách hàng)
-authRouter.post('/request-lock', requireAuth, authController.requestAccountLock);
+authRouter.post('/request-lock', requireAuth, sensitiveActionRateLimiter, authController.requestAccountLock);
 

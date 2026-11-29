@@ -1,6 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import { ErrorCode } from '@fitvision3d/shared-contracts';
+import { createRateLimiter } from '@fitvision3d/service-kit';
 import { env } from './config/env.js';
 import { forwardHttpRequest } from './proxy/httpProxy.js';
 import { getGatewayRouteTable } from './routes/gatewayRoutes.js';
@@ -63,7 +64,20 @@ app.get('/health', async (_req, res) => {
   });
 });
 
+const globalGatewayRateLimiter = createRateLimiter({
+  bucket: 'gateway-global',
+  windowMs: 60_000,
+  maxAttempts: 180,
+  keyBy: 'ip',
+  directJsonResponse: true,
+  skip: (req) =>
+    req.path === '/health' ||
+    req.path === '/api/v1/commerce/paypal/webhook' ||
+    (req.method === 'GET' && req.path.startsWith('/api/v1/measurements/jobs/')),
+});
+
 // Mount reverse proxy routes BEFORE any body parser so JSON, PayPal webhooks, & multipart streams stay raw
+app.use(globalGatewayRateLimiter);
 for (const route of getGatewayRouteTable(env)) {
   app.use(route.prefix, (req, res) => {
     forwardHttpRequest(req, res, route.targetUrl);

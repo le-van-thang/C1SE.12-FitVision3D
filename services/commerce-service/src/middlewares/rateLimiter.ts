@@ -1,5 +1,5 @@
 import type { Request, Response, NextFunction } from 'express';
-import { AppError, ErrorCode } from '@fitvision3d/service-kit';
+import { AppError, ErrorCode, createRateLimiter } from '@fitvision3d/service-kit';
 
 interface RateLimitRecord {
   count: number;
@@ -44,3 +44,31 @@ export function registerRateLimiter(req: Request, res: Response, next: NextFunct
   res.setHeader('X-RateLimit-Remaining', Math.max(0, maxAttempts - record.count));
   next();
 }
+
+export const checkoutRateLimiter = createRateLimiter({
+  bucket: 'commerce-checkout',
+  windowMs: 60_000,
+  maxAttempts: 8,
+  keyBy: 'user-or-ip',
+});
+
+export const reviewRateLimiter = createRateLimiter({
+  bucket: 'commerce-review',
+  windowMs: 60_000,
+  maxAttempts: 10,
+  keyBy: 'user-or-ip',
+});
+
+export const shopWriteRateLimiter = createRateLimiter({
+  bucket: 'commerce-shop-write',
+  windowMs: 60_000,
+  maxAttempts: 25,
+  keyBy: 'user-or-ip',
+});
+
+export const membershipRateLimiter = createRateLimiter({
+  bucket: 'commerce-membership',
+  windowMs: 60_000,
+  maxAttempts: 15,
+  keyBy: 'user-or-ip',
+});
