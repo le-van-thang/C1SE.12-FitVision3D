@@ -32,7 +32,7 @@ commerceRouter.post('/paypal/cancel-pending', requireAuth, commerceController.ca
 commerceRouter.post('/paypal/webhook', commerceController.handlePayPalWebhook);
 
 commerceRouter.get('/orders', requireAuth, commerceController.getOrders);
-commerceRouter.post('/orders', requireAuth, commerceController.createOrder);
+commerceRouter.post('/orders', requireAuth, requireRole('ADMIN'), commerceController.createOrder);
 commerceRouter.patch(
   '/orders/:id/status',
   requireAuth,

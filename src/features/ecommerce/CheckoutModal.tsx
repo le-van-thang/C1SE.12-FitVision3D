@@ -177,6 +177,11 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     return acc;
   }, {});
   const shopGroupList = Object.values(shopGroups);
+  const firstShopSubtotal =
+    shopGroupList[0]?.items.reduce(
+      (sum, item) => sum + (item.product.sale_price || item.product.price) * item.quantity,
+      0
+    ) ?? 0;
 
   // Match backend per-sub-order shipping rule (FREESHIP >= 1,000,000₫ per sub-order, Gold/VIP, or FREESHIP3D on sub-order #0)
   const isVipTier = memberTierId === 'gold' || memberTierId === 'vip';
@@ -219,19 +224,27 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         setCouponError(t('checkoutW1.couponMinOrderFitvision50'));
         return;
       }
+      // Backend applies coupon_code on sub-order #0 (while FITVISION50 threshold uses groupTotalSubtotal)
+      const discountBase = shopGroupList.length > 0 ? firstShopSubtotal : subtotal;
       const discount =
         matchedVoucher.discountType === 'percent'
-          ? Math.min(subtotal, Math.round((subtotal * matchedVoucher.discountValue) / 100))
-          : Math.min(subtotal, matchedVoucher.discountValue);
+          ? Math.min(discountBase, Math.round((discountBase * matchedVoucher.discountValue) / 100))
+          : Math.min(discountBase, matchedVoucher.discountValue);
       setAppliedDiscount(discount);
       const label =
         matchedVoucher.discountType === 'percent'
           ? `-${matchedVoucher.discountValue}%`
           : `-${discount.toLocaleString('vi-VN')} ₫`;
+      const multiShopNote =
+        shopGroupList.length > 1
+          ? locale === 'en'
+            ? ` on ${shopGroupList[0].storeName}`
+            : ` cho đơn ${shopGroupList[0].storeName}`
+          : '';
       setCouponSuccess(
         t('checkoutW1.couponApplied', {
           code: matchedVoucher.code,
-          label,
+          label: `${label}${multiShopNote}`,
           amount: discount.toLocaleString('vi-VN'),
         })
       );

@@ -15,6 +15,7 @@ import {
   computeSubOrderShippingFee,
   convertVndToUsd,
   evaluateOrderPayoutEligibility as evaluateEligibilityPure,
+  extractPayPalCaptureIdFromWebhookEvent,
   extractPayPalErrorReason,
   resolvePayPalPayoutItemOutcome,
 } from './payout.helpers.js';
@@ -1151,17 +1152,16 @@ export const commerceRepository = {
     actor: { sub: string; role: string }
   ) {
     await ensureCommerceTablesAndSeed();
-    const client = await pool.connect();
 
+    // Phase 1: Validate permissions, state transitions, and reserve 'refund_pending' BEFORE external PayPal Refund HTTP call
+    let pendingRefundMeta: { captureId: string; amountUsd: number } | null = null;
+    const preClient = await pool.connect();
     try {
-      await client.query('BEGIN');
-      const orderRes = await client.query(
-        `SELECT * FROM orders WHERE id = $1 FOR UPDATE`,
-        [orderId]
-      );
+      await preClient.query('BEGIN');
+      const orderRes = await preClient.query(`SELECT * FROM orders WHERE id = $1 FOR UPDATE`, [orderId]);
       const existing = orderRes.rows[0];
       if (!existing) {
-        await client.query('ROLLBACK');
+        await preClient.query('ROLLBACK');
         return null;
       }
 
@@ -1174,10 +1174,10 @@ export const commerceRepository = {
           throw new AppError(403, ErrorCode.FORBIDDEN_INSUFFICIENT_PERMISSIONS, 'Khách hàng chỉ có thể hủy đơn hàng đang chờ xác nhận.');
         }
         if (!['pending', 'confirmed'].includes(existing.status)) {
-          throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Đơn hàng đang cắt may hoặc giao hàng, không thể hủy.');
+          throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Đơn hàng đang giao, không thể hủy.');
         }
       } else if (actor.role === 'SHOP_OWNER') {
-        const shopRows = await client.query<{ id: string; shop_name: string }>(
+        const shopRows = await preClient.query<{ id: string; shop_name: string }>(
           'SELECT id, shop_name FROM shops WHERE owner_id = $1 LIMIT 1',
           [actor.sub]
         );
@@ -1189,6 +1189,15 @@ export const commerceRepository = {
         if (!ownsOrder) {
           throw new AppError(403, ErrorCode.FORBIDDEN_INSUFFICIENT_PERMISSIONS, 'Bạn không có quyền cập nhật đơn hàng của gian hàng khác.');
         }
+      }
+
+      // Block concurrent operations while an external PayPal refund is in flight (Critical #2 guard)
+      if (existing.payment_status === 'refund_pending') {
+        throw new AppError(
+          409,
+          ErrorCode.VALIDATION_FAILED,
+          'Đơn hàng đang trong quá trình xử lý hoàn tiền PayPal, vui lòng đợi giây lát.'
+        );
       }
 
       // Enforce PayPal payment guard before confirmed/shipping/completed
@@ -1215,8 +1224,13 @@ export const commerceRepository = {
         }
       }
 
-      // If cancelling an already-paid PayPal order, block if already disbursed or process PayPal Capture Refund
-      if (nextStatus === 'cancelled' && existing.status !== 'cancelled' && existing.payment_status === 'paid' && existing.payment_method === 'paypal') {
+      const needsPayPalRefund =
+        nextStatus === 'cancelled' &&
+        existing.status !== 'cancelled' &&
+        existing.payment_status === 'paid' &&
+        existing.payment_method === 'paypal';
+
+      if (needsPayPalRefund) {
         if (['PAID_OUT', 'PROCESSING'].includes(String(existing.payout_status || ''))) {
           throw new AppError(
             409,
@@ -1227,10 +1241,58 @@ export const commerceRepository = {
         if (!existing.paypal_capture_id) {
           throw new AppError(409, ErrorCode.VALIDATION_FAILED, 'Không tìm thấy mã giao dịch PayPal Capture để hoàn tiền.');
         }
-        await paypalService.refundCapture(
-          String(existing.paypal_capture_id),
-          `Hoàn tiền hủy đơn hàng ${orderId}`
+        const rate = Number(existing.exchange_rate_vnd || env.PAYPAL_VND_RATE);
+        const refundAmountUsd =
+          existing.paid_amount_usd != null && Number(existing.paid_amount_usd) > 0
+            ? Number(existing.paid_amount_usd)
+            : convertVndToUsd(Number(existing.total_amount || 0), rate);
+
+        // Mark refund_pending so concurrent payout/cancel requests cannot race while DB lock is released
+        await preClient.query(
+          `UPDATE orders SET payment_status = 'refund_pending', updated_at = NOW() WHERE id = $1`,
+          [orderId]
         );
+        pendingRefundMeta = {
+          captureId: String(existing.paypal_capture_id),
+          amountUsd: refundAmountUsd,
+        };
+      }
+      await preClient.query('COMMIT');
+    } catch (err) {
+      await preClient.query('ROLLBACK');
+      throw err;
+    } finally {
+      preClient.release();
+    }
+
+    // Phase 2: Execute partial PayPal refund OUTSIDE DB lock; restore 'paid' if PayPal rejects
+    if (pendingRefundMeta) {
+      try {
+        await paypalService.refundCapture({
+          captureId: pendingRefundMeta.captureId,
+          orderId,
+          amountUsd: pendingRefundMeta.amountUsd,
+          noteToPayer: `Hoan tien huy don hang ${orderId}`,
+        });
+      } catch (refundErr) {
+        await query(
+          `UPDATE orders SET payment_status = 'paid', updated_at = NOW()
+           WHERE id = $1 AND payment_status = 'refund_pending'`,
+          [orderId]
+        ).catch(() => undefined);
+        throw refundErr;
+      }
+    }
+
+    // Phase 3: Atomically restore variant stock & commit final order status
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const orderRes = await client.query(`SELECT * FROM orders WHERE id = $1 FOR UPDATE`, [orderId]);
+      const existing = orderRes.rows[0];
+      if (!existing) {
+        await client.query('ROLLBACK');
+        return null;
       }
 
       // Restore variant stock when transitioning into 'cancelled'
@@ -1265,7 +1327,9 @@ export const commerceRepository = {
       }
 
       const isPayPalRefundedOnCancel =
-        nextStatus === 'cancelled' && existing.payment_status === 'paid' && existing.payment_method === 'paypal';
+        nextStatus === 'cancelled' &&
+        (existing.payment_status === 'refund_pending' ||
+          (existing.payment_status === 'paid' && existing.payment_method === 'paypal'));
       const updRes = await client.query(
         `UPDATE orders
          SET status = $2::varchar,
@@ -1361,6 +1425,119 @@ export const commerceRepository = {
       if (paypalOrderId) {
         const orders = await this.finalizePayPalOrdersAsPaid(String(paypalOrderId), captureId, feeUsd);
         return { handled: true, eventType, updatedOrdersCount: orders.length };
+      }
+    }
+
+    if (eventType === 'PAYMENT.CAPTURE.REFUNDED' || eventType === 'PAYMENT.CAPTURE.REVERSED') {
+      const captureId = extractPayPalCaptureIdFromWebhookEvent(eventType, resource);
+      if (captureId) {
+        const invoiceOrderId = String(resource?.invoice_id || resource?.custom_id || '').trim();
+        let affected: Array<{ id: string; payout_status: string | null }> = [];
+
+        if (eventType === 'PAYMENT.CAPTURE.REFUNDED') {
+          if (invoiceOrderId) {
+            // Partial or per-suborder refund tagged with invoice_id = orderId
+            affected = await query<{ id: string; payout_status: string | null }>(
+              `UPDATE orders
+               SET payment_status = 'refunded',
+                   payout_status = CASE
+                     WHEN COALESCE(payout_status, 'PENDING_DELIVERY') IN ('PAID_OUT', 'PROCESSING') THEN payout_status
+                     ELSE 'EXCLUDED'
+                   END,
+                   updated_at = NOW()
+               WHERE id = $1 AND paypal_capture_id = $2 AND payment_status <> 'refunded'
+               RETURNING id, payout_status`,
+              [invoiceOrderId, captureId]
+            );
+          } else {
+            // Dashboard/manual refund without invoice_id: only refund all if single-order OR full capture amount
+            const groupOrders = await query<{
+              id: string;
+              payment_status: string;
+              paid_amount_usd: number | null;
+              total_amount: number;
+              exchange_rate_vnd: number | null;
+            }>(
+              `SELECT id, payment_status, paid_amount_usd::float, total_amount, exchange_rate_vnd
+               FROM orders WHERE paypal_capture_id = $1`,
+              [captureId]
+            );
+            const refundedUsd = Number(resource?.amount?.value ?? 0) || 0;
+            const totalCaptureUsd = groupOrders.reduce((sum, o) => {
+              const rate = Number(o.exchange_rate_vnd || env.PAYPAL_VND_RATE);
+              const usd =
+                o.paid_amount_usd != null && Number(o.paid_amount_usd) > 0
+                  ? Number(o.paid_amount_usd)
+                  : convertVndToUsd(Number(o.total_amount || 0), rate);
+              return sum + usd;
+            }, 0);
+            const isFullRefund =
+              groupOrders.length <= 1 ||
+              (refundedUsd > 0 && Math.abs(refundedUsd - totalCaptureUsd) <= 0.01);
+
+            if (isFullRefund) {
+              affected = await query<{ id: string; payout_status: string | null }>(
+                `UPDATE orders
+                 SET payment_status = 'refunded',
+                     payout_status = CASE
+                       WHEN COALESCE(payout_status, 'PENDING_DELIVERY') IN ('PAID_OUT', 'PROCESSING') THEN payout_status
+                       ELSE 'EXCLUDED'
+                     END,
+                     updated_at = NOW()
+                 WHERE paypal_capture_id = $1 AND payment_status <> 'refunded'
+                 RETURNING id, payout_status`,
+                [captureId]
+              );
+            } else {
+              // Ambiguous manual partial refund: only update orders explicitly awaiting refund, never healthy sibling shops
+              affected = await query<{ id: string; payout_status: string | null }>(
+                `UPDATE orders
+                 SET payment_status = 'refunded',
+                     payout_status = CASE
+                       WHEN COALESCE(payout_status, 'PENDING_DELIVERY') IN ('PAID_OUT', 'PROCESSING') THEN payout_status
+                       ELSE 'EXCLUDED'
+                     END,
+                     updated_at = NOW()
+                 WHERE paypal_capture_id = $1 AND payment_status = 'refund_pending'
+                 RETURNING id, payout_status`,
+                [captureId]
+              );
+              if (affected.length === 0) {
+                await query(
+                  `INSERT INTO system_audit_logs (user_id, action_type, execution_time_ms, zero_retention_flag, ip_address_hash, created_at)
+                   VALUES (NULL, $1, 0, true, 'paypal-webhook', NOW())`,
+                  [`PAYPAL_MANUAL_PARTIAL_REFUND_REVIEW:${captureId}`.slice(0, 120)]
+                ).catch(() => undefined);
+              }
+            }
+          }
+        } else {
+          // PAYMENT.CAPTURE.REVERSED (chargeback / full reversal) affects the entire capture
+          affected = await query<{ id: string; payout_status: string | null }>(
+            `UPDATE orders
+             SET payment_status = 'refunded',
+                 payout_status = CASE
+                   WHEN COALESCE(payout_status, 'PENDING_DELIVERY') IN ('PAID_OUT', 'PROCESSING') THEN payout_status
+                   ELSE 'EXCLUDED'
+                 END,
+                 updated_at = NOW()
+             WHERE paypal_capture_id = $1 AND payment_status <> 'refunded'
+             RETURNING id, payout_status`,
+            [captureId]
+          );
+        }
+
+        const alreadyDisbursedIds = affected
+          .filter((o) => ['PAID_OUT', 'PROCESSING'].includes(String(o.payout_status || '')))
+          .map((o) => o.id);
+        if (alreadyDisbursedIds.length > 0) {
+          await query(
+            `INSERT INTO system_audit_logs (user_id, action_type, execution_time_ms, zero_retention_flag, ip_address_hash, created_at)
+             VALUES (NULL, $1, 0, true, 'paypal-webhook', NOW())`,
+            [`PAYPAL_CAPTURE_REVERSED_AFTER_PAYOUT:${alreadyDisbursedIds.join(',')}`.slice(0, 120)]
+          ).catch(() => undefined);
+        }
+        return { handled: true, eventType, captureId, invoiceOrderId: invoiceOrderId || null, updatedOrdersCount: affected.length };
       }
     }
 
@@ -2722,15 +2899,76 @@ export const commerceRepository = {
     };
   },
 
-  async syncAdminPayoutStatus(payoutId: string) {
+  async syncAdminPayoutStatus(
+    payoutId: string,
+    options?: { paypalPayoutBatchId?: string; markFailedIfNotFoundOnPayPal?: boolean }
+  ) {
     await ensureCommerceTablesAndSeed();
     const rows = await query<any>(`SELECT * FROM shop_payouts WHERE id = $1 LIMIT 1`, [payoutId]);
     const payout = rows[0];
-    if (!payout || !payout.paypal_payout_batch_id) {
+    if (!payout) {
       throw new AppError(404, ErrorCode.RESOURCE_NOT_FOUND, 'Không tìm thấy đợt giải ngân PayPal.');
     }
 
-    const pp = await paypalService.getBatchPayoutStatus(payout.paypal_payout_batch_id);
+    const providedBatchId = String(options?.paypalPayoutBatchId || '').trim();
+    const effectiveBatchId = String(payout.paypal_payout_batch_id || providedBatchId).trim();
+
+    // Recovery path when createBatchPayout timed out before PayPal Batch ID was saved
+    if (!effectiveBatchId) {
+      if (options?.markFailedIfNotFoundOnPayPal) {
+        const client = await pool.connect();
+        try {
+          await client.query('BEGIN');
+          const lockRes = await client.query<any>(
+            `SELECT * FROM shop_payouts WHERE id = $1 FOR UPDATE`,
+            [payoutId]
+          );
+          const lockedPayout = lockRes.rows[0];
+          if (!lockedPayout) {
+            throw new AppError(404, ErrorCode.RESOURCE_NOT_FOUND, 'Không tìm thấy đợt giải ngân PayPal.');
+          }
+          if (lockedPayout.status !== 'PROCESSING') {
+            throw new AppError(
+              409,
+              ErrorCode.VALIDATION_FAILED,
+              `Đợt giải ngân đang ở trạng thái ${lockedPayout.status}, không thể đánh dấu thất bại.`
+            );
+          }
+          const updFailed = await client.query(
+            `UPDATE shop_payouts
+             SET status = 'FAILED'::varchar,
+                 note = CONCAT(COALESCE(note, ''), ' | [ADMIN_RECOVERY] Đã xác nhận chưa có giao dịch trên PayPal.')
+             WHERE id = $1 AND status = 'PROCESSING'
+             RETURNING *`,
+            [payoutId]
+          );
+          const orderIds = Array.isArray(lockedPayout.order_ids)
+            ? lockedPayout.order_ids.map(String)
+            : [];
+          if (orderIds.length > 0) {
+            await client.query(
+              `UPDATE orders SET payout_status = 'READY_FOR_PAYOUT', updated_at = NOW()
+               WHERE id = ANY($1::varchar[]) AND payout_status = 'PROCESSING'`,
+              [orderIds]
+            );
+          }
+          await client.query('COMMIT');
+          return updFailed.rows[0];
+        } catch (err) {
+          await client.query('ROLLBACK');
+          throw err;
+        } finally {
+          client.release();
+        }
+      }
+      throw new AppError(
+        409,
+        ErrorCode.VALIDATION_FAILED,
+        'Đợt giải ngân này bị gián đoạn trước khi nhận PayPal Batch ID. Hãy kiểm tra PayPal Dashboard và nhập Batch ID để đồng bộ, hoặc xác nhận đánh dấu FAILED để giải ngân lại.'
+      );
+    }
+
+    const pp = await paypalService.getBatchPayoutStatus(effectiveBatchId);
     const matchedItem = pp.items.find(
       (it) =>
         (payout.sender_item_id && it.senderItemId === payout.sender_item_id) ||
@@ -2747,6 +2985,7 @@ export const commerceRepository = {
     const upd = await query(
       `UPDATE shop_payouts
        SET status = $2::varchar,
+           paypal_payout_batch_id = COALESCE(NULLIF($6, ''), paypal_payout_batch_id),
            paypal_payout_item_id = COALESCE($3, paypal_payout_item_id),
            note = CASE WHEN $5::text IS NOT NULL THEN $5 ELSE note END,
            paid_at = CASE WHEN $2::varchar = 'SUCCESS' THEN COALESCE(paid_at, NOW()) ELSE NULL END,
@@ -2759,6 +2998,7 @@ export const commerceRepository = {
         matchedItem?.payoutItemId || null,
         JSON.stringify(pp.raw),
         outcome.failureReason,
+        effectiveBatchId,
       ]
     );
 

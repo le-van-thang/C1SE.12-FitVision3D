@@ -496,10 +496,16 @@ export const commerceApi = {
     });
   },
 
-  syncAdminPayoutBatch(payoutId: string) {
+  syncAdminPayoutBatch(
+    payoutId: string,
+    options?: { paypalPayoutBatchId?: string; markFailedIfNotFoundOnPayPal?: boolean }
+  ) {
     return commerceRequest<ShopPayoutBatchRecord>(
       `/admin/payouts/${encodeURIComponent(payoutId)}/sync`,
-      { method: 'POST' }
+      {
+        method: 'POST',
+        body: options ? JSON.stringify(options) : undefined,
+      }
     );
   },
 
