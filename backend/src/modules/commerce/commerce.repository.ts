@@ -333,7 +333,7 @@ function resolveShopSizeSpec(
 ): Record<string, any> {
   if (!shopSizeSpecs || typeof shopSizeSpecs !== 'object') return fallbackSpec;
   const catKey =
-    category === 'tailored' ? 'shirt' : ['shirt', 'polo', 'pants', 'dress'].includes(category) ? category : 'shirt';
+    category === 'blazer' || category === 'tailored' ? 'shirt' : ['shirt', 'polo', 'pants', 'dress'].includes(category) ? category : 'shirt';
   const rows = shopSizeSpecs[catKey];
   if (!Array.isArray(rows)) return fallbackSpec;
   const matched = rows.find((r: any) => String(r?.size || '').toUpperCase() === sizeLabel.toUpperCase());
@@ -1757,7 +1757,34 @@ export const commerceRepository = {
     return { shop, reputation, products, reviews };
   },
 
-  async verifyShopOwnerPasswordForPayoutChange(userId: string, currentPassword?: string) {
+  async verifyShopOwnerPasswordForPayoutChange(userId: string, currentPassword?: string, otpCode?: string) {
+    const userRows = await query<{ password_hash: string; email: string }>(
+      `SELECT password_hash, email FROM users WHERE id = $1 LIMIT 1`,
+      [userId]
+    );
+    const hash = userRows[0]?.password_hash || '';
+    const email = userRows[0]?.email || '';
+
+    if (isGoogleOAuthHash(hash)) {
+      const cleanOtp = String(otpCode || '').trim();
+      if (!/^\d{6}$/.test(cleanOtp)) {
+        throw new AppError(
+          400,
+          ErrorCode.AUTH_OTP_INVALID,
+          'Tài khoản Google: vui lòng bấm "Gửi mã OTP" và nhập mã xác nhận 6 chữ số đã gửi về Email của bạn để đổi Email PayPal.'
+        );
+      }
+      const isOtpValid = emailService.verifyOtp(email, cleanOtp, 'BANK_CHANGE');
+      if (!isOtpValid) {
+        throw new AppError(
+          400,
+          ErrorCode.AUTH_OTP_INVALID,
+          'Mã OTP xác nhận không chính xác hoặc đã hết hạn (5 phút). Vui lòng yêu cầu mã mới.'
+        );
+      }
+      return;
+    }
+
     const cleanPass = String(currentPassword || '');
     if (!cleanPass) {
       throw new AppError(
@@ -1766,11 +1793,6 @@ export const commerceRepository = {
         'Vui lòng nhập mật khẩu đăng nhập hiện tại để xác nhận thay đổi Email PayPal nhận tiền.'
       );
     }
-    const userRows = await query<{ password_hash: string }>(
-      `SELECT password_hash FROM users WHERE id = $1 LIMIT 1`,
-      [userId]
-    );
-    const hash = userRows[0]?.password_hash || '';
     const valid = hash ? await verifyPassword(cleanPass, hash) : false;
     if (!valid) {
       throw new AppError(401, ErrorCode.AUTH_INVALID_CREDENTIALS, 'Mật khẩu xác nhận không chính xác.');
@@ -2128,7 +2150,12 @@ export const commerceRepository = {
     }
   },
 
-  async updateShopPayPalAccount(userId: string, paypalPayoutEmail: string, currentPassword?: string) {
+  async updateShopPayPalAccount(
+    userId: string,
+    paypalPayoutEmail: string,
+    currentPassword?: string,
+    otpCode?: string
+  ) {
     await ensureCommerceTablesAndSeed();
     const shop = await this.ensureShopForUser(userId);
     if (!shop) {
@@ -2138,7 +2165,7 @@ export const commerceRepository = {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Vui lòng nhập Email PayPal hợp lệ.');
     }
-    await this.verifyShopOwnerPasswordForPayoutChange(userId, currentPassword);
+    await this.verifyShopOwnerPasswordForPayoutChange(userId, currentPassword, otpCode);
 
     const rows = await query(
       `UPDATE shops SET paypal_payout_email = $2, updated_at = NOW()
@@ -2985,7 +3012,7 @@ export const commerceRepository = {
         : existing.name_en || nextName;
 
     const nextCategory =
-      ['shirt', 'polo', 'pants', 'dress', 'tailored'].includes(patch.category)
+      ['shirt', 'polo', 'pants', 'dress', 'blazer'].includes(patch.category)
         ? patch.category
         : existing.category;
     const nextGender =

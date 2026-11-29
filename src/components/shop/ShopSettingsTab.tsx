@@ -201,6 +201,7 @@ export const ShopSettingsTab: React.FC<ShopSettingsTabProps> = ({
               isApproved={isApproved}
               isGoogleAccount={isGoogleAccount}
               userEmail={userEmail}
+              onShopUpdated={onShopUpdated}
               onBankUpdated={onBankUpdated}
               onReloadDashboard={onReloadDashboard}
             />

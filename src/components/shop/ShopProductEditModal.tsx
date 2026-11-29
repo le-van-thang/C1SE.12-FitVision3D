@@ -54,7 +54,7 @@ export const ShopProductEditModal: React.FC<ShopProductEditModalProps> = ({
   const { t } = useI18n();
 
   const [name, setName] = useState('');
-  const [category, setCategory] = useState<'shirt' | 'polo' | 'pants' | 'dress' | 'tailored'>('shirt');
+  const [category, setCategory] = useState<'shirt' | 'polo' | 'pants' | 'dress' | 'blazer'>('shirt');
   const [genderTarget, setGenderTarget] = useState<'male' | 'female' | 'unisex'>('male');
   const [price, setPrice] = useState('');
   const [salePrice, setSalePrice] = useState('');
@@ -282,7 +282,7 @@ export const ShopProductEditModal: React.FC<ShopProductEditModalProps> = ({
       genderTarget,
       price: numericPrice,
       salePrice: numericSale,
-      isBespoke,
+      isBespoke: false,
       isHidden,
       fabricMaterial: fabricMaterial.trim(),
       stretchType,
@@ -380,7 +380,7 @@ export const ShopProductEditModal: React.FC<ShopProductEditModalProps> = ({
                 <option value="polo">{t('shopPortal.sizeCatPolo')}</option>
                 <option value="pants">{t('shopPortal.sizeCatPants')}</option>
                 <option value="dress">{t('shopPortal.sizeCatDress')}</option>
-                <option value="tailored">{t('shopPortal.sizeCatTailored')}</option>
+                <option value="blazer">Vest &amp; Blazer</option>
               </select>
             </div>
           </div>

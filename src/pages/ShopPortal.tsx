@@ -241,7 +241,11 @@ export const ShopPortal: React.FC = () => {
   const [profileAddress, setProfileAddress] = useState('');
   const [profilePaypalEmail, setProfilePaypalEmail] = useState('');
   const [paypalCurrentPassword, setPaypalCurrentPassword] = useState('');
+  const [paypalOtpCode, setPaypalOtpCode] = useState('');
+  const [isSendingPaypalOtp, setIsSendingPaypalOtp] = useState(false);
+  const [paypalOtpHint, setPaypalOtpHint] = useState<string | null>(null);
   const [isSavingPaypalEmail, setIsSavingPaypalEmail] = useState(false);
+  const isGoogleShopOwner = (dashboardAuthProvider ?? authProvider) === 'google';
 
   // Resubmission state when shop status is PENDING or REJECTED
   const [isResubmittingProfile, setIsResubmittingProfile] = useState(false);
@@ -401,6 +405,30 @@ export const ShopPortal: React.FC = () => {
     }
   };
 
+  const handleRequestPayPalOtp = async () => {
+    setIsSendingPaypalOtp(true);
+    const res = await commerceApi.requestShopBankOtp();
+    setIsSendingPaypalOtp(false);
+    if (res.success && res.data) {
+      setPaypalOtpHint(
+        res.data.devOtp
+          ? `Đã gửi OTP tới ${res.data.maskedEmail} (Dev OTP: ${res.data.devOtp})`
+          : `Đã gửi mã OTP 6 số tới ${res.data.maskedEmail} (hiệu lực 5 phút).`
+      );
+      showGlobalToast({
+        type: 'success',
+        title: 'Đã gửi mã OTP xác nhận!',
+        message: `Vui lòng kiểm tra email ${res.data.maskedEmail} để nhập mã OTP 6 chữ số.`,
+      });
+    } else {
+      showGlobalToast({
+        type: 'error',
+        title: 'Không thể gửi mã OTP',
+        message: res.error?.message || 'Vui lòng thử lại sau giây lát.',
+      });
+    }
+  };
+
   const handleSavePayPalEmail = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     const cleaned = profilePaypalEmail.trim().toLowerCase();
@@ -412,7 +440,16 @@ export const ShopPortal: React.FC = () => {
       });
       return;
     }
-    if (!paypalCurrentPassword) {
+    if (isGoogleShopOwner) {
+      if (!/^\d{6}$/.test(paypalOtpCode.trim())) {
+        showGlobalToast({
+          type: 'warning',
+          title: 'Cần xác thực mã OTP Email',
+          message: 'Tài khoản Google: vui lòng bấm "Gửi mã OTP" và nhập mã 6 chữ số đã gửi về Email.',
+        });
+        return;
+      }
+    } else if (!paypalCurrentPassword) {
       showGlobalToast({
         type: 'warning',
         title: 'Cần xác thực mật khẩu',
@@ -421,10 +458,16 @@ export const ShopPortal: React.FC = () => {
       return;
     }
     setIsSavingPaypalEmail(true);
-    const res = await commerceApi.updateShopPayPalAccount(cleaned, paypalCurrentPassword);
+    const res = await commerceApi.updateShopPayPalAccount(
+      cleaned,
+      isGoogleShopOwner ? undefined : paypalCurrentPassword,
+      isGoogleShopOwner ? paypalOtpCode.trim() : undefined
+    );
     setIsSavingPaypalEmail(false);
     if (res.success && res.data) {
       setPaypalCurrentPassword('');
+      setPaypalOtpCode('');
+      setPaypalOtpHint(null);
       setProfilePaypalEmail(res.data.paypal_payout_email);
       setShop((prev) => (prev ? { ...prev, paypal_payout_email: res.data!.paypal_payout_email } : prev));
       showGlobalToast({
@@ -922,7 +965,7 @@ export const ShopPortal: React.FC = () => {
                   onClick={openOnboarding}
                   className="w-full py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 text-xs font-bold cursor-pointer transition-colors"
                 >
-                  Đăng ký Mở Tài Khoản Chủ Shop (KYC &amp; Thuế)
+                  Đăng Ký Mở Gian Hàng Shop (Miễn phí · PayPal)
                 </button>
               </>
             )}
@@ -1412,47 +1455,41 @@ export const ShopPortal: React.FC = () => {
                           </p>
                         </div>
                         <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
-                          <p className="text-[11px] text-slate-500">{t('shopPortal.summaryTax')}</p>
-                          <p className="font-bold text-slate-900 mt-1">
-                            {shop.entity_type || 'INDIVIDUAL'} • <span className="font-mono">{shop.tax_code || 'CCCD'}</span>
+                          <p className="text-[11px] text-slate-500">Địa chỉ &amp; Trạng thái</p>
+                          <p className="font-bold text-slate-900 mt-1 truncate" title={shop.shop_address}>
+                            {shop.shop_address || 'Chưa cập nhật địa chỉ'}
                           </p>
-                          <p className="text-[11px] text-emerald-700 font-semibold mt-0.5">{shop.tax_status}</p>
+                          <p
+                            className={`text-[11px] font-semibold mt-0.5 ${
+                              shop.operational_mode === 'VACATION' ? 'text-amber-700' : 'text-emerald-700'
+                            }`}
+                          >
+                            {shop.operational_mode === 'VACATION' ? 'Tạm nghỉ (Vacation)' : 'Đang hoạt động'}
+                          </p>
                         </div>
-                        <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
-                          <p className="text-[11px] text-slate-500">{t('shopPortal.summaryBank')}</p>
-                          {bankAccount ? (
-                            <>
-                              <p className="font-bold text-slate-900 mt-1 truncate">{bankAccount.bank_name}</p>
-                              <p className="text-[11px] font-mono text-slate-600 mt-0.5">
-                                {bankAccount.account_number} ({bankAccount.verification_status})
-                              </p>
-                            </>
-                          ) : (
-                            <p className="text-[11px] text-amber-700 font-semibold mt-1">
-                              {t('shopPortal.summaryBankMissing')}
+                        <div className="p-3.5 rounded-2xl bg-blue-50/70 border border-blue-200 flex flex-col justify-between gap-2">
+                          <div>
+                            <p className="text-[11px] text-slate-500 flex items-center gap-1">
+                              <Wallet size={12} className="text-blue-700" /> Ví PayPal Giải Ngân
                             </p>
-                          )}
-                        </div>
-                      </div>
-                      <div className="p-3.5 rounded-2xl bg-blue-50/70 border border-blue-200 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-700">
-                        <div className="flex items-center gap-2">
-                          <Wallet size={14} className="text-blue-700" />
-                          <span>
-                            Ví PayPal nhận giải ngân:{' '}
                             {shop.paypal_payout_email ? (
-                              <b className="font-mono text-blue-800">{shop.paypal_payout_email}</b>
+                              <p className="font-bold font-mono text-blue-800 mt-1 truncate" title={shop.paypal_payout_email}>
+                                {shop.paypal_payout_email}
+                              </p>
                             ) : (
-                              <b className="text-amber-700">Chưa cấu hình (Vui lòng cài đặt để Admin chuyển tiền)</b>
+                              <p className="text-[11px] text-amber-700 font-semibold mt-1">
+                                Chưa liên kết ví PayPal
+                              </p>
                             )}
-                          </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setActiveTab('PAYOUTS')}
+                            className="self-start px-2.5 py-1 rounded-lg bg-white border border-blue-300 hover:bg-blue-100 text-blue-800 text-[11px] font-bold cursor-pointer"
+                          >
+                            Mở Ví &amp; Đối Soát PayPal →
+                          </button>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => setActiveTab('PAYOUTS')}
-                          className="px-3 py-1 rounded-lg bg-white border border-blue-300 hover:bg-blue-100 text-blue-800 font-bold cursor-pointer"
-                        >
-                          Mở Ví &amp; Đối Soát PayPal →
-                        </button>
                       </div>
                     </div>
                   )}
@@ -2481,16 +2518,39 @@ export const ShopPortal: React.FC = () => {
                         value={profilePaypalEmail}
                         onChange={(e) => setProfilePaypalEmail(e.target.value)}
                         placeholder="Nhập Email PayPal nhận tiền (VD: sb-shop1@personal.example.com)"
-                        className="md:col-span-6 px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-mono outline-none focus:border-blue-600"
+                        className="md:col-span-5 px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-mono outline-none focus:border-blue-600"
                       />
-                      <input
-                        type="password"
-                        required
-                        value={paypalCurrentPassword}
-                        onChange={(e) => setPaypalCurrentPassword(e.target.value)}
-                        placeholder="Mật khẩu đăng nhập hiện tại để xác thực *"
-                        className="md:col-span-4 px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs outline-none focus:border-blue-600"
-                      />
+                      {isGoogleShopOwner ? (
+                        <div className="md:col-span-5 flex items-center gap-2">
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            maxLength={6}
+                            required
+                            value={paypalOtpCode}
+                            onChange={(e) => setPaypalOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                            placeholder="Nhập mã OTP 6 số gửi qua Email *"
+                            className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-mono outline-none focus:border-blue-600"
+                          />
+                          <button
+                            type="button"
+                            disabled={isSendingPaypalOtp}
+                            onClick={() => void handleRequestPayPalOtp()}
+                            className="px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-900 text-xs font-bold whitespace-nowrap cursor-pointer disabled:opacity-60"
+                          >
+                            {isSendingPaypalOtp ? 'Đang gửi...' : 'Gửi mã OTP'}
+                          </button>
+                        </div>
+                      ) : (
+                        <input
+                          type="password"
+                          required
+                          value={paypalCurrentPassword}
+                          onChange={(e) => setPaypalCurrentPassword(e.target.value)}
+                          placeholder="Mật khẩu đăng nhập hiện tại để xác thực *"
+                          className="md:col-span-5 px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs outline-none focus:border-blue-600"
+                        />
+                      )}
                       <button
                         type="submit"
                         disabled={isSavingPaypalEmail}
@@ -2499,6 +2559,11 @@ export const ShopPortal: React.FC = () => {
                         <Save size={14} /> {isSavingPaypalEmail ? 'Đang lưu...' : 'Lưu Email PayPal'}
                       </button>
                     </div>
+                    {isGoogleShopOwner && paypalOtpHint && (
+                      <p className="text-[11px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-xl px-3 py-2">
+                        {paypalOtpHint}
+                      </p>
+                    )}
                   </form>
 
                   {/* 4 Financial KPIs */}

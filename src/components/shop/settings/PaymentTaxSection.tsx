@@ -1,22 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { ShieldCheck, Landmark, CheckCircle2, KeyRound, Mail, Save } from 'lucide-react';
+import { Wallet, ShieldCheck, CheckCircle2, KeyRound, Mail, Save } from 'lucide-react';
 import { commerceApi, type DbShopBankAccount, type DbShopProfile } from '@/services/commerceApi';
 import { showGlobalToast } from '@/components/common/GlobalToastHost';
-import { useI18n } from '@/i18n';
-
-const VIETNAM_BANKS = [
-  { code: 'VCB', name: 'Vietcombank' },
-  { code: 'TCB', name: 'Techcombank' },
-  { code: 'MB', name: 'MB Bank' },
-  { code: 'BIDV', name: 'BIDV' },
-  { code: 'ICB', name: 'VietinBank' },
-  { code: 'ACB', name: 'ACB' },
-  { code: 'VPB', name: 'VPBank' },
-  { code: 'TPB', name: 'TPBank' },
-  { code: 'STB', name: 'Sacombank' },
-  { code: 'VIB', name: 'VIB' },
-  { code: 'MSB', name: 'MSB' },
-];
 
 interface PaymentTaxSectionProps {
   shop: DbShopProfile;
@@ -24,33 +9,30 @@ interface PaymentTaxSectionProps {
   isApproved: boolean;
   isGoogleAccount: boolean;
   userEmail?: string;
-  onBankUpdated: (updated: DbShopBankAccount) => void;
+  onShopUpdated?: (updated: DbShopProfile) => void;
+  onBankUpdated?: (updated: DbShopBankAccount) => void;
   onReloadDashboard: () => Promise<void> | void;
 }
 
 export const PaymentTaxSection: React.FC<PaymentTaxSectionProps> = ({
   shop,
-  bankAccount,
   isApproved,
   isGoogleAccount,
   userEmail,
-  onBankUpdated,
+  onShopUpdated,
   onReloadDashboard,
 }) => {
-  const { t } = useI18n();
-
-  const [bankCode, setBankCode] = useState(bankAccount?.bank_code || VIETNAM_BANKS[0].code);
-  const [bankName, setBankName] = useState(bankAccount?.bank_name || VIETNAM_BANKS[0].name);
-  const [accountNumber, setAccountNumber] = useState(bankAccount?.account_number || '');
-  const [accountHolderName, setAccountHolderName] = useState(
-    bankAccount?.account_holder_name || shop.legal_representative_name || ''
-  );
-  const [verifyPassword, setVerifyPassword] = useState('');
+  const [paypalEmail, setPaypalEmail] = useState(shop.paypal_payout_email || '');
+  const [currentPassword, setCurrentPassword] = useState('');
   const [otpCode, setOtpCode] = useState('');
-  const [otpSentTo, setOtpSentTo] = useState<string | null>(null);
-  const [isSendingOtp, setIsSendingOtp] = useState(false);
+  const [otpSentInfo, setOtpSentInfo] = useState<string | null>(null);
   const [otpCooldown, setOtpCooldown] = useState(0);
-  const [isSaving, setIsSaving] = useState(false);
+  const [sendingOtp, setSendingOtp] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    setPaypalEmail(shop.paypal_payout_email || '');
+  }, [shop.paypal_payout_email]);
 
   useEffect(() => {
     if (otpCooldown <= 0) return;
@@ -60,266 +42,221 @@ export const PaymentTaxSection: React.FC<PaymentTaxSectionProps> = ({
     return () => window.clearInterval(timer);
   }, [otpCooldown]);
 
-  useEffect(() => {
-    if (bankAccount) {
-      setBankCode(bankAccount.bank_code || VIETNAM_BANKS[0].code);
-      setBankName(bankAccount.bank_name || VIETNAM_BANKS[0].name);
-      setAccountNumber(bankAccount.account_number || '');
-      setAccountHolderName(bankAccount.account_holder_name || '');
-    }
-  }, [bankAccount]);
-
-  const handleRequestBankOtp = async () => {
-    if (isSendingOtp || otpCooldown > 0) return;
-    setIsSendingOtp(true);
+  const handleRequestOtp = async () => {
+    if (!isApproved || sendingOtp || otpCooldown > 0) return;
+    setSendingOtp(true);
     const res = await commerceApi.requestShopBankOtp();
-    setIsSendingOtp(false);
+    setSendingOtp(false);
     if (res.success && res.data) {
-      setOtpSentTo(res.data.maskedEmail);
       setOtpCooldown(60);
+      setOtpSentInfo(
+        res.data.devOtp
+          ? `Đã gửi OTP tới ${res.data.maskedEmail} (Dev OTP: ${res.data.devOtp})`
+          : `Đã gửi mã OTP 6 chữ số tới ${res.data.maskedEmail} (hiệu lực 5 phút).`
+      );
       showGlobalToast({
-        type: 'info',
-        title: t('shopSettings.bankOtpSentTitle'),
-        message: res.data.devOtp
-          ? `${t('shopSettings.bankOtpSentMsg')} (DEV OTP: ${res.data.devOtp})`
-          : `${res.data.maskedEmail} — ${t('shopSettings.bankOtpSentMsg')}`,
+        type: 'success',
+        title: 'Đã gửi mã OTP xác nhận!',
+        message: `Vui lòng kiểm tra hộp thư ${res.data.maskedEmail}.`,
       });
     } else {
       showGlobalToast({
         type: 'error',
-        title: t('shopSettings.bankOtpSendFailedTitle'),
-        message: res.error?.message || '',
+        title: 'Không thể gửi mã OTP',
+        message: res.error?.message || 'Vui lòng thử lại sau giây lát.',
       });
     }
   };
 
-  const handleSaveBank = async (e: React.FormEvent) => {
+  const handleSavePayPal = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isGoogleAccount) {
-      if (!/^\d{6}$/.test(otpCode.trim())) {
-        showGlobalToast({
-          type: 'warning',
-          title: t('shopSettings.bankOtpRequiredTitle'),
-          message: '',
-        });
-        return;
-      }
-    } else if (!verifyPassword.trim()) {
+    if (!isApproved) return;
+    const cleaned = paypalEmail.trim().toLowerCase();
+    if (!cleaned || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleaned)) {
       showGlobalToast({
         type: 'warning',
-        title: t('shopSettings.bankPasswordRequiredTitle'),
-        message: '',
+        title: 'Email PayPal không hợp lệ',
+        message: 'Vui lòng nhập đúng định dạng email tài khoản PayPal nhận giải ngân.',
       });
       return;
     }
 
-    setIsSaving(true);
-    const res = await commerceApi.updateShopBankAccount({
-      bankCode,
-      bankName,
-      accountNumber: accountNumber.trim(),
-      accountHolderName: accountHolderName.trim(),
-      ...(isGoogleAccount
-        ? { otpCode: otpCode.trim() }
-        : { currentPassword: verifyPassword }),
-    });
-    setIsSaving(false);
+    if (isGoogleAccount) {
+      if (!/^\d{6}$/.test(otpCode.trim())) {
+        showGlobalToast({
+          type: 'warning',
+          title: 'Cần xác thực mã OTP Email',
+          message: 'Tài khoản Google: vui lòng bấm "Gửi mã OTP" và nhập mã 6 chữ số.',
+        });
+        return;
+      }
+    } else if (!currentPassword) {
+      showGlobalToast({
+        type: 'warning',
+        title: 'Cần xác thực mật khẩu',
+        message: 'Vui lòng nhập mật khẩu đăng nhập hiện tại để bảo vệ ví PayPal.',
+      });
+      return;
+    }
+
+    setSaving(true);
+    const res = await commerceApi.updateShopPayPalAccount(
+      cleaned,
+      isGoogleAccount ? undefined : currentPassword,
+      isGoogleAccount ? otpCode.trim() : undefined
+    );
+    setSaving(false);
 
     if (res.success && res.data) {
-      onBankUpdated(res.data);
-      setVerifyPassword('');
+      setCurrentPassword('');
       setOtpCode('');
-      setOtpSentTo(null);
+      setOtpSentInfo(null);
+      onShopUpdated?.({ ...shop, paypal_payout_email: res.data.paypal_payout_email });
       showGlobalToast({
         type: 'success',
-        title: t('shopSettings.bankUpdatedTitle'),
-        message: `${t('shopSettings.bankUpdatedMsg')} (${Math.round(res.data.name_match_score)}%)`,
+        title: 'Đã lưu Email PayPal giải ngân!',
+        message: `Admin sẽ chuyển tiền đối soát qua PayPal về ví ${res.data.paypal_payout_email}.`,
       });
       void onReloadDashboard();
     } else {
       showGlobalToast({
         type: 'error',
-        title: t('shopSettings.bankUpdateFailedTitle'),
-        message: res.error?.message || '',
+        title: 'Không thể cập nhật ví PayPal',
+        message: res.error?.message || 'Vui lòng thử lại.',
       });
     }
   };
 
   return (
     <div className="space-y-5">
-      <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-3.5">
+      <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-2xs space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-sm font-black text-slate-950 flex items-center gap-1.5">
-              <ShieldCheck size={16} className="text-emerald-600" /> {t('shopSettings.sec4TaxTitle')}
+              <ShieldCheck size={16} className="text-blue-600" /> Chính Sách Giải Ngân PayPal Marketplace
             </h3>
-            <p className="text-xs text-slate-500 mt-0.5">{t('shopSettings.sec4TaxDesc')}</p>
+            <p className="text-xs text-slate-500 mt-0.5">
+              FitVision 3D sử dụng cơ chế ký quỹ PayPal Escrow — không yêu cầu MST hay giấy phép hộ kinh doanh.
+            </p>
           </div>
-          <span className="px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold">
-            {shop.tax_status || 'VERIFIED'}
+          <span
+            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold border ${
+              shop.paypal_payout_email
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                : 'bg-amber-50 text-amber-800 border-amber-200'
+            }`}
+          >
+            <CheckCircle2 size={12} />
+            {shop.paypal_payout_email ? 'Đã liên kết ví PayPal' : 'Chưa liên kết ví PayPal'}
           </span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3.5 text-xs">
-          <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-            <p className="text-[11px] text-slate-500">{t('shopSettings.entityTypeLabel')}</p>
-            <p className="font-bold text-slate-900 mt-0.5">{shop.entity_type || 'INDIVIDUAL'}</p>
-          </div>
-          <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-            <p className="text-[11px] text-slate-500">{t('shopSettings.taxCodeLabel')}</p>
-            <p className="font-bold font-mono tabular-nums text-slate-900 mt-0.5">
-              {shop.tax_code || t('shopSettings.taxCodeFallback')}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+          <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
+            <p className="text-[11px] text-slate-500">Email PayPal hiện tại</p>
+            <p className="font-mono font-bold text-slate-900 mt-1 truncate">
+              {shop.paypal_payout_email || 'Chưa cấu hình'}
             </p>
           </div>
-          <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-            <p className="text-[11px] text-slate-500">{t('shopSettings.legalRepLabel')}</p>
-            <p className="font-bold text-slate-900 mt-0.5">
-              {shop.legal_representative_name || t('shopSettings.notUpdated')}
-            </p>
-          </div>
-          <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-            <p className="text-[11px] text-slate-500">{t('shopSettings.cccdLabel')}</p>
-            <p className="font-bold font-mono tabular-nums text-slate-900 mt-0.5">
-              {shop.national_id_last4 ? `••••••••${shop.national_id_last4}` : t('shopSettings.notSaved')}
-            </p>
-          </div>
-          <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 sm:col-span-2">
-            <p className="text-[11px] text-slate-500">{t('shopSettings.licenseLabel')}</p>
-            <p className="font-bold font-mono tabular-nums text-slate-900 mt-0.5">
-              {shop.business_license_no || t('shopSettings.licenseFallback')}
+          <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
+            <p className="text-[11px] text-slate-500">Phương thức xác thực bảo mật</p>
+            <p className="font-bold text-slate-900 mt-1">
+              {isGoogleAccount
+                ? `OTP 6 chữ số qua Email (${userEmail || 'Google'})`
+                : 'Mật khẩu tài khoản Chủ Shop'}
             </p>
           </div>
         </div>
       </div>
 
-      <form onSubmit={handleSaveBank} className="bg-white rounded-2xl border border-slate-200 p-6 space-y-5">
-        <div className="border-b border-slate-100 pb-3.5">
+      <form
+        onSubmit={handleSavePayPal}
+        className="bg-white rounded-3xl border border-slate-200 p-6 shadow-2xs space-y-4"
+      >
+        <div>
           <h3 className="text-sm font-black text-slate-950 flex items-center gap-1.5">
-            <Landmark size={16} /> {t('shopSettings.sec4BankTitle')}
+            <Wallet size={16} className="text-[#003087]" /> Cập Nhật Email PayPal Nhận Tiền
           </h3>
-          <p className="text-xs text-slate-500 mt-0.5">{t('shopSettings.sec4BankDesc')}</p>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Admin FitVision 3D sẽ chuyển USD qua PayPal Payouts API trực tiếp vào địa chỉ email này khi đơn đủ điều kiện.
+          </p>
         </div>
 
-        {bankAccount && (
-          <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="flex items-center gap-2 text-emerald-950">
-              <CheckCircle2 size={15} className="text-emerald-600 shrink-0" />
-              <span>
-                {t('shopSettings.bankCurrentPrefix')} <b>{bankAccount.bank_name}</b> • {t('shopSettings.bankAccShort')}{' '}
-                <b className="font-mono tabular-nums">{bankAccount.account_number}</b> —{' '}
-                <b>{bankAccount.account_holder_name}</b>
-              </span>
+        <div>
+          <label className="text-[11px] font-bold text-slate-800 block mb-1.5">
+            Email PayPal nhận giải ngân *
+          </label>
+          <input
+            type="email"
+            required
+            disabled={!isApproved}
+            value={paypalEmail}
+            onChange={(e) => setPaypalEmail(e.target.value)}
+            placeholder="VD: sb-shop1@personal.example.com"
+            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-mono text-slate-950 outline-none focus:border-blue-600 disabled:bg-slate-100"
+          />
+        </div>
+
+        {isGoogleAccount ? (
+          <div className="space-y-2">
+            <label className="text-[11px] font-bold text-slate-800 flex items-center gap-1">
+              <Mail size={12} /> Mã OTP xác nhận 6 chữ số (Tài khoản Google) *
+            </label>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                required
+                disabled={!isApproved}
+                value={otpCode}
+                onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                placeholder="Nhập 6 chữ số OTP đã gửi về Email"
+                className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-mono text-slate-950 outline-none focus:border-blue-600 disabled:bg-slate-100"
+              />
+              <button
+                type="button"
+                disabled={!isApproved || sendingOtp || otpCooldown > 0}
+                onClick={() => void handleRequestOtp()}
+                className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-900 text-xs font-bold cursor-pointer disabled:opacity-60 whitespace-nowrap"
+              >
+                {sendingOtp
+                  ? 'Đang gửi...'
+                  : otpCooldown > 0
+                    ? `Gửi lại (${otpCooldown}s)`
+                    : 'Gửi mã OTP'}
+              </button>
             </div>
-            <span className="text-[11px] font-mono font-bold text-emerald-800">
-              {bankAccount.verification_status} ({Math.round(bankAccount.name_match_score || 0)}%)
-            </span>
+            {otpSentInfo && (
+              <p className="text-[11px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-xl px-3 py-2">
+                {otpSentInfo}
+              </p>
+            )}
+          </div>
+        ) : (
+          <div>
+            <label className="text-[11px] font-bold text-slate-800 flex items-center gap-1 mb-1.5">
+              <KeyRound size={12} /> Mật khẩu đăng nhập hiện tại để xác thực *
+            </label>
+            <input
+              type="password"
+              required
+              disabled={!isApproved}
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              placeholder="Nhập mật khẩu tài khoản Shop"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs text-slate-950 outline-none focus:border-blue-600 disabled:bg-slate-100"
+            />
           </div>
         )}
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <label className="text-xs font-bold text-slate-800 block mb-1.5">{t('shopSettings.bankSelectLabel')}</label>
-            <select
-              value={bankCode}
-              onChange={(e) => {
-                const code = e.target.value;
-                setBankCode(code);
-                const found = VIETNAM_BANKS.find((b) => b.code === code);
-                if (found) setBankName(found.name);
-              }}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-900 outline-none focus:border-slate-950"
-            >
-              {VIETNAM_BANKS.map((b) => (
-                <option key={b.code} value={b.code}>
-                  {b.code} — {b.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="text-xs font-bold text-slate-800 block mb-1.5">{t('shopSettings.bankNumberLabel')}</label>
-            <input
-              required
-              value={accountNumber}
-              onChange={(e) => setAccountNumber(e.target.value)}
-              placeholder="19036888999011"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-mono tabular-nums text-slate-950 outline-none focus:border-slate-950"
-            />
-          </div>
-
-          <div>
-            <label className="text-xs font-bold text-slate-800 block mb-1.5">{t('shopSettings.bankHolderLabel')}</label>
-            <input
-              required
-              value={accountHolderName}
-              onChange={(e) => setAccountHolderName(e.target.value)}
-              placeholder="NGUYEN VAN A"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-semibold uppercase text-slate-950 outline-none focus:border-slate-950"
-            />
-          </div>
-
-          {isGoogleAccount ? (
-            <div>
-              <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5 mb-1.5">
-                <Mail size={13} className="text-blue-600" />
-                {t('shopSettings.bankOtpLabel')}
-              </label>
-              <div className="flex items-center gap-2">
-                <input
-                  required
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={6}
-                  value={otpCode}
-                  onChange={(e) => setOtpCode(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))}
-                  placeholder={t('shopSettings.bankOtpPlaceholder')}
-                  className="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl border border-blue-300 bg-blue-50/40 text-xs font-mono tracking-widest text-slate-950 outline-none focus:border-slate-950"
-                />
-                <button
-                  type="button"
-                  disabled={isSendingOtp || otpCooldown > 0 || !isApproved}
-                  onClick={() => void handleRequestBankOtp()}
-                  className="px-3.5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors"
-                >
-                  {isSendingOtp
-                    ? t('shopSettings.bankSendingOtpBtn')
-                    : otpCooldown > 0
-                      ? `${otpCooldown}s`
-                      : t('shopSettings.bankSendOtpBtn')}
-                </button>
-              </div>
-              {otpSentTo && (
-                <p className="text-[11px] text-blue-700 font-medium mt-1">
-                  {otpSentTo} {userEmail ? '' : ''}
-                </p>
-              )}
-            </div>
-          ) : (
-            <div>
-              <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5 mb-1.5">
-                <KeyRound size={13} className="text-amber-600" /> {t('shopSettings.bankPasswordLabel')}
-              </label>
-              <input
-                required
-                type="password"
-                autoComplete="current-password"
-                value={verifyPassword}
-                onChange={(e) => setVerifyPassword(e.target.value)}
-                placeholder={t('shopSettings.bankPasswordPlaceholder')}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-amber-300 bg-amber-50/40 text-xs text-slate-950 outline-none focus:border-slate-950"
-              />
-            </div>
-          )}
-        </div>
-
-        <div className="flex justify-end pt-2 border-t border-slate-100">
+        <div className="flex justify-end">
           <button
             type="submit"
-            disabled={isSaving || !isApproved}
-            className="px-5 py-2.5 rounded-xl bg-[#14171C] hover:bg-slate-800 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
+            disabled={!isApproved || saving}
+            className="px-5 py-2.5 rounded-xl bg-[#003087] hover:bg-[#002366] disabled:opacity-60 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
           >
-            <Save size={14} /> {isSaving ? t('shopSettings.savingBankBtn') : t('shopSettings.saveBankBtn')}
+            <Save size={14} /> {saving ? 'Đang lưu...' : 'Lưu Email PayPal'}
           </button>
         </div>
       </form>

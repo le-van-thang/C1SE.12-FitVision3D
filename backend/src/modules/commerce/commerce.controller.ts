@@ -264,7 +264,8 @@ export const commerceController = {
       const updated = await commerceRepository.updateShopPayPalAccount(
         userId,
         String(req.body?.paypalPayoutEmail || ''),
-        req.body?.currentPassword !== undefined ? String(req.body.currentPassword) : undefined
+        req.body?.currentPassword !== undefined ? String(req.body.currentPassword) : undefined,
+        req.body?.otpCode !== undefined ? String(req.body.otpCode) : undefined
       );
       sendSuccess(res, updated);
     } catch (err) {

@@ -471,12 +471,12 @@ export const commerceApi = {
     return commerceRequest<ShopPayoutLedgerResponse>('/shop/payouts');
   },
 
-  updateShopPayPalAccount(paypalPayoutEmail: string, currentPassword: string) {
+  updateShopPayPalAccount(paypalPayoutEmail: string, currentPassword?: string, otpCode?: string) {
     return commerceRequest<{ id: string; shop_name: string; paypal_payout_email: string }>(
       '/shop/paypal-account',
       {
         method: 'PUT',
-        body: JSON.stringify({ paypalPayoutEmail, currentPassword }),
+        body: JSON.stringify({ paypalPayoutEmail, currentPassword, otpCode }),
       }
     );
   },
@@ -598,7 +598,7 @@ export const commerceApi = {
       isHidden?: boolean;
       salePrice?: number | null;
       name?: string;
-      category?: 'shirt' | 'polo' | 'pants' | 'dress' | 'tailored';
+      category?: 'shirt' | 'polo' | 'pants' | 'dress' | 'blazer';
       genderTarget?: 'male' | 'female' | 'unisex';
       price?: number;
       isBespoke?: boolean;
