@@ -23,13 +23,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 
-# Khóa pip/setuptools/numpy tương thích với smplx & mmpose
-RUN pip install --no-cache-dir "pip<24.1" "setuptools==65.5.1" "wheel" "cython<3.0.0" "numpy==1.23.5"
+# Khóa pip/setuptools/numpy/typing-extensions tương thích với smplx & mmpose
+RUN pip install --no-cache-dir "pip<24.1" "setuptools==65.5.1" "wheel" "cython<3.0.0" "numpy==1.23.5" "typing-extensions==4.9.0"
 
-# PyTorch 2.0.1 CPU + MMCV-full 1.7.1 CPU
-RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu \
+# PyTorch 2.0.1 CPU + MMCV-full 1.7.2 CPU (dùng --extra-index-url để giữ PyPI cho dependency)
+RUN pip install --no-cache-dir --extra-index-url https://download.pytorch.org/whl/cpu \
     torch==2.0.1+cpu torchvision==0.15.2+cpu \
-    && pip install --no-cache-dir mmcv-full==1.7.1 -f https://download.openmmlab.com/mmcv/dist/cpu/torch2.0.0/index.html
+    && pip install --no-cache-dir https://download.openmmlab.com/mmcv/dist/cpu/torch2.0.0/mmcv_full-1.7.2-cp310-cp310-manylinux1_x86_64.whl
 
 # Thư viện Python cho AI Worker & FastAPI
 COPY requirements.txt /app/requirements.txt
