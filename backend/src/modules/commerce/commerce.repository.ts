@@ -13,6 +13,7 @@ import {
   computeSubOrderShippingFee,
   convertVndToUsd,
   evaluateOrderPayoutEligibility as evaluateEligibilityPure,
+  extractPayPalCaptureIdFromWebhookEvent,
   extractPayPalErrorReason,
   resolvePayPalPayoutItemOutcome,
 } from './payout.helpers.js';
@@ -1235,6 +1236,35 @@ export const commerceRepository = {
       }
     }
 
+    if (eventType === 'PAYMENT.CAPTURE.REFUNDED' || eventType === 'PAYMENT.CAPTURE.REVERSED') {
+      const captureId = extractPayPalCaptureIdFromWebhookEvent(eventType, resource);
+      if (captureId) {
+        const affected = await query<{ id: string; payout_status: string | null }>(
+          `UPDATE orders
+           SET payment_status = 'refunded',
+               payout_status = CASE
+                 WHEN COALESCE(payout_status, 'PENDING_DELIVERY') IN ('PAID_OUT', 'PROCESSING') THEN payout_status
+                 ELSE 'EXCLUDED'
+               END,
+               updated_at = NOW()
+           WHERE paypal_capture_id = $1 AND payment_status <> 'refunded'
+           RETURNING id, payout_status`,
+          [captureId]
+        );
+        const alreadyDisbursedIds = affected
+          .filter((o) => ['PAID_OUT', 'PROCESSING'].includes(String(o.payout_status || '')))
+          .map((o) => o.id);
+        if (alreadyDisbursedIds.length > 0) {
+          await query(
+            `INSERT INTO system_audit_logs (user_id, action_type, execution_time_ms, zero_retention_flag, ip_address_hash, created_at)
+             VALUES (NULL, $1, 0, true, 'paypal-webhook', NOW())`,
+            [`PAYPAL_CAPTURE_REVERSED_AFTER_PAYOUT:${alreadyDisbursedIds.join(',')}`.slice(0, 120)]
+          ).catch(() => undefined);
+        }
+        return { handled: true, eventType, captureId, updatedOrdersCount: affected.length };
+      }
+    }
+
     const FAILED_OR_PENDING_PAYOUT_EVENTS: Record<string, string> = {
       'PAYMENT.PAYOUTS-ITEM.SUCCEEDED': 'SUCCESS',
       'PAYMENT.PAYOUTS-ITEM.FAILED': 'FAILED',
@@ -1617,20 +1647,32 @@ export const commerceRepository = {
   },
 
   async verifyShopOwnerPasswordForPayoutChange(userId: string, currentPassword?: string) {
-    const cleanPass = String(currentPassword || '');
-    if (!cleanPass) {
+    const cleanInput = String(currentPassword || '').trim();
+    if (!cleanInput) {
       throw new AppError(
         400,
         ErrorCode.VALIDATION_FAILED,
-        'Vui lòng nhập mật khẩu đăng nhập hiện tại để xác nhận thay đổi Email PayPal nhận tiền.'
+        'Vui lòng nhập mật khẩu đăng nhập hiện tại (hoặc Email tài khoản nếu đăng nhập Google) để xác nhận thay đổi.'
       );
     }
-    const userRows = await query<{ password_hash: string }>(
-      `SELECT password_hash FROM users WHERE id = $1 LIMIT 1`,
+    const userRows = await query<{ email: string; password_hash: string }>(
+      `SELECT email, password_hash FROM users WHERE id = $1 LIMIT 1`,
       [userId]
     );
-    const hash = userRows[0]?.password_hash || '';
-    const valid = hash ? await verifyPassword(cleanPass, hash) : false;
+    const userRow = userRows[0];
+    const hash = userRow?.password_hash || '';
+    const isGoogleOnlyAccount = hash.startsWith('$2a$12$google_oauth_no_direct_password_');
+    if (isGoogleOnlyAccount) {
+      if (cleanInput.toLowerCase() !== String(userRow?.email || '').trim().toLowerCase()) {
+        throw new AppError(
+          401,
+          ErrorCode.AUTH_INVALID_CREDENTIALS,
+          'Tài khoản Google chưa đặt mật khẩu: vui lòng nhập đúng Email đăng nhập của bạn để xác thực.'
+        );
+      }
+      return;
+    }
+    const valid = hash ? await verifyPassword(cleanInput, hash) : false;
     if (!valid) {
       throw new AppError(401, ErrorCode.AUTH_INVALID_CREDENTIALS, 'Mật khẩu xác nhận không chính xác.');
     }
@@ -2280,15 +2322,52 @@ export const commerceRepository = {
     };
   },
 
-  async syncAdminPayoutStatus(payoutId: string) {
+  async syncAdminPayoutStatus(
+    payoutId: string,
+    options?: { paypalPayoutBatchId?: string; markFailedIfNotFoundOnPayPal?: boolean }
+  ) {
     await ensureCommerceTablesAndSeed();
     const rows = await query<any>(`SELECT * FROM shop_payouts WHERE id = $1 LIMIT 1`, [payoutId]);
     const payout = rows[0];
-    if (!payout || !payout.paypal_payout_batch_id) {
+    if (!payout) {
       throw new AppError(404, ErrorCode.RESOURCE_NOT_FOUND, 'Không tìm thấy đợt giải ngân PayPal.');
     }
 
-    const pp = await paypalService.getBatchPayoutStatus(payout.paypal_payout_batch_id);
+    const providedBatchId = String(options?.paypalPayoutBatchId || '').trim();
+    const effectiveBatchId = String(payout.paypal_payout_batch_id || providedBatchId).trim();
+
+    // Recovery path when createBatchPayout timed out before PayPal Batch ID was saved
+    if (!effectiveBatchId) {
+      if (options?.markFailedIfNotFoundOnPayPal) {
+        if (payout.status === 'SUCCESS') {
+          throw new AppError(409, ErrorCode.VALIDATION_FAILED, 'Đợt giải ngân đã thành công, không thể đánh dấu thất bại.');
+        }
+        const updFailed = await query(
+          `UPDATE shop_payouts
+           SET status = 'FAILED'::varchar,
+               note = CONCAT(COALESCE(note, ''), ' | [ADMIN_RECOVERY] Đã xác nhận chưa có giao dịch trên PayPal.')
+           WHERE id = $1
+           RETURNING *`,
+          [payoutId]
+        );
+        const orderIds = Array.isArray(payout.order_ids) ? payout.order_ids.map(String) : [];
+        if (orderIds.length > 0) {
+          await query(
+            `UPDATE orders SET payout_status = 'READY_FOR_PAYOUT', updated_at = NOW()
+             WHERE id = ANY($1::varchar[]) AND payout_status = 'PROCESSING'`,
+            [orderIds]
+          );
+        }
+        return updFailed[0];
+      }
+      throw new AppError(
+        409,
+        ErrorCode.VALIDATION_FAILED,
+        'Đợt giải ngân này bị gián đoạn trước khi nhận PayPal Batch ID. Hãy kiểm tra PayPal Dashboard và nhập Batch ID để đồng bộ, hoặc xác nhận đánh dấu FAILED để giải ngân lại.'
+      );
+    }
+
+    const pp = await paypalService.getBatchPayoutStatus(effectiveBatchId);
     const matchedItem = pp.items.find(
       (it) =>
         (payout.sender_item_id && it.senderItemId === payout.sender_item_id) ||
@@ -2305,6 +2384,7 @@ export const commerceRepository = {
     const upd = await query(
       `UPDATE shop_payouts
        SET status = $2::varchar,
+           paypal_payout_batch_id = COALESCE(NULLIF($6, ''), paypal_payout_batch_id),
            paypal_payout_item_id = COALESCE($3, paypal_payout_item_id),
            note = CASE WHEN $5::text IS NOT NULL THEN $5 ELSE note END,
            paid_at = CASE WHEN $2::varchar = 'SUCCESS' THEN COALESCE(paid_at, NOW()) ELSE NULL END,
@@ -2317,6 +2397,7 @@ export const commerceRepository = {
         matchedItem?.payoutItemId || null,
         JSON.stringify(pp.raw),
         outcome.failureReason,
+        effectiveBatchId,
       ]
     );
 

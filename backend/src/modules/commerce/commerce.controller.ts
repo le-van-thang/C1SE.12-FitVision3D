@@ -295,7 +295,12 @@ export const commerceController = {
   async syncAdminPayoutBatch(req: Request, res: Response, next: NextFunction) {
     try {
       const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
-      const updated = await commerceRepository.syncAdminPayoutStatus(id);
+      const b = req.body || {};
+      const updated = await commerceRepository.syncAdminPayoutStatus(id, {
+        paypalPayoutBatchId:
+          b.paypalPayoutBatchId !== undefined ? String(b.paypalPayoutBatchId) : undefined,
+        markFailedIfNotFoundOnPayPal: Boolean(b.markFailedIfNotFoundOnPayPal),
+      });
       sendSuccess(res, updated);
     } catch (err) {
       next(err);

@@ -351,10 +351,13 @@ export const AdminPortal: React.FC = () => {
     }
   };
 
-  const handleSyncBatchStatus = async (payoutId: string) => {
+  const handleSyncBatchStatus = async (
+    payoutId: string,
+    options?: { paypalPayoutBatchId?: string; markFailedIfNotFoundOnPayPal?: boolean }
+  ) => {
     setSyncingBatchId(payoutId);
     try {
-      const res = await commerceApi.syncAdminPayoutBatch(payoutId);
+      const res = await commerceApi.syncAdminPayoutBatch(payoutId, options);
       if (res.success && res.data) {
         showToast('success', `Đã đồng bộ trạng thái PayPal Batch #${payoutId}: ${res.data.status || 'OK'}`);
         void fetchLiveData(true);
@@ -363,6 +366,21 @@ export const AdminPortal: React.FC = () => {
       }
     } finally {
       setSyncingBatchId(null);
+    }
+  };
+
+  const handleRecoverStuckPayout = async (payoutId: string) => {
+    const batchIdInput = window.prompt(
+      'Đợt giải ngân này bị gián đoạn trước khi nhận PayPal Batch ID.\n\n• Nếu trên PayPal Dashboard ĐÃ CÓ lô này, hãy dán PayPal Batch ID vào đây.\n• Nếu KHÔNG CÓ trên PayPal và muốn đánh dấu FAILED để giải ngân lại, hãy để trống và bấm OK.'
+    );
+    if (batchIdInput === null) return;
+    const trimmed = batchIdInput.trim();
+    if (trimmed) {
+      await handleSyncBatchStatus(payoutId, { paypalPayoutBatchId: trimmed });
+      return;
+    }
+    if (window.confirm('Xác nhận đã kiểm tra PayPal Dashboard không có giao dịch này và chuyển lô về FAILED để giải ngân lại?')) {
+      await handleSyncBatchStatus(payoutId, { markFailedIfNotFoundOnPayPal: true });
     }
   };
 
@@ -1122,16 +1140,27 @@ export const AdminPortal: React.FC = () => {
                                   {b.status}
                                 </span>
                               </td>
-                              <td className="py-3 px-4 text-right">
-                                <button
-                                  type="button"
-                                  disabled={syncingBatchId === b.id}
-                                  onClick={() => void handleSyncBatchStatus(b.id)}
-                                  className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer"
-                                >
-                                {syncingBatchId === b.id ? 'Đang kiểm tra...' : 'Đồng bộ PayPal'}
-                              </button>
-                            </td>
+                              <td className="py-3 px-4 text-right space-x-1.5">
+                                {b.status === 'PROCESSING' && !b.paypal_payout_batch_id ? (
+                                  <button
+                                    type="button"
+                                    disabled={syncingBatchId === b.id}
+                                    onClick={() => void handleRecoverStuckPayout(b.id)}
+                                    className="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 text-[11px] font-bold cursor-pointer"
+                                  >
+                                    {syncingBatchId === b.id ? 'Đang xử lý...' : 'Gỡ kẹt Timeout'}
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    disabled={syncingBatchId === b.id}
+                                    onClick={() => void handleSyncBatchStatus(b.id)}
+                                    className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer"
+                                  >
+                                    {syncingBatchId === b.id ? 'Đang kiểm tra...' : 'Đồng bộ PayPal'}
+                                  </button>
+                                )}
+                              </td>
                           </tr>
                           );
                         })
