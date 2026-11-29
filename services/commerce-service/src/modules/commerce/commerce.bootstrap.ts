@@ -514,8 +514,11 @@ export async function ensureCommerceTablesAndSeed(): Promise<void> {
         );
       `);
 
-      // Seed demo products & shops ONLY in non-production when explicitly enabled, and never overwrite Admin status locks
-      if (!env.isProduction && process.env.ENABLE_DEMO_SEED !== 'false') {
+      // Seed demo products & shops in non-production by default, or in production when ENABLE_DEMO_SEED=true
+      const shouldSeedDemo =
+        process.env.ENABLE_DEMO_SEED === 'true' ||
+        (!env.isProduction && process.env.ENABLE_DEMO_SEED !== 'false');
+      if (shouldSeedDemo) {
         for (const p of SEED_PRODUCTS) {
           await query(
             `INSERT INTO products (

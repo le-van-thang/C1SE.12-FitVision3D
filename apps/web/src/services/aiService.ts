@@ -49,8 +49,7 @@ export interface AiMeasurementResponse {
   is_live_backend?: boolean;
 }
 
-const DIRECT_AI_ENDPOINTS = [
-  "/api/v1/measure",
+const LOCAL_DIRECT_AI_ENDPOINTS = [
   "http://127.0.0.1:8000/api/v1/measure",
   "http://localhost:8000/api/v1/measure",
 ];
@@ -200,7 +199,7 @@ async function runViaAsyncGatewayQueue(params: {
   }
 
   const pollUrl = submitJson.data.pollUrl || `/api/v1/measurements/jobs/${submitJson.data.jobId}`;
-  const deadlineMs = Date.now() + 65_000;
+  const deadlineMs = Date.now() + 185_000;
 
   while (Date.now() < deadlineMs) {
     await sleep(750);
@@ -234,46 +233,61 @@ export async function runAiMeasurement(params: {
 }): Promise<AiMeasurementResponse> {
   let lastError: unknown = null;
   const maxRetries = 2;
+  const isLocalBrowser =
+    typeof window !== "undefined" &&
+    (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
 
   for (let attempt = 1; attempt <= maxRetries; attempt++) {
+    let gatewayUnreachable = false;
     try {
       const queued = await runViaAsyncGatewayQueue(params);
       if (queued) return queued;
+      gatewayUnreachable = true;
+      lastError = new Error("Dịch vụ đo 3D hiện chưa sẵn sàng qua Gateway (HTTP 404/502/503).");
     } catch (err) {
-      if (err instanceof Error && err.message.startsWith("Dữ liệu ảnh hoặc thông số chưa hợp lệ")) {
+      // Surface real validation, AI worker failure, or timeout errors instead of masking them behind direct-worker fallbacks
+      if (
+        err instanceof Error &&
+        (err.message.startsWith("Dữ liệu ảnh hoặc thông số chưa hợp lệ") ||
+          err.message.includes("Quá thời gian chờ AI Worker") ||
+          err.message.includes("SMPLer-X") ||
+          err.message.includes("AI Worker"))
+      ) {
         throw err;
       }
       lastError = err;
     }
 
-    for (const endpoint of DIRECT_AI_ENDPOINTS) {
-      try {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 30000);
+    if (gatewayUnreachable && isLocalBrowser) {
+      for (const endpoint of LOCAL_DIRECT_AI_ENDPOINTS) {
+        try {
+          const controller = new AbortController();
+          const timeoutId = setTimeout(() => controller.abort(), 30000);
 
-        const res = await fetch(endpoint, {
-          method: "POST",
-          body: buildMeasureFormData(params),
-          signal: controller.signal,
-        });
-        clearTimeout(timeoutId);
+          const res = await fetch(endpoint, {
+            method: "POST",
+            body: buildMeasureFormData(params),
+            signal: controller.signal,
+          });
+          clearTimeout(timeoutId);
 
-        if (res.ok) {
-          const data = await res.json();
-          return normalizeAiWorkerPayload(data, params);
-        } else {
-          const errText = await res.text().catch(() => `HTTP ${res.status}`);
-          const clientErr = new Error(`Dữ liệu ảnh hoặc thông số chưa hợp lệ (${res.status}): ${errText}`);
-          if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) {
-            throw clientErr;
+          if (res.ok) {
+            const data = await res.json();
+            return normalizeAiWorkerPayload(data, params);
+          } else {
+            const errText = await res.text().catch(() => `HTTP ${res.status}`);
+            const clientErr = new Error(`Dữ liệu ảnh hoặc thông số chưa hợp lệ (${res.status}): ${errText}`);
+            if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) {
+              throw clientErr;
+            }
+            lastError = clientErr;
           }
-          lastError = clientErr;
+        } catch (err) {
+          if (err instanceof Error && err.message.startsWith("Dữ liệu ảnh hoặc thông số chưa hợp lệ")) {
+            throw err;
+          }
+          lastError = err;
         }
-      } catch (err) {
-        if (err instanceof Error && err.message.startsWith("Dữ liệu ảnh hoặc thông số chưa hợp lệ")) {
-          throw err;
-        }
-        lastError = err;
       }
     }
 

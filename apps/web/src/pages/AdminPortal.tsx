@@ -1915,7 +1915,8 @@ export const AdminPortal: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => {
-                    const txt = `Tài khoản Shop FitVision 3D (${provisionedCreds.shopName})\nURL: http://localhost:5173${provisionedCreds.loginUrl}\nEmail: ${provisionedCreds.shopEmail}\nMật khẩu: ${provisionedCreds.temporaryPassword}`;
+                    const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5173';
+                    const txt = `Tài khoản Shop FitVision 3D (${provisionedCreds.shopName})\nURL: ${origin}${provisionedCreds.loginUrl}\nEmail: ${provisionedCreds.shopEmail}\nMật khẩu: ${provisionedCreds.temporaryPassword}`;
                     navigator.clipboard?.writeText(txt);
                     showToast('success', 'Đã sao chép Email & Mật khẩu Shop!');
                   }}
