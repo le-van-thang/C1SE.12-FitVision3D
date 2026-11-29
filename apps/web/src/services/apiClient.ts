@@ -147,6 +147,8 @@ export async function apiRequest<T = any>(
           headers,
           credentials: 'include',
         });
+      } else if (token && typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('fv3d:auth-session-expired'));
       }
     }
 

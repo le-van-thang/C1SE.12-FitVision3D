@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { Profile, Store, UserRole } from '@/types/database.types';
 import { TEST_USERS, INITIAL_MOCK_STORES } from '@/data/mockData';
@@ -9,10 +9,12 @@ import {
   checkHoneypot,
   RateLimiter,
 } from '@/lib/validationRules';
-import { authApi } from '@/services/authApi';
+import { authApi, settingsApi, setAccessToken } from '@/services/authApi';
 import { adminApi } from '@/services/adminApi';
 import { showGlobalToast } from '@/components/common/GlobalToastHost';
-import { clearTransientStudioPrivacyState } from '@/utils/bodyProfileStorage';
+import { clearTransientStudioPrivacyState, wipeAllUser3DData } from '@/utils/bodyProfileStorage';
+import { UserAddress, RefundBankAccount, UserPreferences } from '@/types/settings.types';
+import { translate } from '@/i18n';
 
 const STORAGE_KEY_PROFILES = 'fv3d_auth_profiles_v1';
 const STORAGE_KEY_STORES = 'fv3d_auth_stores_v1';
@@ -41,8 +43,22 @@ export interface UserProfileDetails {
   address?: string;
   city?: string;
   gender?: 'male' | 'female' | 'other';
+  birth_date?: string;
   notes?: string;
+  auth_provider?: 'google' | 'email';
+  has_password?: boolean;
 }
+
+export interface SettingsResult {
+  success: boolean;
+  error?: string;
+}
+
+const DEFAULT_PREFERENCES: UserPreferences = {
+  emailOrderUpdates: true,
+  emailPromotions: false,
+  easeAllowancePreference: 'regular',
+};
 
 export interface AuthContextType {
   currentUser: Profile | null;
@@ -51,6 +67,7 @@ export interface AuthContextType {
   profiles: Profile[];
   isAuthenticated: boolean;
   userRole: UserRole | 'guest';
+  authProvider: 'google' | 'password';
 
   // Modal Controls
   isAuthModalOpen: boolean;
@@ -85,6 +102,26 @@ export interface AuthContextType {
   // Profile Management
   updateUserProfile: (data: { full_name?: string; avatar_url?: string } & UserProfileDetails) => Promise<{ success: boolean; error?: string }>;
   getUserProfileDetails: (userId?: string) => UserProfileDetails;
+
+  // Sổ địa chỉ nhận hàng
+  userAddresses: UserAddress[];
+  defaultAddress: UserAddress | null;
+  saveAddress: (address: Omit<UserAddress, 'id' | 'createdAt'> & { id?: string }) => Promise<SettingsResult>;
+  deleteAddress: (id: string) => Promise<SettingsResult>;
+  setDefaultAddress: (id: string) => Promise<SettingsResult>;
+
+  // Ngân hàng hoàn tiền
+  refundBank: RefundBankAccount | null;
+  saveRefundBank: (bank: RefundBankAccount) => Promise<SettingsResult>;
+  deleteRefundBank: () => Promise<SettingsResult>;
+
+  // Cài đặt thông báo & Quyền riêng tư 3D
+  userPreferences: UserPreferences;
+  updateUserPreferences: (prefs: Partial<UserPreferences>) => Promise<SettingsResult>;
+  changePassword: (currentPassword: string | undefined, newPassword: string, confirmNewPassword: string) => Promise<SettingsResult>;
+  logoutAllDevices: () => Promise<SettingsResult>;
+  deleteMy3DData: () => Promise<SettingsResult>;
+  requestAccountLock: () => Promise<SettingsResult>;
 
   // Merchant Onboarding & Admin
   applyMerchant: (payload: MerchantOnboardingPayload) => Promise<{ success: boolean; error?: string }>;
@@ -160,6 +197,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [profiles, setProfiles] = useState<Profile[]>(initProfiles);
   const [stores, setStores] = useState<Store[]>(initStores);
   const [currentUserId, setCurrentUserId] = useState<string | null>(initCurrentUserId);
+  const [authProvider, setAuthProvider] = useState<'google' | 'password'>('password');
 
   // Modals
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
@@ -196,17 +234,30 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // Initial Session Check from Backend (via silent refresh or cookie)
   useEffect(() => {
     let isMounted = true;
+    const demoIds = new Set(Object.values(TEST_USERS).map((u) => u.id));
     async function checkSession() {
       try {
         const res = await authApi.getProfile();
-        if (res.success && res.data && isMounted) {
+        if (!isMounted) return;
+        if (res.success && res.data) {
           const prof = mapBackendUserToProfile(res.data);
+          setAuthProvider(res.data.authProvider === 'google' ? 'google' : 'password');
           setProfiles((prev) => {
             const exists = prev.some((p) => p.id === prof.id);
             return exists ? prev.map((p) => (p.id === prof.id ? prof : p)) : [prof, ...prev];
           });
           setCurrentUserId(prof.id);
+          setAuthProvider(res.data.authProvider === 'google' ? 'google' : 'password');
           await syncMyStoreFromBackend(prof.id);
+        } else if (
+          res.error?.code &&
+          ['AUTH_UNAUTHORIZED', 'AUTH_REFRESH_TOKEN_EXPIRED', 'AUTH_ACCOUNT_LOCKED', 'AUTH_ACCOUNT_BANNED'].includes(
+            res.error.code
+          )
+        ) {
+          // Clear stale cached login state when backend confirms session is missing/expired
+          setAccessToken(null);
+          setCurrentUserId((prev) => (prev && !demoIds.has(prev) ? null : prev));
         }
       } catch {
         // Not logged in with live backend session
@@ -217,6 +268,29 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       isMounted = false;
     };
   }, [syncMyStoreFromBackend]);
+
+  // Listen for mid-session 401 expiry so users are never stuck in a ghost-logged-in state
+  useEffect(() => {
+    const demoIds = new Set(Object.values(TEST_USERS).map((u) => u.id));
+    const onExpired = () => {
+      setAccessToken(null);
+      setCurrentUserId((prev) => {
+        if (prev && !demoIds.has(prev)) {
+          showGlobalToast({
+            type: 'warning',
+            title: 'Phiên đăng nhập đã hết hạn',
+            message: 'Vui lòng đăng nhập lại để tiếp tục thao tác.',
+          });
+          setAuthModalTab('signin');
+          setIsAuthModalOpen(true);
+          return null;
+        }
+        return prev;
+      });
+    };
+    window.addEventListener('fv3d:auth-session-expired', onExpired);
+    return () => window.removeEventListener('fv3d:auth-session-expired', onExpired);
+  }, []);
 
   // Sync with localStorage
   useEffect(() => {
@@ -298,7 +372,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const signIn = useCallback(
     async (emailInput: string, passwordInput = '', website_trap = '', adminOtp?: string) => {
       if (checkHoneypot(website_trap)) {
-        return { success: false, errorCode: 'BOT_DETECTED', error: 'Phát hiện hoạt động bot đáng ngờ (Honeypot Triggered).' };
+        return { success: false, errorCode: 'BOT_DETECTED', error: translate('authCtxW3.botDetected') };
       }
 
       const limit = RateLimiter.checkLimit('login', 5, 30);
@@ -306,7 +380,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return {
           success: false,
           errorCode: 'AUTH_RATE_LIMIT_EXCEEDED',
-          error: limit.message || `Đăng nhập quá 5 lần cho phép. Vui lòng thử lại sau ${limit.waitSeconds || 30} giây.`,
+          error: limit.message || translate('authCtxW3.loginRateLimit', { seconds: limit.waitSeconds || 30 }),
         };
       }
 
@@ -316,8 +390,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (res.success && res.data?.requiresAdmin2fa) {
         showGlobalToast({
           type: 'info',
-          title: 'Yêu cầu xác thực 2 lớp Admin',
-          message: res.data.message || 'Vui lòng nhập mã OTP 6 số vừa gửi về Gmail quản trị.',
+          title: translate('authCtxW3.admin2faTitle'),
+          message: res.data.message || translate('authCtxW3.admin2faMsg'),
         });
         return {
           success: false,
@@ -329,17 +403,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       if (res.success && res.data?.user) {
         const profile = mapBackendUserToProfile(res.data.user);
+        setAuthProvider(res.data.user.authProvider === 'google' ? 'google' : 'password');
         setProfiles((prev) => {
           const filtered = prev.filter((p) => p.id !== profile.id);
           return [profile, ...filtered];
         });
         setCurrentUserId(profile.id);
+        setAuthProvider(res.data.user.authProvider === 'google' ? 'google' : 'password');
         setIsAuthModalOpen(false);
         syncMyStoreFromBackend(profile.id);
         showGlobalToast({
           type: 'success',
-          title: 'Đăng nhập thành công!',
-          message: `Chào mừng ${profile.full_name} quay lại FitVision 3D.`,
+          title: translate('authCtxW3.loginSuccessTitle'),
+          message: translate('authCtxW3.loginSuccessMsg', { name: profile.full_name }),
         });
         if (profile.role === 'admin') {
           navigate('/admin', { replace: true });
@@ -353,7 +429,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return {
           success: false,
           errorCode: 'AUTH_EMAIL_NOT_VERIFIED',
-          error: res.error.message || 'Tài khoản chưa được kích hoạt email.',
+          error: res.error.message || translate('authCtxW3.emailNotVerified'),
         };
       }
 
@@ -362,7 +438,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         errorCode: res.error?.code || 'NETWORK_ERROR',
         error:
           res.error?.message ||
-          'Không thể kết nối máy chủ xác thực. Vui lòng kiểm tra kết nối và thử lại.',
+          translate('authCtxW3.authServerUnavailable'),
       };
     },
     []
@@ -372,12 +448,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const register = useCallback(
     async (payload: RegisterPayload) => {
       if (checkHoneypot(payload.website_trap)) {
-        return { success: false, errorCode: 'BOT_DETECTED', error: 'Phát hiện bot tự động đăng ký (Honeypot Triggered).' };
+        return { success: false, errorCode: 'BOT_DETECTED', error: translate('authCtxW3.botRegisterDetected') };
       }
 
       const cleanFullName = (payload.fullName || '').trim();
       if (cleanFullName.length < 2) {
-        return { success: false, errorCode: 'AUTH_NAME_REQUIRED', error: 'Họ và tên phải có tối thiểu 2 ký tự.' };
+        return { success: false, errorCode: 'AUTH_NAME_REQUIRED', error: translate('authCtxW3.nameMinLength') };
       }
 
       const passResult = validatePassword(payload.password);
@@ -386,7 +462,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
 
       if (payload.confirmPassword !== undefined && payload.password !== payload.confirmPassword) {
-        return { success: false, errorCode: 'AUTH_PASSWORD_MISMATCH', error: 'Mật khẩu xác nhận không trùng khớp với mật khẩu đã nhập.' };
+        return { success: false, errorCode: 'AUTH_PASSWORD_MISMATCH', error: translate('authCtxW3.passwordMismatch') };
       }
 
       const limit = RateLimiter.checkLimit('register', 5, 30);
@@ -394,7 +470,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return {
           success: false,
           errorCode: 'AUTH_RATE_LIMIT_EXCEEDED',
-          error: limit.message || `Quá 5 lần đăng ký cho phép. Vui lòng đợi ${limit.waitSeconds || 30} giây trước khi thử lại.`,
+          error: limit.message || translate('authCtxW3.registerRateLimit', { seconds: limit.waitSeconds || 30 }),
         };
       }
 
@@ -409,12 +485,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (res.success) {
         showGlobalToast({
           type: 'info',
-          title: 'Đăng ký tài khoản thành công!',
-          message: 'Vui lòng kiểm tra hộp thư Gmail để lấy mã OTP kích hoạt.',
+          title: translate('authCtxW3.registerSuccessTitle'),
+          message: translate('authCtxW3.registerSuccessToastMsg'),
         });
         return {
           success: true,
-          message: res.data?.message || 'Đăng ký thành công! Hãy kiểm tra email để kích hoạt tài khoản.',
+          message: res.data?.message || translate('authCtxW3.registerSuccessMsg'),
           devOtp: res.data?.devOtp,
         };
       }
@@ -422,7 +498,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return {
         success: false,
         errorCode: res.error?.code,
-        error: res.error?.message || 'Đăng ký thất bại. Vui lòng thử lại.',
+        error: res.error?.message || translate('authCtxW3.registerFailed'),
       };
     },
     []
@@ -434,17 +510,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (res.success) {
       showGlobalToast({
         type: 'success',
-        title: 'Xác thực email thành công!',
-        message: 'Tài khoản đã được kích hoạt, bạn có thể đăng nhập ngay.',
+        title: translate('authCtxW3.verifySuccessTitle'),
+        message: translate('authCtxW3.verifySuccessToastMsg'),
       });
       return {
         success: true,
-        message: res.data?.message || 'Kích hoạt tài khoản thành công! Bạn có thể đăng nhập ngay.',
+        message: res.data?.message || translate('authCtxW3.verifySuccessMsg'),
       };
     }
     return {
       success: false,
-      error: res.error?.message || 'Kích hoạt thất bại. Vui lòng kiểm tra lại mã OTP.',
+      error: res.error?.message || translate('authCtxW3.verifyFailed'),
     };
   }, []);
 
@@ -454,13 +530,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (res.success) {
       return {
         success: true,
-        message: res.data?.message || 'Đã gửi mã xác nhận đặt lại mật khẩu đến email.',
+        message: res.data?.message || translate('authCtxW3.forgotSuccessMsg'),
         devOtp: res.data?.devOtp,
       };
     }
     return {
       success: false,
-      error: res.error?.message || 'Không thể gửi yêu cầu đặt lại mật khẩu.',
+      error: res.error?.message || translate('authCtxW3.forgotFailed'),
     };
   }, []);
 
@@ -472,7 +548,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return { success: false, error: passResult.error };
       }
       if (payload.confirmPassword && payload.newPassword !== payload.confirmPassword) {
-        return { success: false, error: 'Mật khẩu xác nhận không khớp.' };
+        return { success: false, error: translate('authCtxW3.resetPasswordMismatch') };
       }
 
       const res = await authApi.resetPassword({
@@ -485,17 +561,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (res.success) {
         showGlobalToast({
           type: 'success',
-          title: 'Đặt lại mật khẩu thành công!',
-          message: 'Bạn có thể đăng nhập bằng mật khẩu mới ngay bây giờ.',
+          title: translate('authCtxW3.resetSuccessTitle'),
+          message: translate('authCtxW3.resetSuccessToastMsg'),
         });
         return {
           success: true,
-          message: res.data?.message || 'Đặt lại mật khẩu thành công! Bạn có thể đăng nhập bằng mật khẩu mới.',
+          message: res.data?.message || translate('authCtxW3.resetSuccessMsg'),
         };
       }
       return {
         success: false,
-        error: res.error?.message || 'Đặt lại mật khẩu thất bại. Vui lòng kiểm tra mã OTP.',
+        error: res.error?.message || translate('authCtxW3.resetFailed'),
       };
     },
     []
@@ -507,17 +583,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const res = await authApi.googleLogin(data);
       if (res.success && res.data?.user) {
         const prof = mapBackendUserToProfile(res.data.user);
+        setAuthProvider(res.data.user.authProvider === 'google' ? 'google' : 'password');
         setProfiles((prev) => {
           const filtered = prev.filter((p) => p.id !== prof.id);
           return [prof, ...filtered];
         });
         setCurrentUserId(prof.id);
+        setAuthProvider(res.data.user.authProvider === 'google' ? 'google' : 'password');
         setIsAuthModalOpen(false);
         syncMyStoreFromBackend(prof.id);
         showGlobalToast({
           type: 'success',
-          title: data.mode === 'register' ? 'Đăng ký Google thành công!' : 'Đăng nhập Google thành công!',
-          message: `Xin chào ${prof.full_name} · Chúc bạn trải nghiệm FitVision 3D.`,
+          title: data.mode === 'register' ? translate('authCtxW3.googleRegisterSuccess') : translate('authCtxW3.googleLoginSuccess'),
+          message: translate('authCtxW3.googleWelcomeMsg', { name: prof.full_name }),
         });
         if (prof.role === 'admin') {
           navigate('/admin');
@@ -527,7 +605,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return {
         success: false,
         errorCode: res.error?.code,
-        error: res.error?.message || 'Đăng nhập bằng Google thất bại.',
+        error: res.error?.message || translate('authCtxW3.googleLoginFailed'),
       };
     },
     []
@@ -536,14 +614,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // 7. Sign Out
   const signOut = useCallback(async () => {
     setCurrentUserId(null);
+    setAuthProvider('password');
     clearTransientStudioPrivacyState();
     try {
       localStorage.setItem(STORAGE_KEY_USER_ID, 'guest');
     } catch {}
     showGlobalToast({
       type: 'info',
-      title: 'Đã đăng xuất tài khoản',
-      message: 'Phiên đăng nhập của bạn đã được kết thúc an toàn.',
+      title: translate('authCtxW3.signOutTitle'),
+      message: translate('authCtxW3.signOutMsg'),
     });
     try {
       await authApi.logout();
@@ -554,29 +633,29 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const applyMerchant = useCallback(
     async (payload: MerchantOnboardingPayload): Promise<{ success: boolean; error?: string }> => {
       if (!currentUser) {
-        return { success: false, error: 'Vui lòng đăng nhập trước khi nộp hồ sơ mở cửa hàng.' };
+        return { success: false, error: translate('authCtxW3.merchantLoginRequired') };
       }
 
       if (checkHoneypot(payload.website_trap)) {
-        return { success: false, error: 'Phát hiện bot tự động (Honeypot Triggered).' };
+        return { success: false, error: translate('authCtxW3.botDetectedShort') };
       }
 
       const limit = RateLimiter.checkLimit('apply_store', 5, 30);
       if (!limit.allowed) {
         return {
           success: false,
-          error: limit.message || `Bạn đã nộp hồ sơ quá 5 lần. Vui lòng chờ ${limit.waitSeconds || 30} giây trước khi thao tác tiếp.`,
+          error: limit.message || translate('authCtxW3.merchantRateLimit', { seconds: limit.waitSeconds || 30 }),
         };
       }
 
       const brandName = (payload.brandName || '').trim();
       if (brandName.length < 3) {
-        return { success: false, error: 'Tên thương hiệu/cửa hàng phải có ít nhất 3 ký tự.' };
+        return { success: false, error: translate('authCtxW3.brandMinLength') };
       }
 
       const existingBrands = stores.map((s) => s.brand_name.toLowerCase());
       if (existingBrands.includes(brandName.toLowerCase())) {
-        return { success: false, error: 'Tên thương hiệu này đã được sử dụng. Vui lòng chọn tên khác.' };
+        return { success: false, error: translate('authCtxW3.brandDuplicate') };
       }
 
       const existingPhones = stores.map((s) => s.phone);
@@ -587,7 +666,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       const address = (payload.address || '').trim();
       if (address.length < 5) {
-        return { success: false, error: 'Địa chỉ xưởng/cửa hàng phải có ít nhất 5 ký tự.' };
+        return { success: false, error: translate('authCtxW3.addressMinLength') };
       }
 
       const existingStore = stores.find((s) => s.user_id === currentUser.id);
@@ -597,13 +676,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (existingStore.status === 'PENDING') {
           return {
             success: false,
-            error: 'Bạn đã có hồ sơ đang chờ xét duyệt. Vui lòng đợi quản trị viên xử lý trong 24h.',
+            error: translate('authCtxW3.storePendingExists'),
           };
         }
         if (existingStore.status === 'APPROVED') {
           return {
             success: false,
-            error: 'Cửa hàng của bạn đã được phê duyệt.',
+            error: translate('authCtxW3.storeAlreadyApproved'),
           };
         }
       }
@@ -623,7 +702,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           if (errCode !== 'NETWORK_ERROR' && errCode !== 'FETCH_ERROR') {
             return {
               success: false,
-              error: apiRes.error?.message || 'Không thể lưu hồ sơ shop vào cơ sở dữ liệu PostgreSQL.',
+              error: apiRes.error?.message || translate('authCtxW3.storeSaveFailed'),
             };
           }
         } else if (apiRes.data?.id) {
@@ -655,8 +734,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setIsStatusModalOpen(true);
         showGlobalToast({
           type: 'success',
-          title: 'Đã gửi lại hồ sơ mở shop!',
-          message: `Hồ sơ "${brandName}" đã được gửi chờ Admin xét duyệt.`,
+          title: translate('authCtxW3.storeResubmitTitle'),
+          message: translate('authCtxW3.storeResubmitMsg', { brandName }),
         });
         return { success: true };
       }
@@ -680,8 +759,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setIsStatusModalOpen(true);
       showGlobalToast({
         type: 'success',
-        title: 'Đã gửi hồ sơ mở shop!',
-        message: `Hồ sơ "${brandName}" đã được chuyển tới Admin xét duyệt.`,
+        title: translate('authCtxW3.storeSubmitTitle'),
+        message: translate('authCtxW3.storeSubmitMsg', { brandName }),
       });
 
       return { success: true };
@@ -694,7 +773,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     (storeId: string) => {
       const targetStore = stores.find((s) => s.id === storeId);
       if (!targetStore) {
-        return { success: false, error: 'Không tìm thấy hồ sơ cửa hàng.' };
+        return { success: false, error: translate('authCtxW3.storeNotFound') };
       }
 
       const now = new Date().toISOString();
@@ -734,7 +813,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const rejectStore = useCallback((storeId: string, reason: string) => {
     const cleanReason = (reason || '').trim();
     if (!cleanReason) {
-      return { success: false, error: 'Lý do từ chối là bắt buộc để gửi thông báo cho đối tác.' };
+      return { success: false, error: translate('authCtxW3.rejectReasonRequired') };
     }
 
     const now = new Date().toISOString();
@@ -756,70 +835,304 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return { success: true };
   }, []);
 
-  // 11. Profile Details & Update
-  const getUserProfileDetails = useCallback((userId?: string): UserProfileDetails => {
-    const targetId = userId || currentUserId;
-    if (!targetId) {
-      return {
-        phone: '0988 123 456',
-        address: '123 Nguyễn Văn Linh, P. Hải Châu',
-        city: 'Đà Nẵng',
-        gender: 'male',
-        notes: 'May đo phom dáng chuẩn, vải tự nhiên',
-      };
+  // 11. Hồ sơ, Sổ địa chỉ, Ngân hàng hoàn tiền & Tùy chọn — lưu ở PostgreSQL qua /api/v1/me/settings
+  const [profileDetails, setProfileDetails] = useState<UserProfileDetails>({});
+  const [userAddresses, setUserAddresses] = useState<UserAddress[]>([]);
+  const [refundBank, setRefundBank] = useState<RefundBankAccount | null>(null);
+  const [userPreferences, setUserPreferences] = useState<UserPreferences>(DEFAULT_PREFERENCES);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!currentUserId) {
+      setProfileDetails({});
+      setUserAddresses([]);
+      setRefundBank(null);
+      setUserPreferences(DEFAULT_PREFERENCES);
+      return;
     }
-    try {
-      const raw = localStorage.getItem(`fv3d_profile_details_${targetId}`);
-      if (raw) return JSON.parse(raw);
-    } catch {}
-    return {
-      phone: '0988 123 456',
-      address: '123 Nguyễn Văn Linh, P. Hải Châu',
-      city: 'Đà Nẵng',
-      gender: 'male',
-      notes: 'May đo phom dáng chuẩn, vải tự nhiên',
+    (async () => {
+      const res = await settingsApi.getAll();
+      if (cancelled || !res.success || !res.data) return;
+      const { profile, addresses, refundBank: bank, preferences } = res.data;
+      setProfileDetails({
+        phone: profile.phone,
+        city: profile.city,
+        address: profile.address,
+        gender: profile.gender || undefined,
+        birth_date: profile.birthDate || undefined,
+        notes: profile.notes,
+      });
+      setUserAddresses(addresses);
+      setRefundBank(bank);
+      setUserPreferences(preferences);
+
+      let localAvatar: string | null = null;
+      try {
+        localAvatar = localStorage.getItem(`fv3d_local_avatar_${currentUserId}`);
+      } catch {
+        localAvatar = null;
+      }
+      const resolvedAvatar = localAvatar || profile.avatarUrl || undefined;
+      if (profile.fullName || resolvedAvatar) {
+        setProfiles((prev) =>
+          prev.map((p) =>
+            p.id === currentUserId
+              ? {
+                  ...p,
+                  full_name: profile.fullName || p.full_name,
+                  avatar_url: resolvedAvatar ?? p.avatar_url,
+                }
+              : p
+          )
+        );
+      }
+    })();
+    return () => {
+      cancelled = true;
     };
   }, [currentUserId]);
 
+  const getUserProfileDetails = useCallback(
+    (userId?: string): UserProfileDetails => {
+      if (userId && userId !== currentUserId) return {};
+      return profileDetails;
+    },
+    [currentUserId, profileDetails]
+  );
+
+  const failure = (res: { error: { message: string } | null }, fallback: string): SettingsResult => ({
+    success: false,
+    error: res.error?.message || fallback,
+  });
+
   const updateUserProfile = useCallback(
-    async (data: { full_name?: string; avatar_url?: string } & UserProfileDetails) => {
+    async (data: { full_name?: string; avatar_url?: string } & UserProfileDetails): Promise<SettingsResult> => {
       if (!currentUserId) {
-        return { success: false, error: 'Vui lòng đăng nhập để cập nhật hồ sơ.' };
+        return { success: false, error: translate('authCtxW3.profileLoginRequired') };
       }
 
-      const now = new Date().toISOString();
+      // Chỉ gửi URL HTTPS preset lên máy chủ; ảnh tải từ máy (base64) chỉ lưu cục bộ (Zero-Image Retention)
+      const isDataImage = typeof data.avatar_url === 'string' && data.avatar_url.startsWith('data:');
+      const serverAvatarUrl =
+        data.avatar_url === undefined ? undefined : isDataImage ? '' : data.avatar_url;
 
+      const res = await settingsApi.saveProfile({
+        fullName: data.full_name && data.full_name.trim() ? data.full_name.trim() : undefined,
+        avatarUrl: serverAvatarUrl,
+        phone: (data.phone !== undefined ? data.phone : profileDetails.phone || '').trim(),
+        city: (data.city !== undefined ? data.city : profileDetails.city || '').trim(),
+        address: (data.address !== undefined ? data.address : profileDetails.address || '').trim(),
+        gender: data.gender || profileDetails.gender || null,
+        birthDate: (data.birth_date !== undefined ? data.birth_date : profileDetails.birth_date) || null,
+        notes: (data.notes !== undefined ? data.notes : profileDetails.notes || '').trim(),
+      });
+      if (!res.success || !res.data) {
+        return failure(res, 'Không thể lưu hồ sơ. Vui lòng thử lại.');
+      }
+
+      try {
+        if (isDataImage && data.avatar_url) {
+          localStorage.setItem(`fv3d_local_avatar_${currentUserId}`, data.avatar_url);
+        } else if (data.avatar_url !== undefined) {
+          localStorage.removeItem(`fv3d_local_avatar_${currentUserId}`);
+        }
+      } catch {
+        // Ignore storage quota errors
+      }
+
+      const saved = res.data;
+      setProfileDetails({
+        phone: saved.phone,
+        city: saved.city,
+        address: saved.address,
+        gender: saved.gender || undefined,
+        birth_date: saved.birthDate || undefined,
+        notes: saved.notes,
+      });
+
+      const now = new Date().toISOString();
       setProfiles((prev) =>
         prev.map((p) => {
           if (p.id !== currentUserId) return p;
           return {
             ...p,
-            full_name: data.full_name && data.full_name.trim() ? data.full_name.trim() : p.full_name,
-            avatar_url: data.avatar_url !== undefined ? data.avatar_url : p.avatar_url,
+            full_name: saved.fullName || (data.full_name && data.full_name.trim()) || p.full_name,
+            avatar_url: isDataImage
+              ? data.avatar_url || null
+              : data.avatar_url !== undefined
+              ? saved.avatarUrl || null
+              : p.avatar_url,
             updated_at: now,
           };
         })
       );
-
-      const existingDetails = getUserProfileDetails(currentUserId);
-      const updatedDetails: UserProfileDetails = {
-        phone: data.phone !== undefined ? data.phone.trim() : existingDetails.phone,
-        address: data.address !== undefined ? data.address.trim() : existingDetails.address,
-        city: data.city !== undefined ? data.city.trim() : existingDetails.city,
-        gender: data.gender || existingDetails.gender,
-        notes: data.notes !== undefined ? data.notes.trim() : existingDetails.notes,
-      };
-
-      try {
-        localStorage.setItem(`fv3d_profile_details_${currentUserId}`, JSON.stringify(updatedDetails));
-      } catch {}
-
       return { success: true };
     },
-    [currentUserId, getUserProfileDetails]
+    [currentUserId, profileDetails]
   );
 
-  // 12. Demo Switcher for Instant Testing
+  const defaultAddress = useMemo(() => {
+    if (!userAddresses.length) return null;
+    return userAddresses.find((a) => a.isDefault) || userAddresses[0];
+  }, [userAddresses]);
+
+  const applyAddresses = (
+    res: { success: boolean; data: { addresses: UserAddress[] } | null; error: { message: string } | null },
+    toast: { type: 'success' | 'info'; title: string; message: string },
+    fallback: string
+  ): SettingsResult => {
+    if (!res.success || !res.data) return failure(res, fallback);
+    setUserAddresses(res.data.addresses);
+    showGlobalToast(toast);
+    return { success: true };
+  };
+
+  const saveAddress = useCallback(
+    async (addressData: Omit<UserAddress, 'id' | 'createdAt'> & { id?: string }): Promise<SettingsResult> => {
+      if (!currentUserId) return { success: false, error: 'Vui lòng đăng nhập.' };
+      const { id, ...payload } = addressData;
+      const res = id ? await settingsApi.updateAddress(id, payload) : await settingsApi.createAddress(payload);
+      return applyAddresses(
+        res,
+        { type: 'success', title: 'Đã cập nhật sổ địa chỉ', message: 'Địa chỉ nhận hàng đã được lưu an toàn.' },
+        'Không thể lưu địa chỉ.'
+      );
+    },
+    [currentUserId]
+  );
+
+  const deleteAddress = useCallback(
+    async (id: string): Promise<SettingsResult> => {
+      if (!currentUserId) return { success: false, error: 'Vui lòng đăng nhập.' };
+      const res = await settingsApi.deleteAddress(id);
+      return applyAddresses(
+        res,
+        { type: 'info', title: 'Đã xóa địa chỉ', message: 'Địa chỉ đã được gỡ khỏi sổ địa chỉ của bạn.' },
+        'Không thể xóa địa chỉ.'
+      );
+    },
+    [currentUserId]
+  );
+
+  const setDefaultAddress = useCallback(
+    async (id: string): Promise<SettingsResult> => {
+      if (!currentUserId) return { success: false, error: 'Vui lòng đăng nhập.' };
+      const res = await settingsApi.setDefaultAddress(id);
+      return applyAddresses(
+        res,
+        { type: 'success', title: 'Địa chỉ mặc định', message: 'Đã đặt địa chỉ làm mặc định cho các đơn hàng tiếp theo.' },
+        'Không thể đặt địa chỉ mặc định.'
+      );
+    },
+    [currentUserId]
+  );
+
+  const saveRefundBank = useCallback(
+    async (bank: RefundBankAccount): Promise<SettingsResult> => {
+      if (!currentUserId) return { success: false, error: 'Vui lòng đăng nhập.' };
+      const res = await settingsApi.saveRefundBank({
+        bankCode: bank.bankCode,
+        bankName: bank.bankName,
+        accountNumber: bank.accountNumber,
+        accountHolderName: bank.accountHolderName,
+      });
+      if (!res.success || !res.data) return failure(res, 'Không thể liên kết tài khoản ngân hàng.');
+      setRefundBank(res.data);
+      showGlobalToast({
+        type: 'success',
+        title: 'Liên kết ngân hàng thành công',
+        message: `Đã lưu tài khoản ${res.data.bankCode} (${res.data.accountHolderName}) để đối soát hoàn tiền.`,
+      });
+      return { success: true };
+    },
+    [currentUserId]
+  );
+
+  const deleteRefundBank = useCallback(async (): Promise<SettingsResult> => {
+    if (!currentUserId) return { success: false, error: 'Vui lòng đăng nhập.' };
+    const res = await settingsApi.deleteRefundBank();
+    if (!res.success) return failure(res, 'Không thể gỡ tài khoản ngân hàng.');
+    setRefundBank(null);
+    showGlobalToast({
+      type: 'info',
+      title: 'Đã gỡ tài khoản ngân hàng',
+      message: 'Tài khoản hoàn tiền đã được xóa.',
+    });
+    return { success: true };
+  }, [currentUserId]);
+
+  const updateUserPreferences = useCallback(
+    async (prefs: Partial<UserPreferences>): Promise<SettingsResult> => {
+      if (!currentUserId) return { success: false, error: 'Vui lòng đăng nhập.' };
+      const res = await settingsApi.savePreferences({ ...userPreferences, ...prefs });
+      if (!res.success || !res.data) {
+        const result = failure(res, 'Không thể lưu tùy chọn.');
+        showGlobalToast({ type: 'error', title: 'Chưa lưu được tùy chọn', message: result.error || '' });
+        return result;
+      }
+      setUserPreferences(res.data);
+      showGlobalToast({
+        type: 'success',
+        title: 'Đã lưu tùy chọn',
+        message: 'Cài đặt thông báo & độ rộng ưa thích đã được cập nhật.',
+      });
+      return { success: true };
+    },
+    [currentUserId, userPreferences]
+  );
+
+  const changePassword = useCallback(
+    async (currentPassword: string | undefined, newPassword: string, confirmNewPassword: string): Promise<SettingsResult> => {
+      const res = await authApi.changePassword({ currentPassword, newPassword, confirmNewPassword });
+      if (!res.success) return failure(res, 'Đổi mật khẩu thất bại.');
+      showGlobalToast({
+        type: 'success',
+        title: 'Đổi mật khẩu thành công',
+        message: 'Vui lòng đăng nhập lại bằng mật khẩu mới.',
+      });
+      await signOut();
+      return { success: true };
+    },
+    [signOut]
+  );
+
+  const logoutAllDevices = useCallback(async (): Promise<SettingsResult> => {
+    const res = await authApi.logoutAll();
+    if (!res.success) return failure(res, 'Không thể đăng xuất khỏi các thiết bị.');
+    showGlobalToast({
+      type: 'info',
+      title: 'Đã đăng xuất toàn bộ thiết bị',
+      message: 'Tất cả các phiên đăng nhập đã được thu hồi.',
+    });
+    await signOut();
+    return { success: true };
+  }, [signOut]);
+
+  const deleteMy3DData = useCallback(async (): Promise<SettingsResult> => {
+    const res = await authApi.deleteMy3DData();
+    if (!res.success) return failure(res, 'Không thể xóa dữ liệu 3D. Dữ liệu của bạn vẫn được giữ nguyên.');
+    wipeAllUser3DData(currentUserId);
+    showGlobalToast({
+      type: 'success',
+      title: 'Xóa dữ liệu 3D thành công',
+      message: 'Toàn bộ số đo và mô hình 3D đã được xóa vĩnh viễn theo chuẩn Zero-Retention.',
+    });
+    return { success: true };
+  }, [currentUserId]);
+
+  const requestAccountLock = useCallback(async (): Promise<SettingsResult> => {
+    const res = await authApi.requestAccountLock();
+    if (!res.success) return failure(res, 'Không thể khóa tài khoản. Tài khoản của bạn vẫn hoạt động bình thường.');
+    showGlobalToast({
+      type: 'warning',
+      title: 'Tài khoản đã được khóa',
+      message: 'Hệ thống đã khóa tài khoản của bạn để bảo mật thông tin.',
+    });
+    await signOut();
+    return { success: true };
+  }, [signOut]);
+
+  // 13. Demo Switcher for Instant Testing
   const switchDemoRole = useCallback((role: 'user' | 'pending' | 'store' | 'admin' | 'guest') => {
     if (role === 'guest') {
       setCurrentUserId(null);
@@ -847,6 +1160,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         profiles,
         isAuthenticated,
         userRole,
+        authProvider,
 
         isAuthModalOpen,
         authModalTab,
@@ -873,6 +1187,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         updateUserProfile,
         getUserProfileDetails,
+
+        // Sổ địa chỉ & Ngân hàng hoàn tiền & Tùy chọn 3D
+        userAddresses,
+        defaultAddress,
+        saveAddress,
+        deleteAddress,
+        setDefaultAddress,
+
+        refundBank,
+        saveRefundBank,
+        deleteRefundBank,
+
+        userPreferences,
+        updateUserPreferences,
+        changePassword,
+        logoutAllDevices,
+        deleteMy3DData,
+        requestAccountLock,
 
         applyMerchant,
         approveStore,
