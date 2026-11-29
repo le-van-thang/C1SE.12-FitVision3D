@@ -1594,8 +1594,7 @@ export const commerceRepository = {
     await ensureCommerceTablesAndSeed();
     const shopRows = await query(
       `SELECT id, owner_id, shop_name, brand_slug, phone_number, shop_address, contact_email,
-              paypal_payout_email, entity_type, tax_code, tax_status, business_license_no,
-              legal_representative_name, national_id_last4,
+              paypal_payout_email,
               status, rejection_reason, is_verified, COALESCE(is_mall, FALSE) AS is_mall,
               COALESCE(operational_mode, 'ACTIVE') AS operational_mode,
               vacation_note, vacation_until, banner_url, logo_url, tagline, description,
@@ -1685,7 +1684,7 @@ export const commerceRepository = {
     await ensureCommerceTablesAndSeed();
     const target = String(slugOrBrand || '').trim();
     const shops = await query<any>(
-      `SELECT id, shop_name, brand_slug, phone_number, shop_address, contact_email, city, entity_type,
+      `SELECT id, shop_name, brand_slug, phone_number, shop_address, contact_email, city,
               COALESCE(is_mall, FALSE) AS is_mall,
               COALESCE(operational_mode, 'ACTIVE') AS operational_mode,
               vacation_note, vacation_until, banner_url, logo_url, tagline, description,
@@ -1936,8 +1935,6 @@ export const commerceRepository = {
          WHERE id = $1
          RETURNING id, owner_id, shop_name, brand_slug, phone_number, contact_email, shop_address,
                    paypal_payout_email, pickup_address, return_address, return_same_as_pickup,
-                   entity_type, tax_code, tax_status, business_license_no,
-                   legal_representative_name, national_id_last4,
                    status, is_verified, COALESCE(is_mall, FALSE) AS is_mall,
                    COALESCE(operational_mode, 'ACTIVE') AS operational_mode,
                    vacation_note, vacation_until, banner_url, logo_url, tagline, description,

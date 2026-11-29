@@ -433,13 +433,6 @@ export async function ensureCommerceTablesAndSeed(): Promise<void> {
         ALTER TABLE shops ADD COLUMN IF NOT EXISTS vacation_until TIMESTAMPTZ;
         ALTER TABLE shops ADD COLUMN IF NOT EXISTS banner_url TEXT;
         ALTER TABLE shops ADD COLUMN IF NOT EXISTS tagline VARCHAR(255);
-        ALTER TABLE shops ADD COLUMN IF NOT EXISTS entity_type VARCHAR(20) NOT NULL DEFAULT 'INDIVIDUAL';
-        ALTER TABLE shops ADD COLUMN IF NOT EXISTS tax_code VARCHAR(32);
-        ALTER TABLE shops ADD COLUMN IF NOT EXISTS tax_status VARCHAR(30) NOT NULL DEFAULT 'PENDING_REVIEW';
-        ALTER TABLE shops ADD COLUMN IF NOT EXISTS business_license_no VARCHAR(80);
-        ALTER TABLE shops ADD COLUMN IF NOT EXISTS legal_representative_name VARCHAR(150);
-        ALTER TABLE shops ADD COLUMN IF NOT EXISTS national_id_last4 VARCHAR(4);
-        ALTER TABLE shops ADD COLUMN IF NOT EXISTS national_id_hash VARCHAR(128);
         ALTER TABLE shops ALTER COLUMN logo_url TYPE TEXT;
         ALTER TABLE shops ADD COLUMN IF NOT EXISTS prep_time_days VARCHAR(60) NOT NULL DEFAULT '1–2 ngày làm việc';
         ALTER TABLE shops ADD COLUMN IF NOT EXISTS pickup_address VARCHAR(255);
@@ -449,34 +442,6 @@ export async function ensureCommerceTablesAndSeed(): Promise<void> {
         ALTER TABLE shops ADD COLUMN IF NOT EXISTS notify_new_order_email BOOLEAN NOT NULL DEFAULT TRUE;
         ALTER TABLE shops ADD COLUMN IF NOT EXISTS notify_low_stock_email BOOLEAN NOT NULL DEFAULT TRUE;
         ALTER TABLE shops ADD COLUMN IF NOT EXISTS size_specs JSONB;
-        ALTER TABLE shops ADD COLUMN IF NOT EXISTS tax_lookup_snapshot JSONB;
-        CREATE TABLE IF NOT EXISTS shop_kyc_documents (
-          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-          shop_id UUID NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
-          doc_type VARCHAR(40) NOT NULL,
-          file_url TEXT NOT NULL,
-          file_name VARCHAR(255),
-          qr_parsed_payload JSONB,
-          verification_status VARCHAR(30) NOT NULL DEFAULT 'PENDING',
-          reviewer_note TEXT,
-          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-          UNIQUE (shop_id, doc_type)
-        );
-        CREATE TABLE IF NOT EXISTS shop_bank_accounts (
-          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-          shop_id UUID NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
-          bank_code VARCHAR(30) NOT NULL,
-          bank_name VARCHAR(120) NOT NULL,
-          account_number VARCHAR(40) NOT NULL,
-          account_holder_name VARCHAR(150) NOT NULL,
-          is_primary BOOLEAN NOT NULL DEFAULT TRUE,
-          name_match_score NUMERIC(5,2) NOT NULL DEFAULT 0,
-          verification_status VARCHAR(30) NOT NULL DEFAULT 'PENDING',
-          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-          UNIQUE (shop_id, account_number)
-        );
         ALTER TABLE shops ADD COLUMN IF NOT EXISTS reviewed_by UUID;
         ALTER TABLE shops ADD COLUMN IF NOT EXISTS reviewed_at TIMESTAMPTZ;
         ALTER TABLE shops DROP CONSTRAINT IF EXISTS chk_shops_status;
