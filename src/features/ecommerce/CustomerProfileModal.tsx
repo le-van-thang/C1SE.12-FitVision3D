@@ -427,11 +427,11 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                     <div className="flex items-center gap-2">
                       <span className="text-xs font-bold text-white flex items-center gap-1.5">
                         <ShieldCheck size={14} className="text-[#C9D2F5]" />
-                        {isEn ? 'Account Settings & Security' : 'Cài Đặt Tài Khoản & Bảo Mật'}
+                        {locale === 'en' ? 'Account Settings & Security' : 'Cài Đặt Tài Khoản & Bảo Mật'}
                       </span>
                     </div>
                     <p className="text-[11px] text-white/80">
-                      {isEn
+                      {locale === 'en'
                         ? 'Address Book, Refund Bank Account, Password, Sessions & 3D Privacy.'
                         : 'Sổ Địa Chỉ nhận hàng, Ngân hàng hoàn tiền, Đổi mật khẩu, Phiên đăng nhập & Quyền riêng tư 3D.'}
                     </p>
@@ -444,7 +444,7 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                     }}
                     className="px-3.5 py-2 rounded-control bg-white text-[#26356B] hover:bg-[#F1ECE2] active:scale-98 text-xs font-bold flex items-center justify-center gap-1.5 shrink-0 transition-all cursor-pointer"
                   >
-                    <span>{isEn ? 'Open Settings' : 'Mở Cài Đặt'}</span>
+                    <span>{locale === 'en' ? 'Open Settings' : 'Mở Cài Đặt'}</span>
                     <ChevronRight size={14} />
                   </button>
                 </div>

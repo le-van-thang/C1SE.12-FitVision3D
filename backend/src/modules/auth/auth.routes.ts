@@ -46,7 +46,7 @@ authRouter.post('/logout', authController.logout);
 authRouter.get('/me', requireAuth, authController.getMe);
 
 // 6b. Đổi / Tạo mật khẩu & Đăng xuất khỏi tất cả thiết bị (bảo vệ bằng Rate Limiter)
-authRouter.post('/change-password', requireAuth, sensitiveActionRateLimiter, authController.changePassword);
+authRouter.post('/change-password', requireAuth, registerRateLimiter, sensitiveActionRateLimiter, authController.changePassword);
 authRouter.post('/logout-all', requireAuth, registerRateLimiter, authController.logoutAll);
 
 // 7. Endpoint Demo kiểm tra phân quyền ADMIN

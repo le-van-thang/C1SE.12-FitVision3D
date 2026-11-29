@@ -193,7 +193,6 @@ function initCurrentUserId(): string | null {
 }
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [authProvider, setAuthProvider] = useState<'google' | 'password'>('password');
   const navigate = useNavigate();
   const [profiles, setProfiles] = useState<Profile[]>(initProfiles);
   const [stores, setStores] = useState<Store[]>(initStores);
