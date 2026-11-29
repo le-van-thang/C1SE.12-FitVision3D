@@ -968,17 +968,16 @@ export const commerceRepository = {
     actor: { sub: string; role: string }
   ) {
     await ensureCommerceTablesAndSeed();
-    const client = await pool.connect();
 
+    // Phase 1: Validate permissions, state transitions, and reserve 'refund_pending' BEFORE external PayPal Refund HTTP call
+    let pendingRefundMeta: { captureId: string; amountUsd: number } | null = null;
+    const preClient = await pool.connect();
     try {
-      await client.query('BEGIN');
-      const orderRes = await client.query(
-        `SELECT * FROM orders WHERE id = $1 FOR UPDATE`,
-        [orderId]
-      );
+      await preClient.query('BEGIN');
+      const orderRes = await preClient.query(`SELECT * FROM orders WHERE id = $1 FOR UPDATE`, [orderId]);
       const existing = orderRes.rows[0];
       if (!existing) {
-        await client.query('ROLLBACK');
+        await preClient.query('ROLLBACK');
         return null;
       }
 
@@ -991,10 +990,10 @@ export const commerceRepository = {
           throw new AppError(403, ErrorCode.FORBIDDEN_INSUFFICIENT_PERMISSIONS, 'Khách hàng chỉ có thể hủy đơn hàng đang chờ xác nhận.');
         }
         if (!['pending', 'confirmed'].includes(existing.status)) {
-          throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Đơn hàng đang cắt may hoặc giao hàng, không thể hủy.');
+          throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Đơn hàng đang giao, không thể hủy.');
         }
       } else if (actor.role === 'SHOP_OWNER') {
-        const shopRows = await client.query<{ id: string; shop_name: string }>(
+        const shopRows = await preClient.query<{ id: string; shop_name: string }>(
           'SELECT id, shop_name FROM shops WHERE owner_id = $1 LIMIT 1',
           [actor.sub]
         );
@@ -1032,8 +1031,13 @@ export const commerceRepository = {
         }
       }
 
-      // If cancelling an already-paid PayPal order, block if already disbursed or process PayPal Capture Refund
-      if (nextStatus === 'cancelled' && existing.status !== 'cancelled' && existing.payment_status === 'paid' && existing.payment_method === 'paypal') {
+      const needsPayPalRefund =
+        nextStatus === 'cancelled' &&
+        existing.status !== 'cancelled' &&
+        existing.payment_status === 'paid' &&
+        existing.payment_method === 'paypal';
+
+      if (needsPayPalRefund) {
         if (['PAID_OUT', 'PROCESSING'].includes(String(existing.payout_status || ''))) {
           throw new AppError(
             409,
@@ -1044,10 +1048,58 @@ export const commerceRepository = {
         if (!existing.paypal_capture_id) {
           throw new AppError(409, ErrorCode.VALIDATION_FAILED, 'Không tìm thấy mã giao dịch PayPal Capture để hoàn tiền.');
         }
-        await paypalService.refundCapture(
-          String(existing.paypal_capture_id),
-          `Hoàn tiền hủy đơn hàng ${orderId}`
+        const rate = Number(existing.exchange_rate_vnd || env.PAYPAL_VND_RATE);
+        const refundAmountUsd =
+          existing.paid_amount_usd != null && Number(existing.paid_amount_usd) > 0
+            ? Number(existing.paid_amount_usd)
+            : convertVndToUsd(Number(existing.total_amount || 0), rate);
+
+        // Mark refund_pending so concurrent payout/cancel requests cannot race while DB lock is released
+        await preClient.query(
+          `UPDATE orders SET payment_status = 'refund_pending', updated_at = NOW() WHERE id = $1`,
+          [orderId]
         );
+        pendingRefundMeta = {
+          captureId: String(existing.paypal_capture_id),
+          amountUsd: refundAmountUsd,
+        };
+      }
+      await preClient.query('COMMIT');
+    } catch (err) {
+      await preClient.query('ROLLBACK');
+      throw err;
+    } finally {
+      preClient.release();
+    }
+
+    // Phase 2: Execute partial PayPal refund OUTSIDE DB lock; restore 'paid' if PayPal rejects
+    if (pendingRefundMeta) {
+      try {
+        await paypalService.refundCapture({
+          captureId: pendingRefundMeta.captureId,
+          orderId,
+          amountUsd: pendingRefundMeta.amountUsd,
+          noteToPayer: `Hoan tien huy don hang ${orderId}`,
+        });
+      } catch (refundErr) {
+        await query(
+          `UPDATE orders SET payment_status = 'paid', updated_at = NOW()
+           WHERE id = $1 AND payment_status = 'refund_pending'`,
+          [orderId]
+        ).catch(() => undefined);
+        throw refundErr;
+      }
+    }
+
+    // Phase 3: Atomically restore variant stock & commit final order status
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const orderRes = await client.query(`SELECT * FROM orders WHERE id = $1 FOR UPDATE`, [orderId]);
+      const existing = orderRes.rows[0];
+      if (!existing) {
+        await client.query('ROLLBACK');
+        return null;
       }
 
       // Restore variant stock when transitioning into 'cancelled'
@@ -1082,7 +1134,9 @@ export const commerceRepository = {
       }
 
       const isPayPalRefundedOnCancel =
-        nextStatus === 'cancelled' && existing.payment_status === 'paid' && existing.payment_method === 'paypal';
+        nextStatus === 'cancelled' &&
+        (existing.payment_status === 'refund_pending' ||
+          (existing.payment_status === 'paid' && existing.payment_method === 'paypal'));
       const updRes = await client.query(
         `UPDATE orders
          SET status = $2::varchar,

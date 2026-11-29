@@ -217,11 +217,28 @@ export const paypalService = {
     };
   },
 
-  async refundCapture(captureId: string, noteToPayer?: string): Promise<{ refundId: string; status: string }> {
-    const cleanId = String(captureId || '').trim();
+  async refundCapture(params: {
+    captureId: string;
+    orderId: string;
+    amountUsd?: number | null;
+    noteToPayer?: string;
+  }): Promise<{ refundId: string; status: string }> {
+    const cleanId = String(params.captureId || '').trim();
+    const cleanOrderId = String(params.orderId || cleanId).trim();
     if (!cleanId) {
       throw new AppError(409, ErrorCode.VALIDATION_FAILED, 'Thiếu mã PayPal Capture ID để thực hiện hoàn tiền.');
     }
+    const payload: Record<string, any> = {};
+    if (params.amountUsd !== undefined && params.amountUsd !== null && Number(params.amountUsd) > 0) {
+      payload.amount = {
+        currency_code: 'USD',
+        value: Number(params.amountUsd).toFixed(2),
+      };
+    }
+    if (params.noteToPayer) {
+      payload.note_to_payer = params.noteToPayer.slice(0, 255);
+    }
+
     const token = await getAccessToken();
     const res = await fetchWithTimeout(
       `${env.PAYPAL_API_BASE}/v2/payments/captures/${encodeURIComponent(cleanId)}/refund`,
@@ -230,11 +247,9 @@ export const paypalService = {
         headers: {
           Authorization: `Bearer ${token}`,
           'Content-Type': 'application/json',
-          'PayPal-Request-Id': `fv3d-refund-${cleanId}`,
+          'PayPal-Request-Id': `fv3d-refund-${cleanOrderId}`,
         },
-        body: JSON.stringify(
-          noteToPayer ? { note_to_payer: noteToPayer.slice(0, 255) } : {}
-        ),
+        body: JSON.stringify(payload),
       }
     );
     const data: any = await res.json().catch(() => ({}));
