@@ -58,6 +58,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     saveAddress,
     setDefaultAddress,
     updateUserProfile,
+    paypalAccount,
+    savePayPalAccount,
   } = useAuth();
   const { recordCapturedOrders } = useOrders();
   const { t, locale } = useI18n();
@@ -93,6 +95,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const [isCustomAddressMode, setIsCustomAddressMode] = useState(userAddresses.length === 0);
   const [saveToAddressBook, setSaveToAddressBook] = useState(userAddresses.length === 0);
   const [makeNewAddressDefault, setMakeNewAddressDefault] = useState(userAddresses.length === 0);
+  const [savePayPalAfterCheckout, setSavePayPalAfterCheckout] = useState(!paypalAccount);
 
   const isBusy = paymentPhase === 'creating_order' || paymentPhase === 'capturing';
   const isFormLocked = paymentPhase !== 'idle';
@@ -192,6 +195,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       setIsCustomAddressMode(userAddresses.length === 0);
       setSaveToAddressBook(userAddresses.length === 0);
       setMakeNewAddressDefault(userAddresses.length === 0);
+      setSavePayPalAfterCheckout(!paypalAccount);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, currentUser?.id]);
@@ -493,6 +497,14 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       }
       if (!savedDetails?.phone && phone.trim()) {
         void updateUserProfile({ phone: phone.trim() });
+      }
+      const capturedPayerEmail = res.data.payerEmail?.trim().toLowerCase();
+      if (
+        savePayPalAfterCheckout &&
+        capturedPayerEmail &&
+        capturedPayerEmail !== paypalAccount?.paypalEmail?.toLowerCase()
+      ) {
+        void savePayPalAccount({ paypalEmail: capturedPayerEmail, verifiedViaCheckout: true });
       }
       setCaptureMeta((prev) => ({
         ...prev,
@@ -1005,6 +1017,37 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     <b>{t('checkoutW1.paypalEscrowHighlight', 'PayPal Escrow')}</b>{' '}
                     {t('checkoutW1.paypalDescSuffix')}
                   </p>
+
+                  {paypalAccount && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white border border-blue-200 text-[11px]">
+                      <span className="font-bold text-slate-700">
+                        {locale === 'en' ? 'Linked PayPal Wallet:' : 'Ví PayPal đã lưu:'}{' '}
+                        <span className="font-mono text-[#003087]">{paypalAccount.paypalEmail}</span>
+                      </span>
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        {locale === 'en' ? 'Saved' : 'Đã lưu'}
+                      </span>
+                    </div>
+                  )}
+
+                  <label className="flex items-center gap-2 text-[11px] text-slate-700 font-medium cursor-pointer select-none pt-0.5">
+                    <input
+                      type="checkbox"
+                      disabled={isFormLocked}
+                      checked={savePayPalAfterCheckout}
+                      onChange={(e) => setSavePayPalAfterCheckout(e.target.checked)}
+                      className="w-3.5 h-3.5 rounded border-slate-300 text-[#003087] focus:ring-blue-500 cursor-pointer"
+                    />
+                    <span>
+                      {paypalAccount
+                        ? locale === 'en'
+                          ? 'Update my saved PayPal email if I pay with a different PayPal account'
+                          : 'Cập nhật email PayPal đã lưu nếu đơn này thanh toán bằng tài khoản PayPal khác'
+                        : locale === 'en'
+                        ? 'Save my PayPal account email after payment for future orders & refunds'
+                        : 'Lưu email ví PayPal sau khi thanh toán để dùng cho lần sau & nhận hoàn tiền'}
+                    </span>
+                  </label>
                 </div>
               </div>
 

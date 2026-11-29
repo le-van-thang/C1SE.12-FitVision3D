@@ -266,6 +266,7 @@ export interface UserSettingsBundle {
   profile: UserProfileServerData;
   addresses: UserAddress[];
   refundBank: RefundBankAccount | null;
+  paypalAccount: { paypalEmail: string; verifiedViaCheckout?: boolean; linkedAt?: string } | null;
   preferences: UserPreferences;
 }
 
@@ -296,6 +297,14 @@ export const settingsApi = {
     settingsRequest<RefundBankAccount>('/refund-bank', { method: 'PUT', body: JSON.stringify(data) }),
 
   deleteRefundBank: () => settingsRequest<{ message: string }>('/refund-bank', { method: 'DELETE' }),
+
+  savePayPalAccount: (data: { paypalEmail: string; verifiedViaCheckout?: boolean }) =>
+    settingsRequest<{ paypalEmail: string; verifiedViaCheckout?: boolean; linkedAt?: string }>('/paypal-account', {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
+
+  deletePayPalAccount: () => settingsRequest<{ message: string }>('/paypal-account', { method: 'DELETE' }),
 
   savePreferences: (data: UserPreferences) =>
     settingsRequest<UserPreferences>('/preferences', { method: 'PUT', body: JSON.stringify(data) }),

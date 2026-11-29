@@ -74,19 +74,30 @@ const preferencesSchema = z.object({
   easeAllowancePreference: z.enum(['slim', 'regular', 'relaxed']),
 });
 
+const paypalAccountSchema = z.object({
+  paypalEmail: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .email('Email ví PayPal không hợp lệ (ví dụ: ten@gmail.com).')
+    .max(255),
+  verifiedViaCheckout: z.boolean().optional(),
+});
+
 const uid = (req: Request) => req.user!.sub;
 
 export const userSettingsController = {
   async getAll(req: Request, res: Response, next: NextFunction) {
     try {
       const userId = uid(req);
-      const [profile, addresses, refundBank, preferences] = await Promise.all([
+      const [profile, addresses, refundBank, paypalAccount, preferences] = await Promise.all([
         userSettingsRepository.getProfile(userId),
         userSettingsRepository.listAddresses(userId),
         userSettingsRepository.getRefundBank(userId),
+        userSettingsRepository.getPayPalAccount(userId),
         userSettingsRepository.getPreferences(userId),
       ]);
-      sendSuccess(res, { profile, addresses, refundBank, preferences }, 200);
+      sendSuccess(res, { profile, addresses, refundBank, paypalAccount, preferences }, 200);
     } catch (e) {
       next(e);
     }
@@ -151,6 +162,29 @@ export const userSettingsController = {
     try {
       await userSettingsRepository.deleteRefundBank(uid(req));
       sendSuccess(res, { message: 'Đã hủy liên kết tài khoản ngân hàng.' }, 200);
+    } catch (e) {
+      next(e);
+    }
+  },
+
+  async savePayPalAccount(req: Request, res: Response, next: NextFunction) {
+    try {
+      const data = paypalAccountSchema.parse(req.body);
+      const saved = await userSettingsRepository.upsertPayPalAccount(
+        uid(req),
+        data.paypalEmail,
+        Boolean(data.verifiedViaCheckout)
+      );
+      sendSuccess(res, saved, 200);
+    } catch (e) {
+      next(e);
+    }
+  },
+
+  async deletePayPalAccount(req: Request, res: Response, next: NextFunction) {
+    try {
+      await userSettingsRepository.deletePayPalAccount(uid(req));
+      sendSuccess(res, { message: 'Đã hủy liên kết tài khoản PayPal.' }, 200);
     } catch (e) {
       next(e);
     }

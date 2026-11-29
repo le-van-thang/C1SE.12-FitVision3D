@@ -18,4 +18,7 @@ userSettingsRouter.delete('/addresses/:id', userSettingsController.deleteAddress
 userSettingsRouter.put('/refund-bank', userSettingsController.saveRefundBank);
 userSettingsRouter.delete('/refund-bank', userSettingsController.deleteRefundBank);
 
+userSettingsRouter.put('/paypal-account', userSettingsController.savePayPalAccount);
+userSettingsRouter.delete('/paypal-account', userSettingsController.deletePayPalAccount);
+
 userSettingsRouter.put('/preferences', userSettingsController.savePreferences);

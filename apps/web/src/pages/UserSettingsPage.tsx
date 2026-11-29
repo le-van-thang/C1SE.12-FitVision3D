@@ -32,7 +32,7 @@ export const UserSettingsPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { t } = useI18n();
-  const { currentUser, getUserProfileDetails, userAddresses, refundBank, signOut } = useAuth();
+  const { currentUser, getUserProfileDetails, userAddresses, refundBank, paypalAccount, signOut } = useAuth();
 
   const rawTab = searchParams.get('tab') as TabKey | null;
   const activeTab: TabKey = rawTab && VALID_TABS.includes(rawTab) ? rawTab : 'profile';
@@ -64,12 +64,13 @@ export const UserSettingsPage: React.FC = () => {
       key: 'bank',
       label: t('userSettings.nav.bank'),
       Icon: CreditCard,
-      badge: refundBank ? (
-        <span
-          className="w-2 h-2 rounded-full bg-[#3F6B4E]"
-          title={t('userSettings.linkedTooltip')}
-        />
-      ) : null,
+      badge:
+        refundBank || paypalAccount ? (
+          <span
+            className="w-2 h-2 rounded-full bg-[#3F6B4E]"
+            title={t('userSettings.linkedTooltip')}
+          />
+        ) : null,
     },
     { key: 'privacy', label: t('userSettings.nav.privacy'), Icon: Bell },
   ];

@@ -27,6 +27,12 @@ export interface RefundBankAccount {
   linkedAt?: string;
 }
 
+export interface UserPayPalAccount {
+  paypalEmail: string;
+  verifiedViaCheckout?: boolean;
+  linkedAt?: string;
+}
+
 export type EaseAllowanceType = 'slim' | 'regular' | 'relaxed';
 
 export interface UserPreferences {

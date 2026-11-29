@@ -589,10 +589,10 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                         </div>
                         <div className="min-w-0">
                           <span className="text-xs font-bold text-slate-900 block">
-                            {locale === 'en' ? 'Refund Bank Account' : 'Ngân hàng nhận hoàn tiền'}
+                            {locale === 'en' ? 'PayPal Wallet & Refund Bank' : 'Ví PayPal & Ngân hàng nhận hoàn tiền'}
                           </span>
                           <span className="text-[11px] text-slate-500 block truncate">
-                            {locale === 'en' ? 'Manage payout bank details for order refunds' : 'Tài khoản nhận hoàn tiền khi hủy hoặc trả hàng'}
+                            {locale === 'en' ? 'Saved PayPal email & bank details for refunds' : 'Lưu email PayPal và tài khoản ngân hàng nhận hoàn tiền'}
                           </span>
                         </div>
                       </div>

@@ -57,6 +57,14 @@ export async function ensureUserSettingsSchema(): Promise<void> {
           linked_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
 
+        CREATE TABLE IF NOT EXISTS user_paypal_accounts (
+          user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+          paypal_email VARCHAR(255) NOT NULL,
+          verified_via_checkout BOOLEAN NOT NULL DEFAULT FALSE,
+          linked_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+
         CREATE TABLE IF NOT EXISTS user_preferences (
           user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
           email_order_updates BOOLEAN NOT NULL DEFAULT TRUE,
@@ -108,6 +116,12 @@ export interface RefundBankRow {
   bankName: string;
   accountNumber: string;
   accountHolderName: string;
+  linkedAt: string;
+}
+
+export interface PayPalAccountRow {
+  paypalEmail: string;
+  verifiedViaCheckout: boolean;
   linkedAt: string;
 }
 
@@ -348,6 +362,50 @@ export const userSettingsRepository = {
   async deleteRefundBank(userId: string): Promise<void> {
     await ensureUserSettingsSchema();
     await query('DELETE FROM user_refund_banks WHERE user_id = $1', [userId]);
+  },
+
+  async getPayPalAccount(userId: string): Promise<PayPalAccountRow | null> {
+    await ensureUserSettingsSchema();
+    const rows = await query(
+      `SELECT paypal_email, verified_via_checkout, linked_at
+       FROM user_paypal_accounts WHERE user_id = $1`,
+      [userId]
+    );
+    const r = rows[0];
+    if (!r) return null;
+    return {
+      paypalEmail: r.paypal_email,
+      verifiedViaCheckout: Boolean(r.verified_via_checkout),
+      linkedAt: new Date(r.linked_at).toISOString(),
+    };
+  },
+
+  async upsertPayPalAccount(
+    userId: string,
+    paypalEmail: string,
+    verifiedViaCheckout = false
+  ): Promise<PayPalAccountRow> {
+    await ensureUserSettingsSchema();
+    const cleanEmail = paypalEmail.trim().toLowerCase();
+    await query(
+      `INSERT INTO user_paypal_accounts (user_id, paypal_email, verified_via_checkout, linked_at, updated_at)
+       VALUES ($1, $2, $3, NOW(), NOW())
+       ON CONFLICT (user_id) DO UPDATE SET
+         paypal_email = EXCLUDED.paypal_email,
+         verified_via_checkout = CASE
+           WHEN user_paypal_accounts.paypal_email = EXCLUDED.paypal_email
+             THEN (user_paypal_accounts.verified_via_checkout OR EXCLUDED.verified_via_checkout)
+           ELSE EXCLUDED.verified_via_checkout
+         END,
+         updated_at = NOW()`,
+      [userId, cleanEmail, Boolean(verifiedViaCheckout)]
+    );
+    return (await this.getPayPalAccount(userId))!;
+  },
+
+  async deletePayPalAccount(userId: string): Promise<void> {
+    await ensureUserSettingsSchema();
+    await query('DELETE FROM user_paypal_accounts WHERE user_id = $1', [userId]);
   },
 
   async getPreferences(userId: string): Promise<UserPreferencesRow> {

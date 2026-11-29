@@ -219,6 +219,23 @@ describe('Profile UX Consolidation & Shopee-Style Checkout Address Sync', () => 
     assert.ok(checkoutSrc.includes('setDefaultAddress(addr.id)'));
     assert.ok(checkoutSrc.includes('matchedExisting'));
     assert.ok(checkoutSrc.includes('!savedDetails?.phone && phone.trim()'));
+    assert.ok(checkoutSrc.includes('savePayPalAfterCheckout'));
+    assert.ok(checkoutSrc.includes('savePayPalAccount({ paypalEmail: capturedPayerEmail'));
+  });
+
+  it('TC-BF-07: Customer PayPal account saving persists in Auth Service, Settings UI, and AuthContext', () => {
+    const repoSrc = readRel('services/auth-service/src/modules/userSettings/userSettings.repository.ts');
+    assert.ok(repoSrc.includes('CREATE TABLE IF NOT EXISTS user_paypal_accounts'));
+    assert.ok(repoSrc.includes('upsertPayPalAccount'));
+
+    const settingsRoutes = readRel('services/auth-service/src/modules/userSettings/userSettings.routes.ts');
+    assert.ok(settingsRoutes.includes("userSettingsRouter.put('/paypal-account'"));
+    assert.ok(settingsRoutes.includes("userSettingsRouter.delete('/paypal-account'"));
+
+    const bankTab = readRel('apps/web/src/components/settings/RefundBankTab.tsx');
+    assert.ok(bankTab.includes('savePayPalAccount'));
+    assert.ok(bankTab.includes('deletePayPalAccount'));
+    assert.ok(bankTab.includes('paypalAccount.paypalEmail'));
   });
 });
 

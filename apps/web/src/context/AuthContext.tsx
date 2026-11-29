@@ -13,7 +13,7 @@ import { authApi, settingsApi, setAccessToken } from '@/services/authApi';
 import { adminApi } from '@/services/adminApi';
 import { showGlobalToast } from '@/components/common/GlobalToastHost';
 import { clearTransientStudioPrivacyState, wipeAllUser3DData } from '@/utils/bodyProfileStorage';
-import { UserAddress, RefundBankAccount, UserPreferences } from '@/types/settings.types';
+import { UserAddress, RefundBankAccount, UserPayPalAccount, UserPreferences } from '@/types/settings.types';
 import { translate } from '@/i18n';
 
 const STORAGE_KEY_PROFILES = 'fv3d_auth_profiles_v1';
@@ -110,10 +110,13 @@ export interface AuthContextType {
   deleteAddress: (id: string) => Promise<SettingsResult>;
   setDefaultAddress: (id: string) => Promise<SettingsResult>;
 
-  // Ngân hàng hoàn tiền
+  // Ngân hàng hoàn tiền & Ví PayPal
   refundBank: RefundBankAccount | null;
   saveRefundBank: (bank: RefundBankAccount) => Promise<SettingsResult>;
   deleteRefundBank: () => Promise<SettingsResult>;
+  paypalAccount: UserPayPalAccount | null;
+  savePayPalAccount: (data: { paypalEmail: string; verifiedViaCheckout?: boolean }) => Promise<SettingsResult>;
+  deletePayPalAccount: () => Promise<SettingsResult>;
 
   // Cài đặt thông báo & Quyền riêng tư 3D
   userPreferences: UserPreferences;
@@ -839,6 +842,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [profileDetails, setProfileDetails] = useState<UserProfileDetails>({});
   const [userAddresses, setUserAddresses] = useState<UserAddress[]>([]);
   const [refundBank, setRefundBank] = useState<RefundBankAccount | null>(null);
+  const [paypalAccount, setPaypalAccount] = useState<UserPayPalAccount | null>(null);
   const [userPreferences, setUserPreferences] = useState<UserPreferences>(DEFAULT_PREFERENCES);
 
   useEffect(() => {
@@ -847,13 +851,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setProfileDetails({});
       setUserAddresses([]);
       setRefundBank(null);
+      setPaypalAccount(null);
       setUserPreferences(DEFAULT_PREFERENCES);
       return;
     }
     (async () => {
       const res = await settingsApi.getAll();
       if (cancelled || !res.success || !res.data) return;
-      const { profile, addresses, refundBank: bank, preferences } = res.data;
+      const { profile, addresses, refundBank: bank, paypalAccount: paypal, preferences } = res.data;
       setProfileDetails({
         phone: profile.phone,
         city: profile.city,
@@ -864,6 +869,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
       setUserAddresses(addresses);
       setRefundBank(bank);
+      setPaypalAccount(paypal ?? null);
       setUserPreferences(preferences);
 
       let localAvatar: string | null = null;
@@ -1061,6 +1067,35 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return { success: true };
   }, [currentUserId]);
 
+  const savePayPalAccount = useCallback(
+    async (data: { paypalEmail: string; verifiedViaCheckout?: boolean }): Promise<SettingsResult> => {
+      if (!currentUserId) return { success: false, error: 'Vui lòng đăng nhập.' };
+      const res = await settingsApi.savePayPalAccount(data);
+      if (!res.success || !res.data) return failure(res, 'Không thể liên kết tài khoản PayPal.');
+      setPaypalAccount(res.data);
+      showGlobalToast({
+        type: 'success',
+        title: 'Đã lưu tài khoản PayPal',
+        message: `Ví PayPal ${res.data.paypalEmail} đã được liên kết vào hồ sơ của bạn.`,
+      });
+      return { success: true };
+    },
+    [currentUserId]
+  );
+
+  const deletePayPalAccount = useCallback(async (): Promise<SettingsResult> => {
+    if (!currentUserId) return { success: false, error: 'Vui lòng đăng nhập.' };
+    const res = await settingsApi.deletePayPalAccount();
+    if (!res.success) return failure(res, 'Không thể gỡ liên kết tài khoản PayPal.');
+    setPaypalAccount(null);
+    showGlobalToast({
+      type: 'info',
+      title: 'Đã gỡ liên kết PayPal',
+      message: 'Email ví PayPal đã được xóa khỏi hồ sơ.',
+    });
+    return { success: true };
+  }, [currentUserId]);
+
   const updateUserPreferences = useCallback(
     async (prefs: Partial<UserPreferences>): Promise<SettingsResult> => {
       if (!currentUserId) return { success: false, error: 'Vui lòng đăng nhập.' };
@@ -1198,6 +1233,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         refundBank,
         saveRefundBank,
         deleteRefundBank,
+        paypalAccount,
+        savePayPalAccount,
+        deletePayPalAccount,
 
         userPreferences,
         updateUserPreferences,
