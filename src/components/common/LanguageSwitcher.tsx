@@ -25,17 +25,12 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({
 
   // Compact Single Toggle Button (requested for header space optimization)
   if (compact) {
-    const nextLocale = locale === 'vi' ? 'en' : 'vi';
     return (
       <button
         type="button"
         onClick={toggleLocale}
-        aria-label={locale === 'vi' ? 'Chuyển sang Tiếng Anh' : 'Switch to Vietnamese'}
-        title={
-          locale === 'vi'
-            ? 'Đang dùng Tiếng Việt • Bấm để chuyển sang EN'
-            : 'Currently in English • Click to switch to VI'
-        }
+        aria-label={t('navW2.switchLangAria')}
+        title={t('navW2.switchLangTitle')}
         style={{
           display: 'inline-flex',
           alignItems: 'center',

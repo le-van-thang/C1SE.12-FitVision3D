@@ -108,6 +108,40 @@ if (rogueWordsCount === 0) {
   console.log('✓ No disallowed English words detected in vi.json.');
 }
 
+// 3. Audit src/ for inline locale === 'vi'|'en' ? ternaries (anti-pattern)
+console.log('\nChecking src/ for inline locale ternary anti-patterns...');
+function walkSrc(dir, out = []) {
+  for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, ent.name);
+    if (ent.isDirectory()) walkSrc(p, out);
+    else if (/\.(ts|tsx)$/.test(ent.name)) out.push(p);
+  }
+  return out;
+}
+const LOCALE_TERNARY_RE = /locale\s*===\s*['"](vi|en)['"]\s*\?/;
+let inlineTernaryFiles = 0;
+let inlineTernaryCount = 0;
+for (const file of walkSrc(path.join(rootDir, 'src'))) {
+  const rel = path.relative(rootDir, file).replace(/\\/g, '/');
+  if (rel === 'src/i18n/index.tsx') continue;
+  const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/);
+  let hits = 0;
+  for (const raw of lines) {
+    const code = raw.trim().replace(/\/\/.*$/, '');
+    if (!code || code.startsWith('*') || code.startsWith('/*')) continue;
+    if (LOCALE_TERNARY_RE.test(code)) hits++;
+  }
+  if (hits > 0) {
+    inlineTernaryFiles++;
+    inlineTernaryCount += hits;
+  }
+}
+if (inlineTernaryCount === 0) {
+  console.log('✓ 0 inline locale ternaries found in src/.');
+} else {
+  console.log(`ℹ Found ${inlineTernaryCount} inline locale ternary expression(s) across ${inlineTernaryFiles} file(s) (prefer t() keys in vi.json/en.json).`);
+}
+
 if (hasError) {
   console.error('\n❌ i18n Check Failed. Please resolve the errors above.');
   process.exit(1);

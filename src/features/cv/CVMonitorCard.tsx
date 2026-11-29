@@ -12,8 +12,8 @@ export const CVMonitorCard: React.FC = () => {
   return (
     <Card>
       <CardHeader
-        title="Trích Xuất Thị Giác Máy Tính (MediaPipe & OpenCV)"
-        subtitle="Mô hình BlazePose 33 điểm xương & Trích xuất đường bao qua WebAssembly"
+        title={t('studioW3.cvTitle')}
+        subtitle={t('studioW3.cvSubtitle')}
         icon={<Cpu className="w-4 h-4 text-indigo" />}
         action={
           <div className="flex gap-2">
@@ -65,13 +65,13 @@ export const CVMonitorCard: React.FC = () => {
           {/* Real-time stats overlay */}
           <div className="absolute bottom-2.5 left-2.5 right-2.5 flex items-center justify-between text-[11px] font-mono text-ink-2 bg-paper-2/90 px-3 py-1.5 rounded-control border border-kraft/60">
             <span className="flex items-center gap-1.5">
-              <Eye className="w-3 h-3 text-indigo" /> 33/33 Điểm mốc
+              <Eye className="w-3 h-3 text-indigo" /> {t('studioW3.cvLandmarks')}
             </span>
             <span className="flex items-center gap-1.5">
               <Zap className="w-3 h-3 text-moss" /> 14ms (WASM)
             </span>
             <span className="flex items-center gap-1.5">
-              <Layers className="w-3 h-3 text-ink" /> Thẻ chuẩn: 85.6 mm
+              <Layers className="w-3 h-3 text-ink" /> {t('studioW3.cvRefCard')}
             </span>
           </div>
         </div>
@@ -79,16 +79,16 @@ export const CVMonitorCard: React.FC = () => {
         {/* Pipeline Steps Indicator */}
         <div className="grid grid-cols-3 gap-2 text-center text-xs">
           <div className="p-2.5 rounded-control bg-paper border border-kraft/60">
-            <span className="text-ink-2 block text-[10px] font-mono">01. TIỀN XỬ LÝ</span>
-            <span className="font-medium text-ink mt-0.5 block">Tách biên Canny</span>
+            <span className="text-ink-2 block text-[10px] font-mono">{t('studioW3.cvStep1Tag')}</span>
+            <span className="font-medium text-ink mt-0.5 block">{t('studioW3.cvStep1Label')}</span>
           </div>
           <div className="p-2.5 rounded-control bg-paper border border-kraft/60">
-            <span className="text-ink-2 block text-[10px] font-mono">02. KHUNG XƯƠNG</span>
+            <span className="text-ink-2 block text-[10px] font-mono">{t('studioW3.cvStep2Tag')}</span>
             <span className="font-medium text-ink mt-0.5 block">MediaPipe Pose</span>
           </div>
           <div className="p-2.5 rounded-control bg-paper border border-kraft/60">
-            <span className="text-ink-2 block text-[10px] font-mono">03. ĐỊNH CỠ</span>
-            <span className="font-medium text-ink mt-0.5 block">Tỷ lệ mm/pixel</span>
+            <span className="text-ink-2 block text-[10px] font-mono">{t('studioW3.cvStep3Tag')}</span>
+            <span className="font-medium text-ink mt-0.5 block">{t('studioW3.cvStep3Label')}</span>
           </div>
         </div>
       </CardBody>

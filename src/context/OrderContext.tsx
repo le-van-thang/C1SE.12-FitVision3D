@@ -3,6 +3,7 @@ import type { Order, CreateOrderInput, OrderStatus } from '@/features/ecommerce/
 import { commerceApi } from '@/services/commerceApi';
 import { useAuth } from '@/context/AuthContext';
 import { showGlobalToast } from '@/components/common/GlobalToastHost';
+import { translate } from '@/i18n';
 
 export interface CreateOrderResult {
   success: boolean;
@@ -110,8 +111,10 @@ export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setOrders((prev) => [persisted, ...prev.filter((o) => o.id !== persisted.id)]);
         showGlobalToast({
           type: 'success',
-          title: `Đặt đơn hàng ${persisted.id} thành công!`,
-          message: `Tổng thanh toán ${Number(persisted.total_amount || 0).toLocaleString('vi-VN')}₫.`,
+          title: translate('orderCtxW3.createSuccessTitle', { id: persisted.id }),
+          message: translate('orderCtxW3.createSuccessMsg', {
+            amount: Number(persisted.total_amount || 0).toLocaleString('vi-VN'),
+          }),
         });
         window.dispatchEvent(new Event('fv3d-membership-updated'));
         return { success: true, order: persisted };
@@ -119,11 +122,11 @@ export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
       const errorMsg =
         res.error?.code === 'NETWORK_ERROR'
-          ? 'Không thể kết nối máy chủ đặt hàng. Giỏ hàng của bạn vẫn được giữ nguyên, vui lòng thử lại.'
-          : res.error?.message || 'Không thể tạo đơn hàng. Vui lòng kiểm tra lại tồn kho sản phẩm.';
+          ? translate('orderCtxW3.networkError')
+          : res.error?.message || translate('orderCtxW3.createFailedFallback');
       showGlobalToast({
         type: 'error',
-        title: 'Không thể tạo đơn hàng',
+        title: translate('orderCtxW3.createFailedTitle'),
         message: errorMsg,
       });
       return { success: false, error: errorMsg };
@@ -155,8 +158,8 @@ export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         }
         showGlobalToast({
           type: 'error',
-          title: 'Không thể cập nhật trạng thái đơn',
-          message: res.error?.message || 'Thao tác không hợp lệ.',
+          title: translate('orderCtxW3.updateStatusFailedTitle'),
+          message: res.error?.message || translate('orderCtxW3.invalidAction'),
         });
       }
     });
@@ -180,8 +183,8 @@ export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         }
         showGlobalToast({
           type: 'warning',
-          title: `Đã hủy đơn hàng ${orderId}`,
-          message: 'Đã hoàn trả số lượng tồn kho và cập nhật trạng thái đơn.',
+          title: translate('orderCtxW3.cancelSuccessTitle', { id: orderId }),
+          message: translate('orderCtxW3.cancelSuccessMsg'),
         });
         window.dispatchEvent(new Event('fv3d-membership-updated'));
       } else {
@@ -193,8 +196,8 @@ export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         }
         showGlobalToast({
           type: 'error',
-          title: 'Không thể hủy đơn hàng',
-          message: res.error?.message || 'Đơn hàng đã chuyển sang trạng thái không thể hủy.',
+          title: translate('orderCtxW3.cancelFailedTitle'),
+          message: res.error?.message || translate('orderCtxW3.cancelNotAllowed'),
         });
       }
     });

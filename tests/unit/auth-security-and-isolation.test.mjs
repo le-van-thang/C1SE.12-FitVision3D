@@ -42,7 +42,7 @@ test('TC-AUTH-03: AuthContext removes fake offline auto-login and exposes errorC
 
   assert.doesNotMatch(ctxSrc, /const offlineProfile:\s*Profile/);
   assert.doesNotMatch(ctxSrc, /Hỗ trợ chế độ Offline khi Backend/);
-  assert.match(ctxSrc, /return\s*\{\s*success:\s*false,\s*errorCode:\s*res\.error\?\.code,\s*error:\s*res\.error\?\.message \|\| 'Đăng ký thất bại/);
+  assert.match(ctxSrc, /return\s*\{\s*success:\s*false,\s*errorCode:\s*res\.error\?\.code,\s*error:\s*res\.error\?\.message \|\| (?:translate\('authCtxW3\.|'Đăng ký thất bại)/);
   assert.match(ctxSrc, /mode\?:\s*'signin' \| 'register'/);
   assert.match(apiSrc, /mode\?:\s*'signin' \| 'register'/);
 });
