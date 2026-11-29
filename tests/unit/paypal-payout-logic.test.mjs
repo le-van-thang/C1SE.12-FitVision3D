@@ -172,13 +172,17 @@ describe('PayPal Payout & Pricing Pure Helpers (Runtime Execution)', () => {
       'utf8'
     );
 
-    // Partial refund includes amountUsd and per-order PayPal-Request-Id
+    // Partial refund includes amountUsd, invoice_id, and per-order PayPal-Request-Id
     assert.match(paypalSvc, /fv3d-refund-\$\{cleanOrderId\}/);
+    assert.match(paypalSvc, /invoice_id:\s*cleanOrderId/);
     assert.match(paypalSvc, /currency_code:\s*'USD'/);
-    // Lock-free refund_pending guard + capture refund/reversed webhooks + stuck payout recovery
+    // Lock-free refund_pending guard (409 on concurrent cancel) + capture refund/reversed webhooks + atomic recovery
+    assert.match(repoSrc, /if\s*\(existing\.payment_status\s*===\s*'refund_pending'\)/);
     assert.match(repoSrc, /payment_status\s*=\s*'refund_pending'/);
+    assert.match(repoSrc, /WHERE id = \$1 AND paypal_capture_id = \$2/);
     assert.match(repoSrc, /PAYMENT\.CAPTURE\.REFUNDED/);
     assert.match(repoSrc, /PAYMENT\.CAPTURE\.REVERSED/);
+    assert.match(repoSrc, /WHERE id = \$1 AND status = 'PROCESSING'/);
     assert.match(repoSrc, /markFailedIfNotFoundOnPayPal/);
     // Legacy POST /orders restricted to ADMIN
     assert.match(routesSrc, /commerceRouter\.post\('\/orders',\s*requireAuth,\s*requireRole\('ADMIN'\)/);

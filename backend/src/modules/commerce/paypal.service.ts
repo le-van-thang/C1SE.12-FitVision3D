@@ -228,7 +228,9 @@ export const paypalService = {
     if (!cleanId) {
       throw new AppError(409, ErrorCode.VALIDATION_FAILED, 'Thiếu mã PayPal Capture ID để thực hiện hoàn tiền.');
     }
-    const payload: Record<string, any> = {};
+    const payload: Record<string, any> = {
+      invoice_id: cleanOrderId.slice(0, 127),
+    };
     if (params.amountUsd !== undefined && params.amountUsd !== null && Number(params.amountUsd) > 0) {
       payload.amount = {
         currency_code: 'USD',

@@ -369,19 +369,40 @@ export const AdminPortal: React.FC = () => {
     }
   };
 
-  const handleRecoverStuckPayout = async (payoutId: string) => {
-    const batchIdInput = window.prompt(
-      'Đợt giải ngân này bị gián đoạn trước khi nhận PayPal Batch ID.\n\n• Nếu trên PayPal Dashboard ĐÃ CÓ lô này, hãy dán PayPal Batch ID vào đây.\n• Nếu KHÔNG CÓ trên PayPal và muốn đánh dấu FAILED để giải ngân lại, hãy để trống và bấm OK.'
-    );
-    if (batchIdInput === null) return;
-    const trimmed = batchIdInput.trim();
-    if (trimmed) {
-      await handleSyncBatchStatus(payoutId, { paypalPayoutBatchId: trimmed });
+  const [recoverPayoutTarget, setRecoverPayoutTarget] = useState<{
+    id: string;
+    shopName: string;
+    amountUsd: number;
+  } | null>(null);
+  const [recoverBatchIdInput, setRecoverBatchIdInput] = useState('');
+
+  const handleRecoverStuckPayout = (payout: { id: string; shop_name?: string; shop_id: string; net_payout_usd: number }) => {
+    setRecoverBatchIdInput('');
+    setRecoverPayoutTarget({
+      id: payout.id,
+      shopName: payout.shop_name || payout.shop_id,
+      amountUsd: Number(payout.net_payout_usd || 0),
+    });
+  };
+
+  const handleSubmitRecoverByBatchId = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!recoverPayoutTarget) return;
+    const trimmed = recoverBatchIdInput.trim();
+    if (!trimmed) {
+      showToast('error', 'Vui lòng nhập PayPal Batch ID hoặc bấm "Đánh dấu FAILED".');
       return;
     }
-    if (window.confirm('Xác nhận đã kiểm tra PayPal Dashboard không có giao dịch này và chuyển lô về FAILED để giải ngân lại?')) {
-      await handleSyncBatchStatus(payoutId, { markFailedIfNotFoundOnPayPal: true });
-    }
+    const id = recoverPayoutTarget.id;
+    setRecoverPayoutTarget(null);
+    await handleSyncBatchStatus(id, { paypalPayoutBatchId: trimmed });
+  };
+
+  const handleConfirmMarkFailedRecovery = async () => {
+    if (!recoverPayoutTarget) return;
+    const id = recoverPayoutTarget.id;
+    setRecoverPayoutTarget(null);
+    await handleSyncBatchStatus(id, { markFailedIfNotFoundOnPayPal: true });
   };
 
   // Handle Toggle User Status (Lock/Unlock)
@@ -1145,7 +1166,7 @@ export const AdminPortal: React.FC = () => {
                                   <button
                                     type="button"
                                     disabled={syncingBatchId === b.id}
-                                    onClick={() => void handleRecoverStuckPayout(b.id)}
+                                    onClick={() => handleRecoverStuckPayout(b)}
                                     className="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 text-[11px] font-bold cursor-pointer"
                                   >
                                     {syncingBatchId === b.id ? 'Đang xử lý...' : 'Gỡ kẹt Timeout'}
@@ -2065,6 +2086,57 @@ export const AdminPortal: React.FC = () => {
                   Xác nhận Chuyển Tiền
                 </button>
               </div>
+            </div>
+          </div>
+        )}
+
+        {recoverPayoutTarget && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
+            <div className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-2xl p-6 space-y-4">
+              <div>
+                <h3 className="text-sm font-black text-slate-950">Gỡ Kẹt Timeout Giải Ngân PayPal</h3>
+                <p className="text-xs text-slate-600 mt-1">
+                  Lô <b>#{recoverPayoutTarget.id}</b> ({recoverPayoutTarget.shopName} —{' '}
+                  <b>${recoverPayoutTarget.amountUsd.toFixed(2)} USD</b>) bị gián đoạn trước khi nhận{' '}
+                  <code>Batch ID</code>.
+                </p>
+              </div>
+              <form onSubmit={handleSubmitRecoverByBatchId} className="space-y-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Nếu PayPal Dashboard ĐÃ CÓ lô này, nhập PayPal Batch ID:
+                  </label>
+                  <input
+                    type="text"
+                    value={recoverBatchIdInput}
+                    onChange={(e) => setRecoverBatchIdInput(e.target.value)}
+                    placeholder="VD: FY5M2X8Q9ABCD"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-xs outline-none focus:border-blue-600"
+                  />
+                </div>
+                <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setRecoverPayoutTarget(null)}
+                    className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer"
+                  >
+                    Đóng
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleConfirmMarkFailedRecovery()}
+                    className="px-3.5 py-2 rounded-xl bg-rose-100 hover:bg-rose-200 text-rose-800 text-xs font-bold cursor-pointer"
+                  >
+                    Không có trên PayPal (Đánh dấu FAILED)
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-4 py-2 rounded-xl bg-[#003087] hover:bg-[#002366] text-white text-xs font-bold cursor-pointer"
+                  >
+                    Đồng bộ Batch ID
+                  </button>
+                </div>
+              </form>
             </div>
           </div>
         )}
