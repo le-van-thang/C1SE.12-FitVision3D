@@ -272,7 +272,7 @@ export const AiGarmentCard: React.FC<AiGarmentCardProps> = ({
           </div>
           <div>
             <h2 className="text-xs font-black uppercase text-slate-900 tracking-wider">
-              {t("meas.cardTitle", "ĐỀ XUẤT SIZE MAY ĐO THÔNG MINH")}
+              {t("meas.cardTitle", "ĐỀ XUẤT SIZE CHUẨN PHOM THÔNG MINH")}
             </h2>
             <span className="text-[10px] text-slate-500 font-medium">
               {t("meas.cardSub", "Thuật toán so khớp độ cử động Ease Allowance")}
@@ -435,7 +435,7 @@ export const AiGarmentCard: React.FC<AiGarmentCardProps> = ({
           <div className="space-y-2 flex-1 flex flex-col justify-end">
             <span className="text-[11px] font-black uppercase text-slate-700 tracking-wider flex items-center gap-1.5">
               <Scissors size={13} className="text-blue-600" />
-              <span>{t("meas.easeAllowance", "Độ cử động may đo (Ease Allowance)")}</span>
+              <span>{t("meas.easeAllowance", "Độ cử động chuẩn phom (Ease Allowance)")}</span>
             </span>
             <div className="grid grid-cols-3 gap-2">
               <div className="bg-slate-50 border border-slate-200 rounded-xl p-2 text-center shadow-2xs">

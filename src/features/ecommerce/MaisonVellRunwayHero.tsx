@@ -472,7 +472,7 @@ export const MaisonVellRunwayHero: React.FC<MaisonVellRunwayHeroProps> = ({
                 onClick={onScrollToCatalog}
                 className="w-full py-2.5 px-3 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-900 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
               >
-                <span>Xem Sản Phẩm May Đo Tương Ứng</span>
+                <span>Xem Sản Phẩm Chuẩn Phom Tương Ứng</span>
                 <ArrowDown size={14} />
               </button>
             </div>

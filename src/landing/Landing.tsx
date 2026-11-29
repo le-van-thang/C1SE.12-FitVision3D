@@ -50,9 +50,9 @@ const EDITORIAL_PILLARS = [
   },
   {
     num: "04",
-    tag: "B2B Atelier Bridge",
-    title: "Bespoke Tailor Specification Dossiers",
-    desc: "Instantly generate encrypted client measurement dossiers accessible via expiring token and export complete sizing breakdowns to PDF.",
+    tag: "B2B Size Matrix Bridge",
+    title: "3D Anthropometric Size Dossiers",
+    desc: "Generate encrypted measurement cards and match your exact chest, waist, hips, and inseam across verified B2B shop size charts.",
   },
 ];
 
@@ -114,7 +114,7 @@ export const Landing: React.FC = () => {
   };
 
   const isUser = userRole === 'user' || userRole === 'customer';
-  const isStore = userRole === 'store' || userRole === 'tailor' || userRole === 'retailer';
+  const isStore = userRole === 'store' || userRole === 'retailer';
   const isAdmin = userRole === 'admin';
   const pendingCount = stores.filter((s) => s.status === 'PENDING').length;
 
@@ -149,8 +149,8 @@ export const Landing: React.FC = () => {
                 <a href="/dashboard" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
                   <ScanLine size={14} /> {t("app.nav.dashboard")}
                 </a>
-                <a href="/tailor" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                  <Scissors size={14} /> {t("app.nav.tailor")}
+                <a href="/shop" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                  <Scissors size={14} /> {t("app.nav.shop")}
                 </a>
                 <a href="/size-charts" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
                   <Table2 size={14} /> {t("app.nav.sizeCharts")}
@@ -248,9 +248,6 @@ export const Landing: React.FC = () => {
                 <div className="lp-cta">
                   <a href={APP_URL} className="lp-btn lp-btn--primary" id="lp-cta-scan">
                     {t("lp.hero.cta")} <ArrowRight size={16} strokeWidth={2} />
-                  </a>
-                  <a href="/tailor" className="lp-btn lp-btn--secondary" id="lp-cta-tailor">
-                    <Scissors size={15} strokeWidth={1.5} /> {t("app.nav.tailor")}
                   </a>
                 </div>
 

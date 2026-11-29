@@ -83,12 +83,12 @@ export const FashionSidebarNav: React.FC<FashionSidebarNavProps> = ({
     },
     {
       id: 'shirt',
-      label: isEn ? 'Tops & Bespoke Jackets' : 'Áo & May Đo Cao Cấp',
-      count: (categoryCounts['shirt'] || 0) + (categoryCounts['polo'] || 0) + (categoryCounts['tailored'] || 0),
+      label: isEn ? 'Tops & Jackets' : 'Áo Sơ Mi & Blazer',
+      count: (categoryCounts['shirt'] || 0) + (categoryCounts['polo'] || 0) + (categoryCounts['blazer'] || 0),
       children: [
-        { id: 'shirt', label: t('ecommerce.categories.shirt', 'Áo Sơ Mi May Đo'), count: categoryCounts['shirt'] || 1 },
+        { id: 'shirt', label: t('ecommerce.categories.shirt', 'Áo Sơ Mi Chuẩn Phom'), count: categoryCounts['shirt'] || 1 },
         { id: 'polo', label: t('ecommerce.categories.polo', 'Áo Polo Lụa Piqué'), count: categoryCounts['polo'] || 1 },
-        { id: 'tailored', label: t('ecommerce.categories.tailored', 'Áo Blazer Bespoke'), count: categoryCounts['tailored'] || 1 },
+        { id: 'blazer', label: t('ecommerce.categories.blazer', 'Áo Blazer & Vest'), count: categoryCounts['blazer'] || 1 },
       ],
     },
     {
@@ -208,10 +208,10 @@ export const FashionSidebarNav: React.FC<FashionSidebarNavProps> = ({
             })}
           </div>
 
-          {/* ── SECTION 2: CÔNG NGHỆ 3D & MAY ĐO ĐỘC BẢN ── */}
+          {/* ── SECTION 2: CÔNG NGHỆ ĐO 3D & PHÒNG THỬ ĐỒ ── */}
           <div className="p-4 space-y-2 border-b border-slate-200">
             <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-slate-500 block mb-1">
-              {t('ecommerce.sidebar.featuresTitle', 'CÔNG NGHỆ MAY ĐO & 3D STUDIO')}
+              {t('ecommerce.sidebar.featuresTitle', 'CÔNG NGHỆ ĐO SIZE & 3D STUDIO')}
             </span>
 
             <button
@@ -273,7 +273,7 @@ export const FashionSidebarNav: React.FC<FashionSidebarNavProps> = ({
                   </div>
                   <div className="text-left">
                     <span className="block font-bold text-slate-900 group-hover:text-amber-800">
-                      {isEn ? 'Bespoke Fit Receipt' : 'Phiếu Số Đo May Đo 3D'}
+                      {isEn ? '3D Size Fit Receipt' : 'Phiếu Số Đo Chuẩn 3D'}
                     </span>
                     <span className="text-[10px] text-slate-500 font-mono">
                       ISO 8559-1 Blueprint
@@ -376,7 +376,7 @@ export const FashionSidebarNav: React.FC<FashionSidebarNavProps> = ({
                       {userRole === 'admin'
                         ? '🛡️ Super Admin'
                         : userRole === 'store'
-                        ? t('ecommerce.sidebar.roleStore', '✂️ Chủ Shop May Đo')
+                        ? t('ecommerce.sidebar.roleStore', '🏪 Chủ Shop B2B')
                         : t('ecommerce.sidebar.roleCustomer', '👤 Khách Hàng')}
                     </span>
                   </div>

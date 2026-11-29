@@ -34,7 +34,7 @@ export interface FashionProduct {
   name: string;
   name_en?: string;
   slug: string;
-  category: 'all' | 'shirt' | 'polo' | 'pants' | 'dress' | 'tailored';
+  category: 'all' | 'shirt' | 'polo' | 'pants' | 'dress' | 'blazer';
   gender_target: 'male' | 'female' | 'unisex';
   price: number;
   sale_price?: number;
@@ -50,7 +50,6 @@ export interface FashionProduct {
   description_en?: string;
   variants: ProductVariant[];
   is_bestseller?: boolean;
-  is_bespoke?: boolean;
 }
 
 export interface UserBodyProfile {
@@ -91,7 +90,7 @@ export interface CartItem {
   is_ai_recommended: boolean;
 }
 
-export type OrderStatus = 'pending' | 'confirmed' | 'tailoring' | 'shipping' | 'completed' | 'cancelled';
+export type OrderStatus = 'pending' | 'confirmed' | 'shipping' | 'completed' | 'cancelled';
 
 export interface OrderRecipient {
   full_name: string;
@@ -101,7 +100,7 @@ export interface OrderRecipient {
   note?: string;
 }
 
-export type PaymentMethod = 'cod' | 'vietqr_sepay';
+export type PaymentMethod = 'paypal';
 
 export interface OrderMeasurementSnapshot {
   stature_cm: number;
@@ -134,14 +133,22 @@ export interface Order {
   discount_amount: number;
   total_amount: number;
   payment_method: PaymentMethod;
-  payment_status: 'unpaid' | 'paid';
+  payment_status: 'unpaid' | 'paid' | 'refunded';
   status: OrderStatus;
   created_at: string;
   store_name?: string;
   shop_id?: string | null;
-  has_bespoke_items?: boolean;
   measurement_snapshot?: OrderMeasurementSnapshot | null;
   estimated_delivery?: string;
+  payment_group_id?: string | null;
+  paypal_order_id?: string | null;
+  paypal_capture_id?: string | null;
+  exchange_rate_vnd?: number;
+  paid_amount_usd?: number | null;
+  paypal_fee_usd?: number | null;
+  platform_fee_rate?: number | null;
+  completed_at?: string | null;
+  payout_status?: 'PENDING_DELIVERY' | 'READY_FOR_PAYOUT' | 'PROCESSING' | 'PAID_OUT' | 'EXCLUDED' | string;
 }
 
 export interface CreateOrderInput {
@@ -156,7 +163,6 @@ export interface CreateOrderInput {
   total_amount: number;
   payment_method: PaymentMethod;
   store_name?: string;
-  has_bespoke_items?: boolean;
   measurement_snapshot?: OrderMeasurementSnapshot | null;
 }
 

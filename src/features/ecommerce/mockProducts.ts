@@ -15,8 +15,8 @@ export const MOCK_PRODUCTS: FashionProduct[] = [
   {
     id: 'prod-01',
     brand_name: 'Sartoria Milan',
-    name: 'Áo Sơ Mi Oxford Dệt Nổi Royal Tailored',
-    name_en: 'Royal Tailored Oxford Textured Shirt',
+    name: 'Áo Sơ Mi Oxford Dệt Nổi Chuẩn Phom 3D',
+    name_en: 'Signature Oxford Textured Shirt',
     slug: 'ao-so-mi-oxford-royal',
     category: 'shirt',
     gender_target: 'male',
@@ -146,7 +146,6 @@ export const MOCK_PRODUCTS: FashionProduct[] = [
     image_url: 'https://images.unsplash.com/photo-1624378439575-d8705ad7ae80?auto=format&fit=crop&w=800&q=80',
     description: 'Thiết kế cạp cao Gurkha kèm đai chỉnh hông Side-adjusters không cần thắt lưng. Phom dáng xếp ly đôi buông rủ thanh lịch kéo dài đôi chân.',
     description_en: 'Gurkha high-rise waistband with side-adjusters for a clean beltless look. Double forward pleats create an elegant drape that elongates leg lines.',
-    is_bespoke: true,
     variants: [
       {
         id: 'var-03-s',
@@ -203,7 +202,6 @@ export const MOCK_PRODUCTS: FashionProduct[] = [
     image_url: 'https://images.unsplash.com/photo-1595777457583-95e059d581b8?auto=format&fit=crop&w=800&q=80',
     description: 'Kỹ thuật cắt xéo vải Bias-cut độc quyền ôm sát từng đường cong cơ thể mà không gây bó thắt. Cổ đổ quyến rũ tôn xương quai xanh.',
     description_en: 'Proprietary bias-cut technique wraps natural curves gracefully without tightness. Dramatic cowl neck gracefully frames the collarbone.',
-    is_bespoke: true,
     variants: [
       {
         id: 'var-04-xs',
@@ -249,7 +247,7 @@ export const MOCK_PRODUCTS: FashionProduct[] = [
     name: 'Áo Blazer Cấu Trúc Nhẹ Deconstructed Linen',
     name_en: 'Deconstructed French Linen Lightweight Blazer',
     slug: 'ao-blazer-linen-deconstructed',
-    category: 'tailored',
+    category: 'blazer',
     gender_target: 'unisex',
     price: 1850000,
     sale_price: 1650000,
@@ -259,9 +257,8 @@ export const MOCK_PRODUCTS: FashionProduct[] = [
     fabric_material_en: '100% French Normandy Flax Linen (240gsm)',
     stretch_type: 'Không co giãn',
     image_url: 'https://images.unsplash.com/photo-1507679799987-c73779587ccf?auto=format&fit=crop&w=800&q=80',
-    description: 'Loại bỏ hoàn toàn đệm vai cứng nhắc, may nửa lót bán thủ công mang lại cảm giác nhẹ bẫng và bay bổng trong tiết trời hè thu.',
-    description_en: 'Zero rigid shoulder pads with semi-lined artisan tailoring for an airy, weightless feel through summer and autumn.',
-    is_bespoke: true,
+    description: 'Loại bỏ hoàn toàn đệm vai cứng nhắc, hoàn thiện nửa lót mang lại cảm giác nhẹ bẫng và bay bổng trong tiết trời hè thu.',
+    description_en: 'Zero rigid shoulder pads with semi-lined construction for an airy, weightless feel through summer and autumn.',
     variants: [
       {
         id: 'var-05-s',

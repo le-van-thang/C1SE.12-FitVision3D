@@ -13,6 +13,7 @@ export interface CreateOrderResult {
 interface OrderContextType {
   orders: Order[];
   createOrder: (input: CreateOrderInput) => Promise<CreateOrderResult>;
+  recordCapturedOrders: (capturedOrders: Order[]) => void;
   refreshOrders: () => Promise<Order[]>;
   updateOrderStatus: (orderId: string, status: OrderStatus) => void;
   cancelOrder: (orderId: string) => void;
@@ -83,9 +84,6 @@ export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     async (input: CreateOrderInput): Promise<CreateOrderResult> => {
       const randomNum = Math.floor(10000 + Math.random() * 90000);
       const orderId = `FV3D-${randomNum}`;
-      const hasBespoke =
-        input.has_bespoke_items ?? input.items.some((it) => Boolean(it.product?.is_bespoke));
-
       const newOrder: Order & { coupon_code?: string } = {
         id: orderId,
         customer_id: currentUser?.id || input.customer_id,
@@ -101,8 +99,7 @@ export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         payment_status: 'unpaid',
         status: 'pending',
         created_at: new Date().toISOString(),
-        store_name: input.store_name || (input.items[0]?.product.brand_name ?? 'FitVision Atelier'),
-        has_bespoke_items: hasBespoke,
+        store_name: input.store_name || (input.items[0]?.product.brand_name ?? 'FitVision Store'),
         measurement_snapshot: input.measurement_snapshot ?? null,
         estimated_delivery: new Date(Date.now() + 4 * 24 * 3600 * 1000).toLocaleDateString('vi-VN'),
       };
@@ -209,6 +206,15 @@ export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     );
   }, []);
 
+  const recordCapturedOrders = useCallback((capturedOrders: Order[]) => {
+    if (!Array.isArray(capturedOrders) || capturedOrders.length === 0) return;
+    setOrders((prev) => {
+      const capturedIds = new Set(capturedOrders.map((o) => o.id));
+      return [...capturedOrders, ...prev.filter((o) => !capturedIds.has(o.id))];
+    });
+    window.dispatchEvent(new Event('fv3d-membership-updated'));
+  }, []);
+
   const getUserOrders = useCallback(
     (customerId?: string) => {
       if (!isAuthenticated || !customerId) return [];
@@ -233,6 +239,7 @@ export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       value={{
         orders,
         createOrder,
+        recordCapturedOrders,
         refreshOrders,
         updateOrderStatus,
         cancelOrder,
@@ -252,6 +259,7 @@ export const useOrders = (): OrderContextType => {
     return {
       orders: [],
       createOrder: async () => ({ success: false, error: 'OrderProvider missing' }),
+      recordCapturedOrders: () => {},
       refreshOrders: async () => [],
       updateOrderStatus: () => {},
       cancelOrder: () => {},

@@ -64,7 +64,6 @@ export const Dashboard: React.FC = () => {
   const { t } = useI18n();
   // Guests may scan + view the 3D model only. Measurements / size charts stay locked and are never stored.
   const locked = !isAuthenticated;
-  const canOpenTailor = userRole === "store" || userRole === "tailor" || userRole === "admin";
   const [lockedFeature, setLockedFeature] = useState<string | null>(null);
   const initBio = loadInitialBiometric();
 
@@ -443,15 +442,6 @@ export const Dashboard: React.FC = () => {
 
                 <div className="flex gap-2.5 pt-2">
                   <button
-                    id="btn-export-dossier"
-                    type="button"
-                    className="flex-1 py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-black text-xs shadow-sm flex items-center justify-center gap-1.5 transition-all cursor-pointer"
-                    onClick={() => setLockedFeature(t("app.dash.featDossier"))}
-                  >
-                    <Lock size={14} />
-                    <span>{t("app.dash.featDossier", "Hồ sơ may đo")}</span>
-                  </button>
-                  <button
                     id="btn-size-charts"
                     type="button"
                     className="flex-1 py-2.5 px-3 rounded-xl bg-white hover:bg-slate-100 text-slate-800 border-2 border-slate-300 font-black text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer"
@@ -474,21 +464,10 @@ export const Dashboard: React.FC = () => {
 
                 {/* Quick Actions */}
                 <div className="flex gap-2.5 pt-2.5 border-t-2 border-slate-100">
-                  {canOpenTailor && (
-                    <button
-                      id="btn-export-dossier"
-                      type="button"
-                      className="flex-1 py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-95 text-white font-black text-xs shadow-sm flex items-center justify-center gap-1.5 transition-all cursor-pointer"
-                      onClick={() => navigate("/tailor")}
-                    >
-                      <FileText size={15} strokeWidth={2} />
-                      <span>{t("app.dash.featDossier", "Hồ sơ may đo")}</span>
-                    </button>
-                  )}
                   <button
                     id="btn-size-charts"
                     type="button"
-                    className={`${canOpenTailor ? "" : "flex-1 "}py-2.5 px-4 rounded-xl bg-[#14171C] hover:bg-blue-600 active:scale-95 text-white font-black text-xs shadow-sm flex items-center justify-center gap-1.5 transition-all cursor-pointer`}
+                    className="flex-1 py-2.5 px-4 rounded-xl bg-[#14171C] hover:bg-blue-600 active:scale-95 text-white font-black text-xs shadow-sm flex items-center justify-center gap-1.5 transition-all cursor-pointer"
                     onClick={() => navigate("/size-charts")}
                   >
                     <Table2 size={15} strokeWidth={2} />

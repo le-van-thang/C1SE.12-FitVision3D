@@ -94,11 +94,11 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [saveSuccessMsg, setSaveSuccessMsg] = useState<string | null>(null);
 
-  // Bộ sưu tập avatar mẫu thời trang may đo sắc nét
+  // Bộ sưu tập avatar mẫu thời trang chuẩn 3D sắc nét
   const PRESET_AVATARS = [
     { id: 'suit-male', label: t('ecommerce.profileModal.preset1', 'Quý Ông Suit'), url: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=200&q=80' },
     { id: 'chic-female', label: t('ecommerce.profileModal.preset2', 'Quý Cô Silk'), url: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80' },
-    { id: 'bespoke-tailor', label: t('ecommerce.profileModal.preset3', 'Bespoke Master'), url: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=200&q=80' },
+    { id: 'atelier-master', label: t('ecommerce.profileModal.preset3', 'Atelier Master'), url: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=200&q=80' },
     { id: 'blazer-female', label: t('ecommerce.profileModal.preset4', 'Nữ Doanh Nhân'), url: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=200&q=80' },
     { id: 'minimal-man', label: t('ecommerce.profileModal.preset5', 'Minimalist'), url: 'https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?auto=format&fit=crop&w=200&q=80' },
   ];
@@ -265,7 +265,7 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                     {userRole === 'admin'
                       ? '🛡️ Super Admin'
                       : isApprovedStore
-                      ? t('ecommerce.profileModal.roleStore', '✂️ Đối Tác Nhà May B2B')
+                      ? t('ecommerce.profileModal.roleStore', '🏪 Đối Tác Gian Hàng B2B')
                       : isPendingStore
                       ? t('ecommerce.profileModal.rolePending', '⏳ Chờ Admin Duyệt Mở Shop')
                       : t('ecommerce.profileModal.roleCustomer', 'Khách Hàng Atelier')}
@@ -472,8 +472,8 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                         ? `${membership.remainingToNext.toLocaleString('vi-VN')}₫ more to ${membership.nextTier.nameEn}`
                         : `Chi tiêu thêm ${membership.remainingToNext.toLocaleString('vi-VN')}₫ để lên ${membership.nextTier.nameVi}`
                       : isEn
-                      ? 'Highest Bespoke VIP tier unlocked'
-                      : 'Đang hưởng ưu đãi Bespoke VIP cao nhất'}
+                      ? 'Highest Atelier VIP tier unlocked'
+                      : 'Đang hưởng ưu đãi Atelier VIP cao nhất'}
                   </div>
                 </div>
                 <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/85 text-[#14171C] text-[11px] font-extrabold shrink-0 border border-black/10">
@@ -497,7 +497,7 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                     {t('ecommerce.profileModal.customerProfileTitle', 'Hồ Sơ Khách Hàng')}
                   </h4>
                   <p className="text-[11px] text-slate-500 font-medium">
-                    {isEditing ? t('ecommerce.profileModal.editSubtitle', 'Nhập thông tin mới và nhấn Lưu để cập nhật') : t('ecommerce.profileModal.viewSubtitle', 'Thông tin dùng để giao nhận trang phục may đo & liên hệ')}
+                    {isEditing ? t('ecommerce.profileModal.editSubtitle', 'Nhập thông tin mới và nhấn Lưu để cập nhật') : t('ecommerce.profileModal.viewSubtitle', 'Thông tin dùng để giao nhận trang phục & liên hệ')}
                   </p>
                 </div>
 
@@ -669,7 +669,7 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                     </div>
                     <div className="min-w-0">
                       <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider block">
-                        {t('ecommerce.profileModal.deliveryAddress', 'Địa Chỉ Nhận Hàng May Đo')}
+                        {t('ecommerce.profileModal.deliveryAddress', 'Địa Chỉ Nhận Hàng')}
                       </span>
                       <span className="text-xs font-bold text-slate-900 block leading-tight">{formData.address}, {formData.city}</span>
                     </div>
@@ -693,14 +693,14 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
 
                   <label className="flex items-center justify-between p-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 cursor-pointer transition-colors">
                     <span className="font-extrabold text-slate-900">
-                      {t('ecommerce.profileModal.optEmail', 'Nhận thông báo tiến độ may đo qua Email')}
+                      {t('ecommerce.profileModal.optEmail', 'Nhận thông báo trạng thái đơn hàng qua Email')}
                     </span>
                     <input type="checkbox" defaultChecked className="w-4 h-4 text-blue-600 rounded cursor-pointer" />
                   </label>
 
                   <label className="flex items-center justify-between p-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 cursor-pointer transition-colors">
                     <span className="font-extrabold text-slate-900">
-                      {t('ecommerce.profileModal.optBadge', 'Hiển thị huy hiệu khách hàng Bespoke')}
+                      {t('ecommerce.profileModal.optBadge', 'Hiển thị huy hiệu khách hàng Atelier')}
                     </span>
                     <input type="checkbox" defaultChecked className="w-4 h-4 text-blue-600 rounded cursor-pointer" />
                   </label>
@@ -782,7 +782,7 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
 
               <div className="p-3.5 rounded-2xl bg-white border-[1.5px] border-slate-300/85 space-y-2 shadow-2xs">
                 <span className="text-[11px] font-extrabold text-slate-900 block">
-                  {t('ecommerce.profileModal.easePref', 'Độ Cử Động May Đo Yêu Thích (Ease Allowance)')}
+                  {t('ecommerce.profileModal.easePref', 'Độ Cử Động Yêu Thích (Ease Allowance)')}
                 </span>
                 <div className="flex gap-2">
                   {[
@@ -838,7 +838,6 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                   { id: 'all', label: t('ecommerce.orders.filterAll', 'Tất cả') },
                   { id: 'pending', label: t('ecommerce.orders.filterPending', 'Chờ duyệt') },
                   { id: 'confirmed', label: t('ecommerce.orders.filterConfirmed', 'Đã xác nhận') },
-                  { id: 'tailoring', label: t('ecommerce.orders.filterTailoring', 'Đang may đo') },
                   { id: 'shipping', label: t('ecommerce.orders.filterShipping', 'Đang giao') },
                   { id: 'completed', label: t('ecommerce.orders.filterCompleted', 'Hoàn thành') },
                   { id: 'cancelled', label: t('ecommerce.orders.filterCancelled', 'Đã hủy') },
@@ -863,7 +862,7 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                 <div className="p-8 text-center bg-stone-50 rounded-2xl border-2 border-dashed border-stone-200 space-y-2">
                   <Package size={28} className="text-stone-400 mx-auto" />
                   <p className="text-xs font-bold text-stone-700">{t('ecommerce.orders.emptyTitle', 'Chưa có đơn hàng nào trong mục này')}</p>
-                  <p className="text-[11px] text-stone-500">{t('ecommerce.orders.emptyDesc', 'Các trang phục bạn đặt may đo sẽ hiển thị tiến độ tại đây.')}</p>
+                  <p className="text-[11px] text-stone-500">{t('ecommerce.orders.emptyDesc', 'Các đơn hàng bạn đã đặt sẽ hiển thị trạng thái xử lý & giao vận tại đây.')}</p>
                 </div>
               ) : (
                 <div className="space-y-3">
@@ -878,8 +877,6 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                             return { label: t('ecommerce.orders.statusPending', '⏳ Chờ xử lý'), cls: 'bg-amber-100 text-amber-900 border-amber-300' };
                           case 'confirmed':
                             return { label: t('ecommerce.orders.statusConfirmed', '✓ Đã xác nhận'), cls: 'bg-blue-100 text-blue-900 border-blue-300' };
-                          case 'tailoring':
-                            return { label: t('ecommerce.orders.statusTailoring', '✂️ Đang may đo'), cls: 'bg-indigo-100 text-indigo-900 border-indigo-300' };
                           case 'shipping':
                             return { label: t('ecommerce.orders.statusShipping', '🚚 Đang giao hàng'), cls: 'bg-purple-100 text-purple-900 border-purple-300' };
                           case 'completed':
@@ -969,9 +966,15 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                                 <div>
                                   <span className="text-stone-500 block">{t('ecommerce.orders.payment', 'Thanh toán:')}</span>
                                   <strong className="text-stone-900 font-bold">
-                                    {order.payment_method === 'vietqr_sepay' ? '💳 VietQR / SePay' : '💵 COD'}
+                                    🌐 PayPal{order.paid_amount_usd ? ` ($${Number(order.paid_amount_usd).toFixed(2)})` : ''}
                                   </strong>
                                 </div>
+                                {order.paypal_capture_id && (
+                                  <div className="col-span-2">
+                                    <span className="text-stone-500 block">Mã giao dịch PayPal Capture:</span>
+                                    <strong className="font-mono text-blue-700">{order.paypal_capture_id}</strong>
+                                  </div>
+                                )}
                                 <div className="col-span-2">
                                   <span className="text-stone-500 block">{t('ecommerce.orders.deliveryAddress', 'Địa chỉ giao:')}</span>
                                   <strong className="text-stone-900 font-bold">{order.recipient.address}, {order.recipient.city}</strong>
@@ -987,26 +990,22 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                           )}
 
                           {/* Order Footer & Actions */}
-                          <div className="flex items-center justify-between pt-2 border-t border-stone-100">
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-stone-100">
                             <div>
                               <span className="text-[10px] text-stone-500 block">{t('ecommerce.orders.totalAmount', 'Tổng tiền đơn')}</span>
                               <strong className="text-sm font-mono font-black text-blue-700">
                                 {order.total_amount.toLocaleString('vi-VN')} ₫
                               </strong>
+                              {order.payment_status === 'unpaid' && order.status === 'pending' && (
+                                <span className="block text-[10px] text-amber-700 font-medium mt-0.5">
+                                  {isEn
+                                    ? 'Unpaid PayPal sessions expire & auto-cancel after 20 minutes.'
+                                    : 'Phiên PayPal chưa thanh toán sẽ tự hủy & hoàn kho sau 20 phút.'}
+                                </span>
+                              )}
                             </div>
 
                             <div className="flex gap-2">
-                              {order.payment_method === 'vietqr_sepay' &&
-                                order.payment_status !== 'paid' &&
-                                order.status !== 'cancelled' && (
-                                  <button
-                                    type="button"
-                                    onClick={() => setSelectedOrderDetails(order.id)}
-                                    className="px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200 text-blue-700 hover:bg-blue-100 text-[11px] font-bold cursor-pointer"
-                                  >
-                                    Xem QR TT
-                                  </button>
-                                )}
                               {(order.status === 'pending' || order.status === 'confirmed') && (
                                 confirmCancelId === order.id ? (
                                   <div className="flex items-center gap-1">
@@ -1069,18 +1068,18 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                       {t('ecommerce.merchant.approvedTitle', 'Gian Hàng Đã Được Admin Phê Duyệt!')}
                     </h4>
                     <p className="text-xs text-emerald-800 mt-1">
-                      {t('ecommerce.merchant.brandLabel', 'Thương hiệu:')} <strong>{currentStore?.brand_name || 'Nhà May Sartoria'}</strong>
+                      {t('ecommerce.merchant.brandLabel', 'Thương hiệu:')} <strong>{currentStore?.brand_name || 'FitVision Partner'}</strong>
                     </p>
                     <p className="text-[11px] text-emerald-700 mt-0.5">
-                      {t('ecommerce.merchant.approvedDesc', 'Bạn có toàn quyền tải rập may và cấu hình bảng số đo cử động.')}
+                      {t('ecommerce.merchant.approvedDesc', 'Bạn có toàn quyền đăng bán sản phẩm và cấu hình bảng size chuẩn 3D cho shop.')}
                     </p>
                   </div>
                   <a
-                    href="/tailor"
+                    href="/shop"
                     className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-md transition-all cursor-pointer"
                   >
                     <Store size={15} />
-                    <span>{t('ecommerce.merchant.enterStudio', 'Vào Studio Nhà May (/tailor)')}</span>
+                    <span>{t('ecommerce.merchant.enterStudio', 'Vào Kênh Quản Lý Shop (/shop)')}</span>
                     <ChevronRight size={14} />
                   </a>
                 </div>
@@ -1094,10 +1093,10 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                       {t('ecommerce.merchant.pendingTitle', 'Hồ Sơ Đang Chờ Ban Quản Trị (Admin) Phê Duyệt')}
                     </h4>
                     <p className="text-xs text-amber-800 mt-1">
-                      {t('ecommerce.merchant.shopLabel', 'Gian hàng:')} <strong>{currentStore?.brand_name || 'Nhà May Đang Chờ'}</strong>
+                      {t('ecommerce.merchant.shopLabel', 'Gian hàng:')} <strong>{currentStore?.brand_name || 'Gian Hàng Đang Chờ'}</strong>
                     </p>
                     <p className="text-[11px] text-amber-700 mt-0.5 leading-relaxed">
-                      {t('ecommerce.merchant.pendingDesc', 'Admin đang kiểm tra hồ sơ tay nghề may đo và xác thực thông tin. Sau khi Admin duyệt, bạn sẽ nhận được thông báo để vào Studio.')}
+                      {t('ecommerce.merchant.pendingDesc', 'Admin đang kiểm tra hồ sơ gian hàng và xác thực thông tin. Sau khi Admin duyệt, bạn sẽ nhận được thông báo để mở Kênh Người Bán.')}
                     </p>
                   </div>
                   <button
@@ -1116,11 +1115,11 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                   <div className="flex items-center gap-2">
                     <Store size={20} className="text-amber-700" />
                     <h4 className="font-black text-sm text-amber-950">
-                      {t('ecommerce.merchant.registerTitle', 'Đăng Ký Trở Thành Đối Tác Nhà May B2B')}
+                      {t('ecommerce.merchant.registerTitle', 'Đăng Ký Trở Thành Đối Tác Gian Hàng B2B')}
                     </h4>
                   </div>
                   <p className="text-xs text-amber-800 leading-relaxed">
-                    {t('ecommerce.merchant.registerDesc', 'Bạn là nhà may đo, xưởng thiết kế hay thợ may bespoke? Hãy nộp hồ sơ gian hàng để bán sản phẩm trực tiếp trên FitVision 3D.')}
+                    {t('ecommerce.merchant.registerDesc', 'Bạn là thương hiệu thời trang hoặc cửa hàng B2B? Hãy nộp hồ sơ gian hàng để đăng bán sản phẩm kèm bảng size chuẩn 3D trên FitVision 3D.')}
                   </p>
                   <div className="p-3 rounded-xl bg-white border border-amber-200 text-[11px] text-stone-700 space-y-1">
                     <div className="flex items-center gap-1.5 font-bold text-amber-900">
@@ -1128,9 +1127,9 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                       <span>{t('ecommerce.merchant.processHeading', 'Quy trình duyệt qua Ban Quản Trị (Admin):')}</span>
                     </div>
                     <p className="text-stone-600 pl-4">
-                      {t('ecommerce.merchant.step1', '1. Gửi hồ sơ tên nhà may, SĐT và tài liệu kinh nghiệm.')}<br />
-                      {t('ecommerce.merchant.step2', '2. Ban Quản Trị (Admin) kiểm duyệt năng lực may đo.')}<br />
-                      {t('ecommerce.merchant.step3', '3. Kích hoạt tài khoản Chủ Shop & mở Studio Nhà May.')}
+                      {t('ecommerce.merchant.step1', '1. Gửi hồ sơ tên thương hiệu, SĐT và thông tin gian hàng.')}<br />
+                      {t('ecommerce.merchant.step2', '2. Ban Quản Trị (Admin) xác thực hồ sơ đối tác.')}<br />
+                      {t('ecommerce.merchant.step3', '3. Kích hoạt tài khoản Chủ Shop & mở Kênh Người Bán.')}
                     </p>
                   </div>
 
@@ -1143,7 +1142,7 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                     className="w-full py-2.5 px-4 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-extrabold text-xs shadow-md flex items-center justify-center gap-2 cursor-pointer transition-all"
                   >
                     <Store size={15} />
-                    <span>{t('ecommerce.merchant.submitCta', 'Nộp Đơn Đăng Ký Mở Gian Hàng May Đo')}</span>
+                    <span>{t('ecommerce.merchant.submitCta', 'Nộp Đơn Đăng Ký Mở Gian Hàng Shop')}</span>
                   </button>
                 </div>
               )}

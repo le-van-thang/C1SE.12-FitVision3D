@@ -74,8 +74,8 @@ const FitVisionAuthShowcaseInner: React.FC = () => {
       metric: 'waist_circ_cm',
       pillVi: '2. Khớp Size & Ease',
       pillEn: '2. Ease & Sizing',
-      tagVi: 'ĐỘ CỬ ĐỘNG MAY ĐO',
-      tagEn: 'TAILORED EASE ALLOWANCE',
+      tagVi: 'ĐỘ CỬ ĐỘNG CHUẨN PHOM',
+      tagEn: '3D FIT EASE ALLOWANCE',
       headlineVi: 'Gợi ý size theo dáng',
       headlineEn: 'Personalized Size Match',
       valueVi: 'Cộng Ease +2 đến +8 cm',
@@ -141,11 +141,11 @@ const FitVisionAuthShowcaseInner: React.FC = () => {
           <h2 className="text-xl xl:text-2xl font-extrabold text-white tracking-tight mt-1 m-0 leading-snug">
             {isEn ? (
               <>
-                Precision <span className="text-[#F5EBD8]">3D Tailoring</span> For Your Silhouette
+                Precision <span className="text-[#F5EBD8]">3D Sizing</span> For Your Silhouette
               </>
             ) : (
               <>
-                Đo Dáng <span className="text-[#F5EBD8]">Chuẩn May Đo 3D</span> Cho Riêng Bạn
+                Đo Dáng <span className="text-[#F5EBD8]">Chuẩn Size 3D</span> Cho Riêng Bạn
               </>
             )}
           </h2>

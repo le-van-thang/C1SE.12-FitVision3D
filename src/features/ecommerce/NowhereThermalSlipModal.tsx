@@ -40,7 +40,7 @@ export const NowhereThermalSlipModal: React.FC<NowhereThermalSlipModalProps> = (
           <div className="flex items-center gap-2">
             <Scissors size={16} className="text-stone-700" />
             <span className="text-xs font-bold uppercase text-stone-800 tracking-wider">
-              Bảng Số Đo May Đo Chuẩn ISO 8559-1
+              Bảng Số Đo Cơ Thể Chuẩn ISO 8559-1
             </span>
           </div>
           <button
@@ -67,7 +67,7 @@ export const NowhereThermalSlipModal: React.FC<NowhereThermalSlipModalProps> = (
               FITVISION 3D · ATELIER
             </h2>
             <p className="text-[10px] text-stone-600 uppercase tracking-widest font-sans font-bold">
-              Bảng Số Đo Nhân Trắc Học May Đo 3D
+              Bảng Số Đo Nhân Trắc Học Chuẩn 3D
             </p>
             <p className="text-[10px] text-stone-500">
               TIÊU CHUẨN QUỐC TẾ ISO 8559-1:2017
@@ -136,7 +136,7 @@ export const NowhereThermalSlipModal: React.FC<NowhereThermalSlipModalProps> = (
             </div>
           </div>
 
-          {/* Tailor Recommendation */}
+          {/* 3D Fit Size Recommendation */}
           <div className="py-3 border-b border-stone-200 space-y-2">
             <div className="text-[10px] font-black uppercase tracking-wider text-stone-400">
               RECOMMENDED PATTERN SIZING
@@ -151,7 +151,7 @@ export const NowhereThermalSlipModal: React.FC<NowhereThermalSlipModalProps> = (
                 <span className="px-2 py-0.5 bg-stone-900 text-white rounded font-bold">SIZE 31 (M)</span>
               </div>
               <div className="flex justify-between items-center">
-                <span>Áo Khoác Blazer (Tailored Suit):</span>
+                <span>Áo Khoác Blazer (Suit Blazer):</span>
                 <span className="px-2 py-0.5 bg-stone-900 text-white rounded font-bold">SIZE 48R</span>
               </div>
             </div>
@@ -220,7 +220,7 @@ export const NowhereThermalSlipModal: React.FC<NowhereThermalSlipModalProps> = (
             className="flex-1 py-3 px-4 rounded-xl bg-stone-900 hover:bg-black text-white text-xs font-bold shadow-md flex items-center justify-center gap-2 cursor-pointer transition-transform hover:scale-102 active:scale-95"
           >
             <Printer size={15} />
-            <span>In Bảng Số Đo May Đo</span>
+            <span>In Bảng Số Đo 3D</span>
           </button>
           <button
             type="button"
