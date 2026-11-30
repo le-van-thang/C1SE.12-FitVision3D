@@ -10,7 +10,7 @@ function readRepoFile(relPath) {
 }
 
 test('TC-AUTH-01: AuthModal resets credential state across close/logout/tab switch and drops 123456 OTP fallback', () => {
-  const modalSrc = readRepoFile('src/components/auth/AuthModal.tsx');
+  const modalSrc = readRepoFile('apps/web/src/components/auth/AuthModal.tsx');
 
   // Effect resets all sensitive fields when modal closes or switches to signin/register/forgot
   assert.match(modalSrc, /const prevTabRef = useRef<string \| null>\(null\);/);
@@ -29,7 +29,7 @@ test('TC-AUTH-01: AuthModal resets credential state across close/logout/tab swit
 });
 
 test('TC-AUTH-02: AuthModal passes Google OAuth mode by tab and preserves AUTH_EMAIL_ALREADY_EXISTS errors', () => {
-  const modalSrc = readRepoFile('src/components/auth/AuthModal.tsx');
+  const modalSrc = readRepoFile('apps/web/src/components/auth/AuthModal.tsx');
 
   assert.match(modalSrc, /mode:\s*authModalTab === 'register' \? 'register' : 'signin'/);
   assert.match(modalSrc, /res\.errorCode === 'AUTH_EMAIL_ALREADY_EXISTS'/);
@@ -37,20 +37,20 @@ test('TC-AUTH-02: AuthModal passes Google OAuth mode by tab and preserves AUTH_E
 });
 
 test('TC-AUTH-03: AuthContext removes fake offline auto-login and exposes errorCode on register/Google', () => {
-  const ctxSrc = readRepoFile('src/context/AuthContext.tsx');
-  const apiSrc = readRepoFile('src/services/authApi.ts');
+  const ctxSrc = readRepoFile('apps/web/src/context/AuthContext.tsx');
+  const apiSrc = readRepoFile('apps/web/src/services/authApi.ts');
 
   assert.doesNotMatch(ctxSrc, /const offlineProfile:\s*Profile/);
   assert.doesNotMatch(ctxSrc, /Hỗ trợ chế độ Offline khi Backend/);
-  assert.match(ctxSrc, /return\s*\{\s*success:\s*false,\s*errorCode:\s*res\.error\?\.code,\s*error:\s*res\.error\?\.message \|\| 'Đăng ký thất bại/);
+  assert.match(ctxSrc, /return\s*\{\s*success:\s*false,\s*errorCode:\s*res\.error\?\.code,\s*error:\s*res\.error\?\.message \|\| (?:translate\('authCtxW3\.registerFailed'\)|'Đăng ký thất bại)/);
   assert.match(ctxSrc, /mode\?:\s*'signin' \| 'register'/);
   assert.match(apiSrc, /mode\?:\s*'signin' \| 'register'/);
 });
 
 test('TC-AUTH-04: Backend enforces Google register duplicate rejection, Gmail canonical check, DB reconnect, and OWASP timing/enumeration guards', () => {
-  const dtoSrc = readRepoFile('backend/src/modules/auth/auth.dto.ts');
-  const repoSrc = readRepoFile('backend/src/modules/auth/auth.repository.ts');
-  const svcSrc = readRepoFile('backend/src/modules/auth/auth.service.ts');
+  const dtoSrc = readRepoFile('services/auth-service/src/modules/auth/auth.dto.ts');
+  const repoSrc = readRepoFile('services/auth-service/src/modules/auth/auth.repository.ts');
+  const svcSrc = readRepoFile('services/auth-service/src/modules/auth/auth.service.ts');
 
   assert.match(dtoSrc, /mode:\s*z\.enum\(\['signin',\s*'register'\]\)\.optional\(\)\.default\('signin'\)/);
   assert.match(repoSrc, /export function canonicalizeEmail\(email:\s*string\)/);

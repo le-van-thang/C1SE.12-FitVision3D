@@ -28,8 +28,8 @@ describe('Integration — Architecture, Schema & i18n Contracts', () => {
   });
 
   it('TC-INT-03: Vietnamese and English i18n bundles are valid JSON with top-level namespaces', () => {
-    const vi = JSON.parse(fs.readFileSync(path.join(ROOT, 'src/i18n/vi.json'), 'utf-8'));
-    const en = JSON.parse(fs.readFileSync(path.join(ROOT, 'src/i18n/en.json'), 'utf-8'));
+    const vi = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps/web/src/i18n/vi.json'), 'utf-8'));
+    const en = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps/web/src/i18n/en.json'), 'utf-8'));
 
     assert.ok(Object.keys(vi).length > 0, 'vi.json must not be empty');
     assert.ok(Object.keys(en).length > 0, 'en.json must not be empty');
@@ -37,7 +37,7 @@ describe('Integration — Architecture, Schema & i18n Contracts', () => {
   });
 
   it('TC-INT-04: .env.example never contains real hardcoded production secrets', () => {
-    const envExample = fs.readFileSync(path.join(ROOT, '.env.example'), 'utf-8');
+    const envExample = fs.readFileSync(path.join(ROOT, 'apps/web/.env.example'), 'utf-8');
     assert.ok(!envExample.includes('AIzaSy'), 'Found leaked Google API key prefix in .env.example');
     assert.ok(!envExample.includes('eyJhbGciOi'), 'Found leaked JWT token in .env.example');
   });

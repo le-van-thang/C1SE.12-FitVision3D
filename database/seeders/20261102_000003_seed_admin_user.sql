@@ -8,6 +8,10 @@
 -- Bật extension pgcrypto để sinh hash bcrypt an toàn
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
+-- Hỗ trợ chạy cả trước lẫn sau migration 20261129_microservice_schemas.sql (schema auth)
+CREATE SCHEMA IF NOT EXISTS auth;
+SET search_path TO auth, public;
+
 -- Chèn tài khoản ADMIN (Chỉ thực hiện nếu chưa tồn tại email này)
 INSERT INTO users (
     id,

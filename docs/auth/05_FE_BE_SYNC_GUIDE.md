@@ -192,10 +192,11 @@ export const shopRegisterSchema = userRegisterSchema
       .trim()
       .min(10, "Địa chỉ kinh doanh cần chi tiết hơn (tối thiểu 10 ký tự).")
       .max(255, "Địa chỉ tối đa 255 ký tự."),
-    taxCode: z
+    paypalPayoutEmail: z
       .string()
       .trim()
-      .regex(/^[0-9]{10}([0-9]{3})?$/, "Mã số thuế phải là 10 hoặc 13 chữ số.")
+      .email("Email PayPal nhận tiền không đúng định dạng.")
+      .max(160)
       .optional()
       .or(z.literal("")),
   })

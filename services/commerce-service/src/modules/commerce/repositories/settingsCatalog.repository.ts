@@ -1,0 +1,728 @@
+import { query } from '../../../config/database.js';
+import { ensureCommerceTablesAndSeed } from '../commerce.bootstrap.js';
+import { AppError, ErrorCode } from '@fitvision3d/service-kit';
+import {
+  DEFAULT_PANT_SPECS,
+  DEFAULT_TOP_SPECS,
+  SHOP_MAX_PRODUCTS_QUOTA,
+  assertShopAntiSpam,
+  buildStableColorToken,
+  isValidProductVideoUrl,
+  isValidShopImageUrl,
+  parseStockValue,
+  resolveShopSizeSpec,
+} from './commerce.shared.js';
+import { shopRepository } from './shop.repository.js';
+
+export const settingsCatalogRepository = {
+  async getSettings() {
+    await ensureCommerceTablesAndSeed();
+    const rows = await query(
+      `SELECT id, marquee_enabled, marquee_items_vi, marquee_items_en,
+              hero_badge_vi, hero_title_vi, hero_highlight_vi, updated_at
+       FROM platform_settings WHERE id = 'default' LIMIT 1`
+    );
+    return rows[0] || null;
+  },
+
+  async saveSettings(input: {
+    marqueeEnabled: boolean;
+    marqueeItemsVi: string[];
+    marqueeItemsEn?: string[];
+    heroBadgeVi: string;
+    heroTitleVi: string;
+    heroHighlightVi: string;
+  }) {
+    await ensureCommerceTablesAndSeed();
+    const rows = await query(
+      `INSERT INTO platform_settings (
+         id, marquee_enabled, marquee_items_vi, marquee_items_en,
+         hero_badge_vi, hero_title_vi, hero_highlight_vi, updated_at
+       ) VALUES ('default', $1, $2::jsonb, COALESCE($3::jsonb, '[]'::jsonb), $4, $5, $6, NOW())
+       ON CONFLICT (id) DO UPDATE SET
+         marquee_enabled = EXCLUDED.marquee_enabled,
+         marquee_items_vi = EXCLUDED.marquee_items_vi,
+         marquee_items_en = CASE
+           WHEN jsonb_array_length(EXCLUDED.marquee_items_en) > 0 THEN EXCLUDED.marquee_items_en
+           ELSE platform_settings.marquee_items_en
+         END,
+         hero_badge_vi = EXCLUDED.hero_badge_vi,
+         hero_title_vi = EXCLUDED.hero_title_vi,
+         hero_highlight_vi = EXCLUDED.hero_highlight_vi,
+         updated_at = NOW()
+       RETURNING *`,
+      [
+        input.marqueeEnabled,
+        JSON.stringify(input.marqueeItemsVi),
+        input.marqueeItemsEn ? JSON.stringify(input.marqueeItemsEn) : '[]',
+        input.heroBadgeVi,
+        input.heroTitleVi,
+        input.heroHighlightVi,
+      ]
+    );
+    return rows[0];
+  },
+
+  async listVouchers() {
+    await ensureCommerceTablesAndSeed();
+    return query(
+      `SELECT code, discount_type, discount_value, title_vi, title_en,
+              sub_vi, sub_en, is_active, show_on_storefront, created_at
+       FROM vouchers
+       ORDER BY created_at DESC`
+    );
+  },
+
+  async createVoucher(v: {
+    code: string;
+    discountType: 'fixed' | 'percent';
+    discountValue: number;
+    titleVi: string;
+    titleEn: string;
+    subVi: string;
+    subEn: string;
+    active: boolean;
+    showOnStorefront: boolean;
+  }) {
+    await ensureCommerceTablesAndSeed();
+    const rows = await query(
+      `INSERT INTO vouchers (
+         code, discount_type, discount_value, title_vi, title_en,
+         sub_vi, sub_en, is_active, show_on_storefront
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       RETURNING *`,
+      [
+        v.code.toUpperCase(),
+        v.discountType,
+        v.discountValue,
+        v.titleVi,
+        v.titleEn,
+        v.subVi,
+        v.subEn,
+        v.active,
+        v.showOnStorefront,
+      ]
+    );
+    return rows[0];
+  },
+
+  async updateVoucher(
+    code: string,
+    patch: { is_active?: boolean; show_on_storefront?: boolean }
+  ) {
+    await ensureCommerceTablesAndSeed();
+    const rows = await query(
+      `UPDATE vouchers SET
+         is_active = COALESCE($2, is_active),
+         show_on_storefront = COALESCE($3, show_on_storefront)
+       WHERE code = $1
+       RETURNING *`,
+      [code.toUpperCase(), patch.is_active ?? null, patch.show_on_storefront ?? null]
+    );
+    return rows[0] || null;
+  },
+
+  async deleteVoucher(code: string) {
+    await ensureCommerceTablesAndSeed();
+    await query('DELETE FROM vouchers WHERE code = $1', [code.toUpperCase()]);
+  },
+
+  async listProducts(includeHidden = true) {
+    await ensureCommerceTablesAndSeed();
+    const whereClause = includeHidden ? '' : 'WHERE is_hidden = FALSE';
+    return query(
+      `SELECT id, brand_name, shop_id, COALESCE(is_mall, FALSE) AS is_mall, name, name_en, slug, category, gender_target,
+              price, sale_price, rating::float, reviews_count, fabric_material, fabric_material_en,
+              stretch_type, image_url, secondary_image_url, video_url, description, description_en,
+              is_bestseller, is_bespoke, is_hidden, variants, created_at, updated_at
+       FROM products
+       ${whereClause}
+       ORDER BY created_at DESC, id ASC`
+    );
+  },
+
+  async moderateProduct(
+    id: string,
+    patch: { is_hidden?: boolean; sale_price?: number | null }
+  ) {
+    await ensureCommerceTablesAndSeed();
+    const hasSalePrice = patch.sale_price !== undefined;
+    const rows = await query(
+      `UPDATE products SET
+         is_hidden = COALESCE($2, is_hidden),
+         sale_price = CASE WHEN $3 THEN $4::integer ELSE sale_price END,
+         updated_at = NOW()
+       WHERE id = $1
+       RETURNING *, rating::float`,
+      [id, patch.is_hidden ?? null, hasSalePrice, patch.sale_price ?? null]
+    );
+    return rows[0] || null;
+  },
+
+  async createShopProduct(userId: string, payload: any) {
+    const shop = await shopRepository.ensureShopForUser(userId);
+    if (!shop) {
+      throw new Error('Tài khoản chưa có quyền Chủ Shop hợp lệ.');
+    }
+
+    const name = String(payload.name || '').trim();
+    const price = Number(payload.price);
+    const salePrice = payload.salePrice ? Number(payload.salePrice) : null;
+    if (name.length < 3) throw new Error('Tên sản phẩm phải có tối thiểu 3 ký tự.');
+    if (!Number.isFinite(price) || price < 1_000) throw new Error('Giá bán phải tối thiểu 1.000₫.');
+    if (salePrice !== null && (salePrice < 1_000 || salePrice >= price)) {
+      throw new Error('Giá khuyến mãi phải từ 1.000₫ trở lên và thấp hơn giá gốc.');
+    }
+
+    const rawImg = String(payload.imageUrl || '').trim();
+    if (rawImg && !isValidShopImageUrl(rawImg)) {
+      throw new AppError(
+        400,
+        ErrorCode.VALIDATION_FAILED,
+        'Ảnh đại diện sản phẩm không hợp lệ (chỉ chấp nhận URL http/https hoặc ảnh JPG/PNG/WebP tối đa 500KB).'
+      );
+    }
+    const rawVideo = String(payload.videoUrl || '').trim();
+    if (rawVideo && !isValidProductVideoUrl(rawVideo)) {
+      throw new AppError(
+        400,
+        ErrorCode.VALIDATION_FAILED,
+        'Định dạng hoặc dung lượng video không hợp lệ (chỉ hỗ trợ URL http/https hoặc video MP4/WebM tối đa 15MB).'
+      );
+    }
+
+    assertShopAntiSpam(userId);
+
+    const quotaRows = await query<{ cnt: string }>(
+      'SELECT COUNT(*)::text AS cnt FROM products WHERE shop_id = $1',
+      [shop.id]
+    );
+    if (parseInt(quotaRows[0]?.cnt || '0', 10) >= SHOP_MAX_PRODUCTS_QUOTA) {
+      throw new Error(`Hạn mức tối đa mỗi Shop là ${SHOP_MAX_PRODUCTS_QUOTA} sản phẩm để đảm bảo chất lượng sàn.`);
+    }
+
+    const category = ['shirt', 'polo', 'pants', 'dress', 'blazer'].includes(payload.category)
+      ? payload.category
+      : 'shirt';
+    const genderTarget = ['male', 'female', 'unisex'].includes(payload.genderTarget)
+      ? payload.genderTarget
+      : 'unisex';
+    const isPants = category === 'pants';
+    const stockMap: Record<string, unknown> = payload.stockMap || {};
+
+    const allowedSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
+    const requestedSizes: string[] = Array.isArray(payload.sizes) && payload.sizes.length > 0
+      ? payload.sizes.filter((s: string) => allowedSizes.includes(s))
+      : ['S', 'M', 'L', 'XL'];
+    const selectedSizes = requestedSizes.length > 0 ? requestedSizes : ['S', 'M', 'L', 'XL'];
+
+    const fallbackImg =
+      rawImg ||
+      'https://images.unsplash.com/photo-1596755094514-f87e34085b2c?auto=format&fit=crop&w=800&q=80';
+
+    const rawColors: { colorName: string; colorHex: string; imageUrl?: string }[] =
+      Array.isArray(payload.colorVariants) && payload.colorVariants.length > 0
+        ? payload.colorVariants.slice(0, 6).map((c: any) => ({
+            colorName: String(c?.colorName || 'Màu Tiêu Chuẩn').trim(),
+            colorHex: String(c?.colorHex || '#1E293B').trim(),
+            imageUrl: String(c?.imageUrl || fallbackImg).trim(),
+          }))
+        : [
+            {
+              colorName: String(payload.colorName || 'Đen Obsidian').trim(),
+              colorHex: String(payload.colorHex || '#1E293B').trim(),
+              imageUrl: fallbackImg,
+            },
+          ];
+
+    for (const c of rawColors) {
+      if (c.imageUrl && !isValidShopImageUrl(c.imageUrl)) {
+        throw new AppError(
+          400,
+          ErrorCode.VALIDATION_FAILED,
+          `Ảnh của màu "${c.colorName}" không hợp lệ hoặc vượt quá 500KB.`
+        );
+      }
+    }
+
+    const id = `prod-${Date.now()}`;
+    const slug = `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${Date.now().toString().slice(-4)}`;
+
+    const usedTokens = new Set<string>();
+    const variants = rawColors.flatMap((c) => {
+      const baseToken = buildStableColorToken(c.colorHex, c.colorName);
+      let colorToken = baseToken;
+      let suffix = 1;
+      while (usedTokens.has(colorToken)) {
+        colorToken = `${baseToken}${suffix++}`;
+      }
+      usedTokens.add(colorToken);
+      const colorKey = `${c.colorHex.toLowerCase()}|${c.colorName.toLowerCase()}`;
+      return selectedSizes.map((sz) => ({
+        id: `${id}-${colorToken}-${sz.toLowerCase()}`,
+        size_label: sz,
+        color_name: c.colorName,
+        color_hex: c.colorHex,
+        image_url: c.imageUrl || fallbackImg,
+        sku: `${id.toUpperCase()}-${colorToken.toUpperCase()}-${sz}`,
+        stock: parseStockValue(stockMap[`${colorKey}|${sz}`] ?? stockMap[sz], 20),
+        spec: resolveShopSizeSpec(
+          shop.size_specs,
+          category,
+          sz,
+          isPants ? DEFAULT_PANT_SPECS[sz] : DEFAULT_TOP_SPECS[sz]
+        ),
+      }));
+    });
+
+    const imageUrl = rawColors[0]?.imageUrl || fallbackImg;
+    const secondaryImageUrl =
+      rawColors[1]?.imageUrl && rawColors[1].imageUrl !== imageUrl ? rawColors[1].imageUrl : null;
+    const isBespoke = false;
+
+    const rows = await query(
+      `INSERT INTO products (
+         id, brand_name, shop_id, is_mall, name, name_en, slug, category, gender_target,
+         price, sale_price, rating, reviews_count, fabric_material, fabric_material_en,
+         stretch_type, image_url, secondary_image_url, video_url, description, description_en, is_bestseller, is_bespoke, is_hidden, variants
+       ) VALUES (
+         $1, $2, $3, $4, $5, $5, $6, $7, $8,
+         $9, $10, 0.0, 0, $11, $11,
+         $12, $13, $14, $15, $16, $16, TRUE, $18, FALSE, $17::jsonb
+       ) RETURNING *, rating::float`,
+      [
+        id,
+        shop.shop_name,
+        shop.id,
+        Boolean(shop.is_mall),
+        name,
+        slug,
+        category,
+        genderTarget,
+        price,
+        salePrice && salePrice > 0 && salePrice < price ? salePrice : null,
+        String(payload.fabricMaterial || '100% Cotton cao cấp thoáng mát').trim(),
+        String(payload.stretchType || 'Co giãn nhẹ (2-3%)'),
+        imageUrl,
+        secondaryImageUrl,
+        rawVideo || null,
+        String(payload.description || 'Thiết kế thời trang chuẩn phom dáng, hỗ trợ chọn size chính xác bằng AI quét vóc dáng 3D FitVision.').trim(),
+        JSON.stringify(variants),
+        isBespoke,
+      ]
+    );
+    return rows[0];
+  },
+
+  suggestProductDescription(payload: any): string {
+    const name = String(payload.name || 'Sản phẩm thời trang mới').trim();
+    const catMap: Record<string, string> = {
+      shirt: 'áo sơ mi thanh lịch, đứng phom vai và thoáng khí suốt ngày dài',
+      polo: 'áo polo/thun cổ bẻ trẻ trung, năng động phù hợp cả đi làm và dạo phố',
+      pants: 'quần phom chuẩn hiện đại, tôn dáng đôi chân và thoải mái vận động',
+      dress: 'thiết kế đầm tôn đường nét cơ thể nhẹ nhàng, thanh thoát',
+      blazer: 'áo khoác/blazer phom dáng thanh lịch, chuẩn công sở & sự kiện',
+    };
+    const genderMap: Record<string, string> = {
+      male: 'nam giới',
+      female: 'nữ giới',
+      unisex: 'cả nam và nữ (Unisex)',
+    };
+    const catDesc = catMap[payload.category] || 'trang phục thiết kế chuẩn phom hiện đại';
+    const genderDesc = genderMap[payload.genderTarget] || 'mọi vóc dáng';
+    const material = String(payload.fabricMaterial || 'Cotton cao cấp').trim();
+    const stretch = String(payload.stretchType || 'Co giãn nhẹ (2-3%)').trim();
+    const colors: string[] = Array.isArray(payload.colors) && payload.colors.length > 0
+      ? payload.colors.filter(Boolean)
+      : ['Màu tiêu chuẩn'];
+    const sizes: string[] = Array.isArray(payload.sizes) && payload.sizes.length > 0
+      ? payload.sizes
+      : ['S', 'M', 'L', 'XL'];
+    const toneHint = payload.visualTone?.dominantColor
+      ? ` Sắc độ chủ đạo ${payload.visualTone.dominantColor}${payload.visualTone?.brightness === 'light' ? ' tươi sáng, dễ phối đồ' : payload.visualTone?.brightness === 'dark' ? ' trầm sang trọng, che khuyết điểm tốt' : ' hài hòa hiện đại'}.`
+      : '';
+    const videoLine = payload.hasVideo ? ' Có video quay cận chất vải & lên phom thực tế tại gian hàng.' : '';
+
+    return [
+      `${name} — mẫu ${catDesc}, thiết kế dành riêng cho ${genderDesc}.${toneHint}`,
+      `• Chất liệu: ${material} kết hợp đặc tính ${stretch.toLowerCase()}, bề mặt vải mềm mịn, ít nhăn và giữ phom bền đẹp sau nhiều lần giặt.`,
+      `• Bảng màu đa dạng (${colors.length} phiên bản): ${colors.join(', ')}.${videoLine}`,
+      `• Đủ kích cỡ: ${sizes.join(' / ')} — Hỗ trợ công nghệ Quét AI 3D FitVision chỉ với 1 bức ảnh để chọn đúng size vừa vặn nhất theo chiều cao, cân nặng & 13 số đo cơ thể của bạn.`,
+    ].join('\n');
+  },
+
+  async updateShopProduct(userId: string, isAdmin: boolean, productId: string, patch: any) {
+    await ensureCommerceTablesAndSeed();
+    const shopRows = await query('SELECT id, shop_name, size_specs FROM shops WHERE owner_id = $1 LIMIT 1', [userId]);
+    const shop = shopRows[0];
+    if (!shop && !isAdmin) return null;
+
+    const ownerFilter = isAdmin ? 'TRUE' : '(shop_id = $2 OR LOWER(brand_name) = LOWER($3))';
+    const lookupParams: any[] = isAdmin ? [productId] : [productId, shop.id, shop.shop_name];
+    const existingRows = await query<any>(
+      `SELECT * FROM products WHERE id = $1 AND ${ownerFilter} LIMIT 1`,
+      lookupParams
+    );
+    const existing = existingRows[0];
+    if (!existing) return null;
+
+    const nextName =
+      patch.name !== undefined ? String(patch.name).trim() : existing.name;
+    if (nextName.length < 3) {
+      throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Tên sản phẩm phải có tối thiểu 3 ký tự.');
+    }
+    const nextNameEn =
+      patch.nameEn !== undefined
+        ? String(patch.nameEn).trim() || existing.name_en || nextName
+        : existing.name_en || nextName;
+
+    const nextCategory =
+      ['shirt', 'polo', 'pants', 'dress', 'blazer'].includes(patch.category)
+        ? patch.category
+        : existing.category;
+    const nextGender =
+      ['male', 'female', 'unisex'].includes(patch.genderTarget)
+        ? patch.genderTarget
+        : existing.gender_target;
+    const nextPrice =
+      patch.price !== undefined ? Math.max(1000, Number(patch.price) || existing.price) : existing.price;
+    const nextSalePrice =
+      patch.salePrice !== undefined
+        ? patch.salePrice !== null && Number(patch.salePrice) >= 1000 && Number(patch.salePrice) < nextPrice
+          ? Number(patch.salePrice)
+          : null
+        : existing.sale_price;
+    const nextHidden =
+      typeof patch.isHidden === 'boolean' ? patch.isHidden : Boolean(existing.is_hidden);
+    const nextBespoke =
+      typeof patch.isBespoke === 'boolean' ? patch.isBespoke : Boolean(existing.is_bespoke);
+    const nextFabric =
+      patch.fabricMaterial !== undefined
+        ? String(patch.fabricMaterial).trim() || existing.fabric_material
+        : existing.fabric_material;
+    const nextFabricEn =
+      patch.fabricMaterialEn !== undefined
+        ? String(patch.fabricMaterialEn).trim() || existing.fabric_material_en || nextFabric
+        : existing.fabric_material_en || nextFabric;
+    const nextStretch =
+      patch.stretchType !== undefined
+        ? String(patch.stretchType).trim() || existing.stretch_type
+        : existing.stretch_type;
+    const nextDesc =
+      patch.description !== undefined ? String(patch.description).trim() : existing.description;
+    const nextDescEn =
+      patch.descriptionEn !== undefined
+        ? String(patch.descriptionEn).trim() || existing.description_en || nextDesc
+        : existing.description_en || nextDesc;
+    const nextVideoUrl =
+      patch.videoUrl !== undefined ? (String(patch.videoUrl || '').trim() || null) : existing.video_url;
+    if (nextVideoUrl && !isValidProductVideoUrl(nextVideoUrl)) {
+      throw new AppError(
+        400,
+        ErrorCode.VALIDATION_FAILED,
+        'Đường dẫn hoặc định dạng video sản phẩm không hợp lệ.'
+      );
+    }
+
+    let nextVariants = existing.variants || [];
+    let nextImageUrl =
+      patch.imageUrl !== undefined
+        ? String(patch.imageUrl || '').trim() || existing.image_url
+        : existing.image_url;
+    if (patch.imageUrl !== undefined && nextImageUrl && !isValidShopImageUrl(nextImageUrl)) {
+      throw new AppError(
+        400,
+        ErrorCode.VALIDATION_FAILED,
+        'Ảnh đại diện sản phẩm không hợp lệ hoặc vượt quá 500KB.'
+      );
+    }
+    let nextSecondaryImageUrl = existing.secondary_image_url;
+
+    const hasVariantRebuild =
+      Array.isArray(patch.colorVariants) ||
+      Array.isArray(patch.sizes) ||
+      (patch.stockMap && typeof patch.stockMap === 'object');
+
+    if (hasVariantRebuild) {
+      const isPants = nextCategory === 'pants';
+      const rawColors =
+        Array.isArray(patch.colorVariants) && patch.colorVariants.length > 0
+          ? patch.colorVariants.slice(0, 6).map((c: any) => ({
+              colorName: String(c?.colorName || 'Default').trim(),
+              colorHex: String(c?.colorHex || '#14171C').trim(),
+              imageUrl: String(c?.imageUrl || nextImageUrl).trim(),
+            }))
+          : Array.from(
+              new Map(
+                (existing.variants || []).map((v: any) => [
+                  `${String(v.color_hex || '#14171C').toLowerCase()}|${String(v.color_name || '').toLowerCase()}`,
+                  {
+                    colorName: v.color_name || 'Default',
+                    colorHex: v.color_hex || '#14171C',
+                    imageUrl: v.image_url || nextImageUrl,
+                  },
+                ])
+              ).values()
+            );
+
+      for (const c of rawColors as any[]) {
+        if (c.imageUrl && !isValidShopImageUrl(c.imageUrl)) {
+          throw new AppError(
+            400,
+            ErrorCode.VALIDATION_FAILED,
+            `Ảnh của màu "${c.colorName}" không hợp lệ hoặc vượt quá 500KB.`
+          );
+        }
+      }
+
+      const validSizes: string[] =
+        Array.isArray(patch.sizes) && patch.sizes.length > 0
+          ? patch.sizes.filter((s: string) => ['XS', 'S', 'M', 'L', 'XL', 'XXL'].includes(s))
+          : Array.from(new Set((existing.variants || []).map((v: any) => v.size_label).filter(Boolean)));
+      const finalSizes = validSizes.length > 0 ? validSizes : ['S', 'M', 'L', 'XL'];
+      const stockMap: Record<string, unknown> = patch.stockMap || {};
+
+      const existingByExact = new Map<string, any>();
+      const existingByHexSize = new Map<string, any>();
+      for (const v of existing.variants || []) {
+        const hex = String(v.color_hex || '#14171C').toLowerCase();
+        const cname = String(v.color_name || '').toLowerCase();
+        const sz = String(v.size_label || '').toUpperCase();
+        existingByExact.set(`${hex}|${cname}|${sz}`, v);
+        if (!existingByHexSize.has(`${hex}|${sz}`)) {
+          existingByHexSize.set(`${hex}|${sz}`, v);
+        }
+      }
+
+      const usedTokens = new Set<string>();
+      nextVariants = (rawColors as any[]).flatMap((c) => {
+        const baseToken = buildStableColorToken(c.colorHex, c.colorName);
+        let colorToken = baseToken;
+        let suffix = 1;
+        while (usedTokens.has(colorToken)) {
+          colorToken = `${baseToken}${suffix++}`;
+        }
+        usedTokens.add(colorToken);
+        const colorKey = `${c.colorHex.toLowerCase()}|${c.colorName.toLowerCase()}`;
+
+        return finalSizes.map((sz) => {
+          const prevVariant =
+            existingByExact.get(`${colorKey}|${sz}`) ||
+            existingByHexSize.get(`${c.colorHex.toLowerCase()}|${sz}`);
+          const prevStock =
+            prevVariant && typeof prevVariant.stock === 'number' ? prevVariant.stock : 20;
+          const explicitStock =
+            stockMap[`${colorKey}|${sz}`] !== undefined
+              ? stockMap[`${colorKey}|${sz}`]
+              : stockMap[sz];
+
+          return {
+            id: prevVariant?.id || `${productId}-${colorToken}-${sz.toLowerCase()}`,
+            size_label: sz,
+            color_name: c.colorName,
+            color_hex: c.colorHex,
+            image_url: c.imageUrl || nextImageUrl,
+            sku: prevVariant?.sku || `${productId.toUpperCase()}-${colorToken.toUpperCase()}-${sz}`,
+            stock: parseStockValue(explicitStock, prevStock),
+            spec: resolveShopSizeSpec(
+              shop?.size_specs,
+              nextCategory,
+              sz,
+              isPants ? DEFAULT_PANT_SPECS[sz] : DEFAULT_TOP_SPECS[sz]
+            ),
+          };
+        });
+      });
+
+      if ((rawColors as any[])[1]?.imageUrl && (rawColors as any[])[1].imageUrl !== nextImageUrl) {
+        nextSecondaryImageUrl = (rawColors as any[])[1].imageUrl;
+      } else {
+        nextSecondaryImageUrl = null;
+      }
+    }
+
+    const rows = await query(
+      `UPDATE products SET
+         name = $2,
+         name_en = $3,
+         category = $4,
+         gender_target = $5,
+         price = $6,
+         sale_price = $7,
+         is_hidden = $8,
+         is_bespoke = $9,
+         fabric_material = $10,
+         fabric_material_en = $11,
+         stretch_type = $12,
+         image_url = $13,
+         secondary_image_url = $14,
+         video_url = $15,
+         description = $16,
+         description_en = $17,
+         variants = $18::jsonb,
+         updated_at = NOW()
+       WHERE id = $1
+       RETURNING *, rating::float`,
+      [
+        productId,
+        nextName,
+        nextNameEn,
+        nextCategory,
+        nextGender,
+        nextPrice,
+        nextSalePrice,
+        nextHidden,
+        nextBespoke,
+        nextFabric,
+        nextFabricEn,
+        nextStretch,
+        nextImageUrl,
+        nextSecondaryImageUrl,
+        nextVideoUrl,
+        nextDesc,
+        nextDescEn,
+        JSON.stringify(nextVariants),
+      ]
+    );
+    return rows[0] || null;
+  },
+
+  async deleteShopProduct(userId: string, isAdmin: boolean, productId: string) {
+    await ensureCommerceTablesAndSeed();
+    const shopRows = await query('SELECT id, shop_name FROM shops WHERE owner_id = $1 LIMIT 1', [userId]);
+    const shop = shopRows[0];
+    if (!shop && !isAdmin) return false;
+
+    const ownerFilter = isAdmin ? 'TRUE' : '(shop_id = $2 OR LOWER(brand_name) = LOWER($3))';
+    const params: any[] = isAdmin ? [productId] : [productId, shop.id, shop.shop_name];
+    const rows = await query(`DELETE FROM products WHERE id = $1 AND ${ownerFilter} RETURNING id`, params);
+    return rows.length > 0;
+  },
+
+  async listProductReviews(productId: string) {
+    await ensureCommerceTablesAndSeed();
+    return query(
+      `SELECT id, product_id, user_id, user_name, rating, comment, is_verified_purchase, shop_reply, created_at
+       FROM product_reviews
+       WHERE product_id = $1
+       ORDER BY created_at DESC`,
+      [productId]
+    );
+  },
+
+  async createProductReview(input: {
+    productId: string;
+    userId: string;
+    userName: string;
+    rating: number;
+    comment: string;
+  }) {
+    await ensureCommerceTablesAndSeed();
+    const purchased = await query<{ cnt: string }>(
+      `SELECT COUNT(*)::text AS cnt
+       FROM orders
+       WHERE customer_id = $1 AND status <> 'cancelled' AND (status = 'completed' OR payment_status = 'paid')
+         AND EXISTS (
+           SELECT 1 FROM jsonb_array_elements(items) AS el
+           WHERE el->'product'->>'id' = $2
+         )`,
+      [input.userId, input.productId]
+    );
+    const isVerifiedPurchase = parseInt(purchased[0]?.cnt || '0', 10) > 0;
+    if (!isVerifiedPurchase) {
+      throw new AppError(
+        403,
+        ErrorCode.FORBIDDEN_INSUFFICIENT_PERMISSIONS,
+        'Bạn cần mua và thanh toán hoặc hoàn tất đơn hàng chứa sản phẩm này trước khi gửi đánh giá.'
+      );
+    }
+
+    const dupReview = await query<{ id: number }>(
+      `SELECT id FROM product_reviews WHERE product_id = $1 AND user_id = $2 LIMIT 1`,
+      [input.productId, input.userId]
+    );
+    if (dupReview.length > 0) {
+      throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Bạn đã đánh giá sản phẩm này rồi.');
+    }
+
+    const inserted = await query(
+      `INSERT INTO product_reviews (product_id, user_id, user_name, rating, comment, is_verified_purchase)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       RETURNING *`,
+      [input.productId, input.userId, input.userName, input.rating, input.comment, isVerifiedPurchase]
+    );
+
+    const stats = await query<{ avg_rating: string; total_cnt: string }>(
+      `SELECT COALESCE(ROUND(AVG(rating)::numeric, 2), 5.0)::text AS avg_rating,
+              COUNT(*)::text AS total_cnt
+       FROM product_reviews
+       WHERE product_id = $1`,
+      [input.productId]
+    );
+
+    const newRating = parseFloat(stats[0]?.avg_rating || '5.0');
+    const newCount = parseInt(stats[0]?.total_cnt || '1', 10);
+
+    await query(
+      `UPDATE products SET rating = $2, reviews_count = $3, updated_at = NOW() WHERE id = $1`,
+      [input.productId, newRating, newCount]
+    );
+
+    return {
+      review: inserted[0],
+      rating: newRating,
+      reviews_count: newCount,
+    };
+  },
+
+  async replyProductReview(
+    reviewId: number,
+    shopReply: string,
+    actor?: { sub: string; role: string }
+  ) {
+    await ensureCommerceTablesAndSeed();
+
+    const reviewRows = await query<{
+      id: number;
+      product_id: string;
+      shop_id: string | null;
+      brand_name: string;
+    }>(
+      `SELECT r.id, r.product_id, p.shop_id, p.brand_name
+       FROM product_reviews r
+       INNER JOIN products p ON p.id = r.product_id
+       WHERE r.id = $1
+       LIMIT 1`,
+      [reviewId]
+    );
+    const reviewRow = reviewRows[0];
+    if (!reviewRow) return null;
+
+    if (actor && actor.role !== 'ADMIN') {
+      const shopRows = await query<{ id: string; shop_name: string }>(
+        'SELECT id, shop_name FROM shops WHERE owner_id = $1 LIMIT 1',
+        [actor.sub]
+      );
+      const shop = shopRows[0];
+      const ownsProduct =
+        Boolean(shop) &&
+        (String(reviewRow.shop_id || '') === String(shop.id) ||
+          String(reviewRow.brand_name || '').toLowerCase() === String(shop.shop_name || '').toLowerCase());
+
+      if (!ownsProduct) {
+        throw new AppError(
+          403,
+          ErrorCode.FORBIDDEN_INSUFFICIENT_PERMISSIONS,
+          'Bạn không có quyền phản hồi đánh giá thuộc sản phẩm của cửa hàng khác.'
+        );
+      }
+    }
+
+    const rows = await query(
+      `UPDATE product_reviews SET shop_reply = $2 WHERE id = $1 RETURNING *`,
+      [reviewId, shopReply]
+    );
+    return rows[0] || null;
+  },
+};
+

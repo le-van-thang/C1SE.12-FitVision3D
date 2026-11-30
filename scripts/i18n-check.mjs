@@ -6,9 +6,9 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const rootDir = path.resolve(__dirname, '..');
 
-const viPath = path.join(rootDir, 'src', 'i18n', 'vi.json');
-const enPath = path.join(rootDir, 'src', 'i18n', 'en.json');
-const allowlistPath = path.join(rootDir, 'src', 'i18n', 'allowlist.json');
+const viPath = path.join(rootDir, 'apps', 'web', 'src', 'i18n', 'vi.json');
+const enPath = path.join(rootDir, 'apps', 'web', 'src', 'i18n', 'en.json');
+const allowlistPath = path.join(rootDir, 'apps', 'web', 'src', 'i18n', 'allowlist.json');
 
 console.log('🔍 Checking i18n symmetry and purity...\n');
 

@@ -125,7 +125,7 @@ Content-Type: application/json
   "shopName": "FitVision Fashion Boutique",
   "phoneNumber": "0987654321",
   "shopAddress": "123 Đường Lê Duẩn, Quận 1, TP. Hồ Chí Minh",
-  "taxCode": "0312345678",                 // Tùy chọn
+  "paypalPayoutEmail": "shop.payout@example.com", // Tùy chọn
   "termsAgreed": true,
   "turnstileToken": "0.xxxxxx.yyyyyy",
   "extraNotes": ""

@@ -1,0 +1,45 @@
+export const ErrorCode = {
+  VALIDATION_FAILED: 'VALIDATION_FAILED',
+  AUTH_INVALID_CREDENTIALS: 'AUTH_INVALID_CREDENTIALS',
+  AUTH_UNAUTHORIZED: 'AUTH_UNAUTHORIZED',
+  AUTH_REFRESH_TOKEN_EXPIRED: 'AUTH_REFRESH_TOKEN_EXPIRED',
+  AUTH_EMAIL_ALREADY_EXISTS: 'AUTH_EMAIL_ALREADY_EXISTS',
+  AUTH_EMAIL_NOT_VERIFIED: 'AUTH_EMAIL_NOT_VERIFIED',
+  AUTH_SHOP_PENDING_APPROVAL: 'AUTH_SHOP_PENDING_APPROVAL',
+  AUTH_ACCOUNT_BANNED: 'AUTH_ACCOUNT_BANNED',
+  AUTH_ACCOUNT_LOCKED: 'AUTH_ACCOUNT_LOCKED',
+  AUTH_DISPOSABLE_EMAIL: 'AUTH_DISPOSABLE_EMAIL',
+  AUTH_CAPTCHA_REQUIRED: 'AUTH_CAPTCHA_REQUIRED',
+  AUTH_CAPTCHA_FAILED: 'AUTH_CAPTCHA_FAILED',
+  AUTH_RATE_LIMIT_EXCEEDED: 'AUTH_RATE_LIMIT_EXCEEDED',
+  FORBIDDEN_INSUFFICIENT_PERMISSIONS: 'FORBIDDEN_INSUFFICIENT_PERMISSIONS',
+  AUTH_OTP_INVALID: 'AUTH_OTP_INVALID',
+  RESOURCE_NOT_FOUND: 'RESOURCE_NOT_FOUND',
+  VALIDATION_ERROR: 'VALIDATION_ERROR',
+  INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
+} as const;
+
+export type ErrorCodeType = (typeof ErrorCode)[keyof typeof ErrorCode];
+
+export type UserRole = 'ADMIN' | 'SHOP_OWNER' | 'USER';
+
+export interface ApiErrorPayload {
+  code: string;
+  message: string;
+  details?: unknown[];
+}
+
+export interface ApiEnvelope<T = unknown> {
+  success: boolean;
+  data: T | null;
+  error: ApiErrorPayload | null;
+  timestamp: string;
+}
+
+export interface JwtIdentityPayload {
+  sub: string;
+  email: string;
+  role: UserRole;
+  status?: string;
+}
+

@@ -1,71 +1,51 @@
 # HƯỚNG DẪN THỰC THI DATABASE MIGRATIONS & SEEDER
-**Dự án:** FitVision3D / Fashion3D  
-**Hệ quản trị CSDL:** PostgreSQL / Supabase  
-**Tuân thủ:** [`05-db-migration-rules.md`](file:///e:/Fashion3D_AI/.agent/rules/05-db-migration-rules.md)
+**Dự án:** FitVision 3D (`AI-Tailor`)  
+**Hệ quản trị CSDL:** PostgreSQL 16 (3 Schema cô lập: `auth`, `commerce`, `measurement`)  
+**Tuân thủ:** [`05-db-migration-rules.md`](../.agents/rules/05-db-migration-rules.md)
 
 ---
 
-## 1. DANH SÁCH FILE ĐÃ KHỞI TẠO
+## 1. DANH SÁCH FILE MIGRATION & SEEDER
 
 ```text
 database/
 ├── migrations/
-│   ├── 20261102_000001_create_auth_and_shops_tables.sql  # Bảng users và shops (1-1)
-│   └── 20261102_000002_create_refresh_tokens_table.sql   # Bảng refresh_tokens (JWT Rotation)
+│   ├── 20261102_000001_create_auth_and_shops_tables.sql   # Bảng users & shops nền tảng
+│   ├── 20261102_000002_create_refresh_tokens_table.sql    # Bảng refresh_tokens (JWT Rotation)
+│   ├── 20261105_complete_schema.sql                       # Schema Auth, Measurements, Mesh, Audit Logs
+│   ├── 20261117_commerce_and_membership.sql               # Products, Orders, Vouchers, Membership, Reviews
+│   ├── 20261120_measurements_13_metrics.sql               # Mở rộng 13 số đo ISO 8559-1
+│   ├── 20261120_orders_security_inventory.sql             # Ràng buộc tồn kho & bảo mật đơn hàng
+│   ├── 20261124_shop_kyc_tax_bank_storefront.sql          # (Lịch sử cũ — đã được dọn ở 20261126)
+│   ├── 20261126_paypal_and_clean_shop.sql                 # Gỡ KYC/MST/CCCD, bổ sung PayPal Escrow & shop_payouts
+│   └── 20261129_microservice_schemas.sql                  # Tách 3 Schema auth/commerce/measurement + measurement_jobs
 └── seeders/
-    └── 20261102_000003_seed_admin_user.sql               # Tạo tài khoản ADMIN mặc định
+    └── 20261102_000003_seed_admin_user.sql                # Tạo tài khoản Super Admin khởi tạo
 ```
 
 ---
 
-## 2. THỨ TỰ CHẠY (EXECUTION SEQUENCE)
+## 2. THỰC THI TỰ ĐỘNG KHI CHẠY DOCKER COMPOSE
 
-Bắt buộc chạy theo đúng thứ tự đánh số:
-
-1. **Bước 1 (Tạo bảng users & shops):**  
-   Chạy file `database/migrations/20261102_000001_create_auth_and_shops_tables.sql`
-2. **Bước 2 (Tạo bảng refresh_tokens):**  
-   Chạy file `database/migrations/20261102_000002_create_refresh_tokens_table.sql`
-3. **Bước 3 (Khởi tạo Super Admin):**  
-   Chạy file `database/seeders/20261102_000003_seed_admin_user.sql`
-
----
-
-## 3. CÁC HÌNH THỨC THỰC THI
-
-### Cách 1: Chạy trên Supabase Dashboard (Nếu dùng Supabase Cloud)
-1. Đăng nhập vào trang quản trị Supabase của dự án.
-2. Điều hướng tới mục **SQL Editor** ở thanh menu bên trái.
-3. Mở lần lượt từng file `.sql` ở trên, copy toàn bộ nội dung và bấm **Run**.
-
----
-
-### Cách 2: Chạy qua dòng lệnh PostgreSQL (`psql`)
-Mở PowerShell tại thư mục gốc của dự án:
+Khi khởi tạo container PostgreSQL mới qua `infra/docker-compose.yml`:
 ```powershell
-# Chạy Migration 1
-psql -U postgres -d fitvision3d -f database/migrations/20261102_000001_create_auth_and_shops_tables.sql
+docker compose -f infra/docker-compose.yml --env-file infra/.env up --build
+```
+Container `fitvision3d-postgres` tự động mount và chạy tuần tự các migration tới `20261129_microservice_schemas.sql` và seeder Admin.
 
-# Chạy Migration 2
-psql -U postgres -d fitvision3d -f database/migrations/20261102_000002_create_refresh_tokens_table.sql
+---
 
-# Chạy Seeder Admin
-psql -U postgres -d fitvision3d -f database/seeders/20261102_000003_seed_admin_user.sql
+## 3. THỰC THI THỦ CÔNG QUA `psql` (KHI NÂNG CẤP DB LOCAL CÓ SẴN)
+
+Nếu máy bạn đang chạy PostgreSQL local từ bản Monolith cũ (`public` schema), chỉ cần chạy bổ sung migration tách schema microservice (idempotent, tự động di chuyển bảng hiện có sang đúng schema mà không mất dữ liệu):
+
+```powershell
+psql -U postgres -d fitvision3d -f database/migrations/20261129_microservice_schemas.sql
 ```
 
----
+Hoặc với container Docker đang chạy:
+```powershell
+Get-Content database/migrations/20261129_microservice_schemas.sql | docker exec -i fitvision3d-postgres psql -U postgres -d fitvision3d
+```
 
-### Cách 3: Chạy qua công cụ GUI (DBeaver / pgAdmin / Navicat)
-1. Mở cửa sổ **SQL Query Console / Tool** kết nối tới database `fitvision3d`.
-2. Mở file `.sql` tương ứng và thực thi (Execute Script `Alt + X` hoặc `F5`).
-
----
-
-## 4. THÔNG TIN TÀI KHOẢN ADMIN KHỞI TẠO BAN ĐẦU
-Sau khi chạy Seeder, bạn có thể dùng tài khoản này để đăng nhập vào trang quản trị:
-- **Email:** `admin@fitvision3d.com`
-- **Mật khẩu khởi tạo:** `AdminFitVision2026@`
-- **Role:** `ADMIN`
-- **Status:** `ACTIVE`
-- *(Lưu ý: Mật khẩu đã được mã hóa bằng thuật toán `bcrypt` với cost factor = 12 thông qua hàm `crypt()` của pgcrypto).*
-
+*(Chi tiết lệnh tra cứu nhanh bảng theo từng schema xem tại [docs/HUONG_DAN_KIEM_TRA_DATABASE.md](../docs/HUONG_DAN_KIEM_TRA_DATABASE.md).)*

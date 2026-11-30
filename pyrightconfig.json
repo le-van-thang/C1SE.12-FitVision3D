@@ -1,0 +1,26 @@
+{
+  "include": [
+    "services/ai-worker"
+  ],
+  "exclude": [
+    "**/node_modules",
+    "**/__pycache__",
+    "services/ai-worker/pretrained_models",
+    "services/ai-worker/output"
+  ],
+  "executionEnvironments": [
+    {
+      "root": "services/ai-worker",
+      "extraPaths": [
+        "services/ai-worker",
+        "services/ai-worker/main",
+        "services/ai-worker/main/transformer_utils",
+        "services/ai-worker/common",
+        "services/ai-worker/data",
+        "services/ai-worker/data/SHAPY/mesh-mesh-intersection"
+      ]
+    }
+  ],
+  "reportMissingModuleSource": "none"
+}
+
