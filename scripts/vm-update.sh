@@ -10,7 +10,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 cd "${REPO_ROOT}"
 
-BRANCH="${DEPLOY_BRANCH:-Developer}"
+BRANCH="${DEPLOY_BRANCH:-develop}"
 REMOTE="${DEPLOY_REMOTE:-origin}"
 
 echo "==> [1/4] Keo code moi nhat tu ${REMOTE}/${BRANCH}..."

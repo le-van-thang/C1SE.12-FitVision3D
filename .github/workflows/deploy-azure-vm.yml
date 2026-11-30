@@ -9,7 +9,7 @@ on:
         default: ''
   push:
     branches:
-      - Developer
+      - develop
 
 jobs:
   deploy:
