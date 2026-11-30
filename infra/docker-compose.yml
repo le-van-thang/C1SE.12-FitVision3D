@@ -83,7 +83,7 @@ services:
       PORT: 5002
       API_PREFIX: /api/v1
       CLIENT_ORIGIN: ${CLIENT_ORIGIN:-http://localhost}
-      ENABLE_DEMO_SEED: ${ENABLE_DEMO_SEED:-true}
+      ENABLE_DEMO_SEED: ${ENABLE_DEMO_SEED:-false}
       DB_HOST: postgres
       DB_PORT: 5432
       DB_USER: ${DB_USER:-postgres}

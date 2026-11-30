@@ -357,7 +357,7 @@ export async function runAiMeasurement(params: {
         } else {
           const errText = await res.text().catch(() => `HTTP ${res.status}`);
           const clientErr = new Error(`Dữ liệu ảnh hoặc thông số chưa hợp lệ (${res.status}): ${errText}`);
-          if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) {
+          if (res.status >= 400 && res.status < 500 && res.status !== 404 && res.status !== 408 && res.status !== 429) {
             throw clientErr;
           }
           lastError = clientErr;

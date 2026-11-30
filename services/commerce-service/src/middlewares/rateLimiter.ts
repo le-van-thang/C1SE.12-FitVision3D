@@ -1,5 +1,5 @@
 import type { Request, Response, NextFunction } from 'express';
-import { AppError, ErrorCode, createRateLimiter } from '@fitvision3d/service-kit';
+import { AppError, ErrorCode, createRateLimiter, isRateLimitTestBypass } from '@fitvision3d/service-kit';
 
 interface RateLimitRecord {
   count: number;
@@ -12,7 +12,7 @@ const ipStore = new Map<string, RateLimitRecord>();
  * Giới hạn tần suất thao tác nhạy cảm trên commerce-service: tối đa 5 lần / 30 giây trên 1 IP.
  */
 export function registerRateLimiter(req: Request, res: Response, next: NextFunction): void {
-  if (process.env.NODE_ENV === 'test' || req.headers['x-test-suite'] === 'true') {
+  if (isRateLimitTestBypass(req)) {
     return next();
   }
 
