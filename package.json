@@ -1,21 +1,34 @@
 {
   "name": "fitvision-3d",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*",
+    "services/api-gateway",
+    "services/auth-service",
+    "services/commerce-service",
+    "services/measurement-assistant-service"
+  ],
   "scripts": {
-    "dev": "vite",
-    "dev:backend": "cd backend && npm run dev",
-    "dev:all": "concurrently -n \"FRONTEND,BACKEND\" -c \"cyan,magenta\" \"vite --port 5173 --host\" \"cd backend && npm run dev\"",
-    "dev:full": "concurrently -n \"FRONTEND,BACKEND,AI-CORE\" -c \"cyan,magenta,yellow\" \"vite --port 5173 --host\" \"cd backend && npm run dev\" \"cd ai-service && python app.py\"",
+    "dev": "npm --workspace=@fitvision3d/web run dev",
+    "dev:gateway": "npm --workspace=@fitvision3d/api-gateway run dev",
+    "dev:auth": "npm --workspace=@fitvision3d/auth-service run dev",
+    "dev:commerce": "npm --workspace=@fitvision3d/commerce-service run dev",
+    "dev:measurement": "npm --workspace=@fitvision3d/measurement-assistant-service run dev",
+    "dev:services": "concurrently -n \"GATEWAY,AUTH,COMMERCE,MEASUREMENT\" -c \"white,green,magenta,blue\" \"npm --workspace=@fitvision3d/api-gateway run dev\" \"npm --workspace=@fitvision3d/auth-service run dev\" \"npm --workspace=@fitvision3d/commerce-service run dev\" \"npm --workspace=@fitvision3d/measurement-assistant-service run dev\"",
+    "dev:all": "concurrently -n \"WEB,GATEWAY,AUTH,COMMERCE,MEASUREMENT\" -c \"cyan,white,green,magenta,blue\" \"npm --workspace=@fitvision3d/web run dev\" \"npm --workspace=@fitvision3d/api-gateway run dev\" \"npm --workspace=@fitvision3d/auth-service run dev\" \"npm --workspace=@fitvision3d/commerce-service run dev\" \"npm --workspace=@fitvision3d/measurement-assistant-service run dev\"",
+    "dev:full": "concurrently -n \"WEB,GATEWAY,AUTH,COMMERCE,MEASUREMENT,AI-WORKER\" -c \"cyan,white,green,magenta,blue,yellow\" \"npm --workspace=@fitvision3d/web run dev\" \"npm --workspace=@fitvision3d/api-gateway run dev\" \"npm --workspace=@fitvision3d/auth-service run dev\" \"npm --workspace=@fitvision3d/commerce-service run dev\" \"npm --workspace=@fitvision3d/measurement-assistant-service run dev\" \"cd services/ai-worker && python app.py\"",
     "start": "npm run dev:all",
-    "build": "tsc -b && vite build",
+    "build": "npm --workspace=@fitvision3d/shared-contracts run build && npm --workspace=@fitvision3d/service-kit run build && npm --workspace=@fitvision3d/web run build",
+    "build:services": "npm --workspace=@fitvision3d/shared-contracts run build && npm --workspace=@fitvision3d/service-kit run build && npm --workspace=@fitvision3d/api-gateway run build && npm --workspace=@fitvision3d/auth-service run build && npm --workspace=@fitvision3d/commerce-service run build && npm --workspace=@fitvision3d/measurement-assistant-service run build",
     "test": "node --experimental-strip-types --test tests/unit/*.test.mjs tests/integration/*.test.mjs",
     "test:unit": "node --experimental-strip-types --test tests/unit/*.test.mjs",
     "test:integration": "node --experimental-strip-types --test tests/integration/*.test.mjs",
-    "lint": "oxlint",
+    "lint": "oxlint --quiet apps/web/src packages services/api-gateway/src services/auth-service/src services/commerce-service/src services/measurement-assistant-service/src",
     "i18n:check": "node scripts/i18n-check.mjs",
-    "preview": "vite preview"
+    "preview": "npm --workspace=@fitvision3d/web run preview"
   },
   "dependencies": {
     "@fontsource/fraunces": "^5.3.0",

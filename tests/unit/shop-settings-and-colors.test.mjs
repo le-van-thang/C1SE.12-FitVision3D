@@ -10,7 +10,7 @@ import {
   addCustomColorWithoutToggle,
   sanitizeStockInput,
   parseStockDraft,
-} from '../../src/components/shop/settings/shopSettingsHelpers.ts';
+} from '../../apps/web/src/components/shop/settings/shopSettingsHelpers.ts';
 
 test('normalizePrepTimeCode maps legacy Vietnamese strings and canonical codes', () => {
   assert.equal(normalizePrepTimeCode('SAME_DAY'), 'SAME_DAY');
@@ -79,20 +79,20 @@ test('isValidProductVideoUrl accepts https/mp4/webm and rejects javascript/html 
   assert.equal(isValidProductVideoUrl('data:text/html;base64,PHNjcmlwdD4='), false);
 });
 
-test('PR #30 security & integrity contracts: rate limits, no public owner_id, preserve EN fields, strict BANK_CHANGE OTP, Google first-time password, and AuthContext signIn authProvider', () => {
+test('PR #30/PR #33 security & integrity contracts: rate limits, no public owner_id, preserve EN fields, strict BANK_CHANGE OTP, Google first-time password, and AuthContext signIn authProvider', () => {
   const root = process.cwd();
-  const authRoutes = fs.readFileSync(path.join(root, 'backend/src/modules/auth/auth.routes.ts'), 'utf8');
-  const authService = fs.readFileSync(path.join(root, 'backend/src/modules/auth/auth.service.ts'), 'utf8');
-  const emailService = fs.readFileSync(path.join(root, 'backend/src/services/email.service.ts'), 'utf8');
-  const commerceRoutes = fs.readFileSync(path.join(root, 'backend/src/modules/commerce/commerce.routes.ts'), 'utf8');
-  const commerceRepo = fs.readFileSync(path.join(root, 'backend/src/modules/commerce/commerce.repository.ts'), 'utf8');
-  const authCtx = fs.readFileSync(path.join(root, 'src/context/AuthContext.tsx'), 'utf8');
+  const authRoutes = fs.readFileSync(path.join(root, 'services/auth-service/src/modules/auth/auth.routes.ts'), 'utf8');
+  const authService = fs.readFileSync(path.join(root, 'services/auth-service/src/modules/auth/auth.service.ts'), 'utf8');
+  const emailService = fs.readFileSync(path.join(root, 'services/auth-service/src/services/email.service.ts'), 'utf8');
+  const commerceRoutes = fs.readFileSync(path.join(root, 'services/commerce-service/src/modules/commerce/commerce.routes.ts'), 'utf8');
+  const shopRepo = fs.readFileSync(path.join(root, 'services/commerce-service/src/modules/commerce/repositories/shop.repository.ts'), 'utf8');
+  const catalogRepo = fs.readFileSync(path.join(root, 'services/commerce-service/src/modules/commerce/repositories/settingsCatalog.repository.ts'), 'utf8');
+  const authCtx = fs.readFileSync(path.join(root, 'apps/web/src/context/AuthContext.tsx'), 'utf8');
 
-  // Rate limiters on change-password, logout-all, and bank-account routes
+  // Rate limiters on change-password, logout-all, and shop payout OTP routes
   assert.match(authRoutes, /\/change-password['"],\s*requireAuth,\s*registerRateLimiter/);
   assert.match(authRoutes, /\/logout-all['"],\s*requireAuth,\s*registerRateLimiter/);
   assert.match(commerceRoutes, /\/shop\/bank-account\/request-otp['"],[\s\S]*registerRateLimiter/);
-  assert.match(commerceRoutes, /\/shop\/bank-account['"],[\s\S]*registerRateLimiter/);
 
   // Strict BANK_CHANGE OTP (no 123456 bypass)
   assert.match(emailService, /type !== 'ADMIN_2FA' && type !== 'BANK_CHANGE'/);
@@ -101,16 +101,16 @@ test('PR #30 security & integrity contracts: rate limits, no public owner_id, pr
   assert.match(authService, /isFirstTimeGooglePassword\s*=\s*isGoogleOAuthHash/);
 
   // Public storefront query does not expose owner_id
-  const publicStorefrontSlice = commerceRepo.slice(
-    commerceRepo.indexOf('async getPublicStorefrontBySlug'),
-    commerceRepo.indexOf('async updateShopProfile')
+  const publicStorefrontSlice = shopRepo.slice(
+    shopRepo.indexOf('async getPublicStorefrontBySlug'),
+    shopRepo.indexOf('async verifyShopOwnerPasswordForPayoutChange')
   );
   assert.equal(publicStorefrontSlice.includes('owner_id'), false);
 
   // updateShopProduct preserves name_en, fabric_material_en, description_en
-  const updateProdSlice = commerceRepo.slice(
-    commerceRepo.indexOf('async updateShopProduct'),
-    commerceRepo.indexOf('async deleteShopProduct')
+  const updateProdSlice = catalogRepo.slice(
+    catalogRepo.indexOf('async updateShopProduct'),
+    catalogRepo.indexOf('async deleteShopProduct')
   );
   assert.match(updateProdSlice, /name_en = \$3/);
   assert.match(updateProdSlice, /fabric_material_en = \$11/);

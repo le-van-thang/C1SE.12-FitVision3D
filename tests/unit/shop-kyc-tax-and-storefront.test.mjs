@@ -10,14 +10,14 @@ function readRepoFile(relPath) {
 }
 
 test('TC-SHOP-01: Deprecated KYC, entity_type, Tax Code, CCCD and Bank tables/modules are cleanly removed', () => {
-  assert.equal(fs.existsSync(path.join(REPO_ROOT, 'backend/src/modules/shop/kycRules.ts')), false);
-  assert.equal(fs.existsSync(path.join(REPO_ROOT, 'backend/src/modules/shop/kycVerification.ts')), false);
-  assert.equal(fs.existsSync(path.join(REPO_ROOT, 'src/utils/shopKycValidation.ts')), false);
+  assert.equal(fs.existsSync(path.join(REPO_ROOT, 'services/commerce-service/src/modules/shop/kycRules.ts')), false);
+  assert.equal(fs.existsSync(path.join(REPO_ROOT, 'services/commerce-service/src/modules/shop/kycVerification.ts')), false);
+  assert.equal(fs.existsSync(path.join(REPO_ROOT, 'apps/web/src/utils/shopKycValidation.ts')), false);
 
-  const onboardingSrc = readRepoFile('src/components/store/MerchantOnboardingModal.tsx');
-  const shopPortalSrc = readRepoFile('src/pages/ShopPortal.tsx');
-  const adminPortalSrc = readRepoFile('src/pages/AdminPortal.tsx');
-  const authDtoSrc = readRepoFile('backend/src/modules/auth/auth.dto.ts');
+  const onboardingSrc = readRepoFile('apps/web/src/components/store/MerchantOnboardingModal.tsx');
+  const shopPortalSrc = readRepoFile('apps/web/src/pages/ShopPortal.tsx');
+  const adminPortalSrc = readRepoFile('apps/web/src/pages/AdminPortal.tsx');
+  const authDtoSrc = readRepoFile('services/auth-service/src/modules/auth/auth.dto.ts');
 
   assert.doesNotMatch(onboardingSrc, /entity_type|entityType|taxCode|nationalId|bankAccountNumber/);
   assert.doesNotMatch(shopPortalSrc, /shopKycValidation|VIETNAM_BANKS|resubmitEntityType|resubmitNationalId/);
@@ -32,23 +32,24 @@ test('TC-SHOP-01: Deprecated KYC, entity_type, Tax Code, CCCD and Bank tables/mo
 });
 
 test('TC-SHOP-02: Marketplace PayPal config, Escrow breakdown, and disbursement eligibility guards exist on Backend & Frontend', () => {
-  const repoSrc = readRepoFile('backend/src/modules/commerce/commerce.repository.ts');
-  const helpersSrc = readRepoFile('backend/src/modules/commerce/payout.helpers.ts');
-  const bootstrapSrc = readRepoFile('backend/src/modules/commerce/commerce.bootstrap.ts');
-  const routesSrc = readRepoFile('backend/src/modules/commerce/commerce.routes.ts');
-  const ctrlSrc = readRepoFile('backend/src/modules/commerce/commerce.controller.ts');
-  const appSrc = readRepoFile('src/App.tsx');
+  const sharedRepoSrc = readRepoFile('services/commerce-service/src/modules/commerce/repositories/commerce.shared.ts');
+  const helpersSrc = readRepoFile('services/commerce-service/src/modules/commerce/payout.helpers.ts');
+  const bootstrapSrc = readRepoFile('services/commerce-service/src/modules/commerce/commerce.bootstrap.ts');
+  const routesSrc = readRepoFile('services/commerce-service/src/modules/commerce/commerce.routes.ts');
+  const ctrlSrc = readRepoFile('services/commerce-service/src/modules/commerce/commerce.controller.ts');
+  const appSrc = readRepoFile('apps/web/src/App.tsx');
 
   // Auto-approve backdoor does not exist; 3 active sample shops are seeded cleanly with paypal_payout_email
-  assert.doesNotMatch(repoSrc, /VALUES \(\$1, \$2, \$3, \$4, 'Việt Nam', \$5, 'APPROVED', TRUE/);
+  assert.doesNotMatch(sharedRepoSrc, /VALUES \(\$1, \$2, \$3, \$4, 'Việt Nam', \$5, 'APPROVED', TRUE/);
   assert.match(bootstrapSrc, /shop1\.milan@fitvision3d\.com/);
   assert.match(bootstrapSrc, /shop2\.nordic@fitvision3d\.com/);
   assert.match(bootstrapSrc, /shop@fitvision3d\.com/);
   assert.match(bootstrapSrc, /CREATE TABLE IF NOT EXISTS shop_payouts/);
 
   // PayPal breakdown & eligibility checks (extracted into testable pure helpers and delegated from repo)
-  assert.match(repoSrc, /export function computeOrderPayoutBreakdown\(/);
-  assert.match(repoSrc, /export function evaluateOrderPayoutEligibility\(/);
+  assert.match(helpersSrc, /export function computeOrderPayoutBreakdown\(/);
+  assert.match(helpersSrc, /export function evaluateOrderPayoutEligibility\(/);
+  assert.match(sharedRepoSrc, /computeOrderPayoutBreakdown/);
   assert.match(helpersSrc, /order\.payment_status !== 'paid'/);
   assert.match(helpersSrc, /order\.status !== 'completed'/);
   assert.match(helpersSrc, /paypal_payout_email/);
@@ -65,8 +66,8 @@ test('TC-SHOP-02: Marketplace PayPal config, Escrow breakdown, and disbursement 
   assert.match(appSrc, /path="\/stores\/:slug"/);
   assert.match(appSrc, /if \(isAuthenticated && userRole === 'store'\)/);
 
-  const adminRoutesSrc = readRepoFile('backend/src/modules/admin/admin.routes.ts');
-  const adminPortalSrc = readRepoFile('src/pages/AdminPortal.tsx');
+  const adminRoutesSrc = readRepoFile('services/commerce-service/src/modules/admin/admin.routes.ts');
+  const adminPortalSrc = readRepoFile('apps/web/src/pages/AdminPortal.tsx');
   assert.match(adminRoutesSrc, /\/users\/:id\/provision-shop'.*requireRole\('ADMIN'\)/);
   assert.match(adminPortalSrc, /openProvisionShopModal/);
 });

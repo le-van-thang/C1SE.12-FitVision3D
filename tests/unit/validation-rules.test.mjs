@@ -6,7 +6,7 @@ import {
   validatePassword,
   checkHoneypot,
   isDisposableEmailDomain,
-} from '../../src/lib/validationRules.ts';
+} from '../../apps/web/src/lib/validationRules.ts';
 
 describe('Security & Input Validation Rules', () => {
   it('TC-SEC-01: blocks disposable and temporary email domains', () => {

@@ -1,0 +1,43 @@
+name: Deploy FitVision 3D to Azure VM
+
+on:
+  workflow_dispatch:
+    inputs:
+      services:
+        description: 'Danh sách service cần rebuild (để trống = rebuild toàn bộ app services)'
+        required: false
+        default: ''
+  push:
+    branches:
+      - Developer
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check Azure VM SSH secrets
+        id: check_secrets
+        env:
+          VM_HOST: ${{ secrets.AZURE_VM_HOST }}
+          VM_SSH_KEY: ${{ secrets.AZURE_VM_SSH_KEY }}
+        run: |
+          if [ -n "$VM_HOST" ] && [ -n "$VM_SSH_KEY" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "AZURE_VM_HOST / AZURE_VM_SSH_KEY chưa được cấu hình trong GitHub Secrets — bỏ qua bước auto-deploy."
+          fi
+
+      - name: Deploy via SSH to Azure VM
+        if: steps.check_secrets.outputs.configured == 'true'
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.AZURE_VM_HOST }}
+          username: ${{ secrets.AZURE_VM_USER || 'azureuser' }}
+          key: ${{ secrets.AZURE_VM_SSH_KEY }}
+          port: 22
+          script: |
+            cd ~/C1SE.12-FitVision3D
+            sed -i 's/\r$//' scripts/vm-update.sh 2>/dev/null || true
+            bash scripts/vm-update.sh ${{ github.event.inputs.services }}
+

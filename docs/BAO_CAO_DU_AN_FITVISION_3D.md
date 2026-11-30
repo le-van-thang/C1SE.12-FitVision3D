@@ -67,19 +67,19 @@ FitVision 3D được thiết kế theo mô hình kiến trúc **Monorepo kết 
 ```
 +---------------------------------------------------------------------------------------+
 |                                    CLIENT LAYER                                       |
-|  - React 18 + TypeScript + Vite + Tailwind CSS                                        |
+|  - React 19 + TypeScript + Vite 8 + Tailwind CSS (`apps/web`)                          |
 |  - Three.js WebGL 3D Engine (Mannequin Canvas, Camera Controls, Morph Targets)        |
 |  - Bilingual Localization Engine (Vietnamese & English i18n)                          |
 +---------------------------------------------------------------------------------------+
                                            │
-                           HTTP / REST API │ Reverse Proxy (:5173 -> :8000 / :5000)
+                           HTTP / REST API │ API Gateway (:5000)
                                            ▼
 +---------------------------------------------------------------------------------------+
-|                                  API GATEWAY & BACKEND                                |
-|  - Authentication Controller (Bcrypt, JWT, Refresh Token in HttpOnly Cookie)          |
-|  - Google OAuth 2.0 Identity Services Verification                                    |
-|  - 5-Layer Security Shield (Honeypot, Rate Limiting, Temp-mail DNS Blacklist)         |
-|  - PostgreSQL Database (Supabase Enterprise Engine)                                   |
+|                        API GATEWAY & NODE MICROSERVICES (:5000-5003)                  |
+|  - Auth Service (Bcrypt, JWT, Refresh Token in HttpOnly Cookie, Audit Logs)           |
+|  - Commerce Service (Multi-shop Catalog, Orders, PayPal Orders v2 & Payouts v1)       |
+|  - Measurement & AI Assistant Service (13 ISO Metrics, Async AI Queue, AI Copilots)   |
+|  - PostgreSQL 16 Database (3 Schemas: auth | commerce | measurement)                  |
 +---------------------------------------------------------------------------------------+
                                            │
                                  gRPC / REST IPC Payload
@@ -335,16 +335,13 @@ Gợi ý Size tối ưu: XS / S / M / L / XL / XXL (Kèm % độ vừa vặn t�
 ## 9. KẾ HOẠCH PHÁT TRIỂN TRONG CÁC SPRINT TIẾP THEO
 
 Theo lộ trình Sprint Backlog trên Jira, dự án FitVision 3D sẽ tiếp tục triển khai các giai đoạn tiếp theo:
-- **Sprint 2 (F3 Sprint 2):**
-  - Thiết kế và triển khai cơ sở dữ liệu Supabase PostgreSQL với chính sách bảo mật cấp hàng (Row Level Security - RLS).
-  - Xây dựng module B2B **Size Chart Manager**: Cho phép các nhà mốt và thương hiệu thời trang tải lên bảng thông số riêng và quản trị kích cỡ trang phục.
-  - Bộ mô phỏng chọn size thông minh (Size Recommendation Simulator).
-- **Sprint 3 (F3 Sprint 3):**
-  - Phòng may ảo chuyên nghiệp (Tailor Studio Suite).
-  - Hồ sơ may đo điện tử và tính năng trích xuất báo cáo kỹ thuật định dạng PDF chuẩn xưởng may (Technical Dossier PDF Export).
-- **Sprint 4 (F3 Sprint 4):**
-  - Tối ưu hóa hiệu năng toàn diện, đóng gói Docker Compose Production Ready.
-  - Nghiệm thu thực địa người dùng cuối (User Acceptance Testing - UAT) trên 50 đối tượng và hoàn thiện lễ bảo vệ đồ án tốt nghiệp.
+- **Sprint 2 (E-Commerce & B2B Portal):**
+  - Thiết kế và triển khai cơ sở dữ liệu PostgreSQL 16 cô lập 3 schema (`auth`, `commerce`, `measurement`).
+  - Xây dựng module **Size Chart Manager**, **Shop Portal (`/shop`)**, **Admin Portal (`/admin`)** và bộ gợi ý size thông minh đa hệ.
+- **Sprint 3 (PayPal Marketplace Escrow & AI Copilots):**
+  - Tích hợp thanh toán **PayPal Checkout (Orders v2)** tách đơn đa Shop, khóa 2 pha giải ngân **PayPal Payouts v1** và 3 trợ lý AI phân quyền (`customer`, `shop`, `admin`).
+- **Sprint 4 (Microservices & Production Ready):**
+  - Tái cấu trúc Monorepo Microservices (`api-gateway`, `auth-service`, `commerce-service`, `measurement-assistant-service`, `ai-worker`), hàng đợi AI bất đồng bộ `202` Zero-Retention và đóng gói Docker Compose (`infra/docker-compose.yml`).
 
 ---
 

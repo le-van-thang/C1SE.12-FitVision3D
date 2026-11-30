@@ -10,12 +10,17 @@ venv/
 ENV/
 env/
 .env
+**/.env
 *.local
 dist-ssr
 
 # Node & Frontend dependencies
 node_modules/
 dist/
+apps/*/dist/
+packages/*/dist/
+services/*/dist/
+*.tsbuildinfo
 build/
 .next/
 .nuxt/
@@ -57,21 +62,22 @@ common/utils/human_model_files/smplx/*.npz
 *.egg-info/
 *.egg
 
-# Output & Temp evaluation artifacts
+# Output, Local Dev Store & Internal Test Accounts (Never Commit)
 output/
 output_measurements.json
 .ipynb_checkpoints/
-backend/.data/
+services/auth-service/.data/
+docs/TEST_ACCOUNTS_INTERNAL.md
 
-# AI Service submodule paths
-ai-service/pretrained_models/
-ai-service/**/*.pth
-ai-service/**/*.pth.tar
-ai-service/**/*.ckpt
-ai-service/**/*.bin
-ai-service/**/*.npz
-ai-service/output/
-ai-service/output_measurements.json
-ai-service/*.obj
-ai-service/*.ply
-ai-service/**/__pycache__/
+# AI Worker submodule paths
+services/ai-worker/pretrained_models/
+services/ai-worker/**/*.pth
+services/ai-worker/**/*.pth.tar
+services/ai-worker/**/*.ckpt
+services/ai-worker/**/*.bin
+services/ai-worker/**/*.npz
+services/ai-worker/output/
+services/ai-worker/output_measurements.json
+services/ai-worker/*.obj
+services/ai-worker/*.ply
+services/ai-worker/**/__pycache__/

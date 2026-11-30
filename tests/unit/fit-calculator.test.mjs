@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { calculateProductFit } from '../../src/features/ecommerce/fitCalculator.ts';
+import { calculateProductFit } from '../../apps/web/src/features/ecommerce/fitCalculator.ts';
 
 const SAMPLE_SHIRT = {
   id: 'prod-shirt-1',

@@ -1,7 +1,12 @@
 {
   "files": [],
   "references": [
-    { "path": "./tsconfig.app.json" },
-    { "path": "./tsconfig.node.json" }
+    { "path": "./packages/shared-contracts" },
+    { "path": "./packages/service-kit" },
+    { "path": "./services/api-gateway" },
+    { "path": "./services/auth-service" },
+    { "path": "./services/commerce-service" },
+    { "path": "./services/measurement-assistant-service" }
   ]
 }
+

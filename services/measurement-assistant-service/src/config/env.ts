@@ -1,0 +1,31 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { getSharedEnv, loadEnvFiles } from '@fitvision3d/service-kit';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+loadEnvFiles(path.resolve(__dirname, '../..'));
+
+const shared = getSharedEnv();
+
+export const env = {
+  NODE_ENV: shared.NODE_ENV,
+  isProduction: shared.NODE_ENV === 'production',
+  PORT: parseInt(process.env.MEASUREMENT_PORT || process.env.PORT || '5003', 10),
+  API_PREFIX: process.env.API_PREFIX || '/api/v1',
+  CLIENT_ORIGIN: shared.CLIENT_ORIGIN,
+
+  DB_HOST: shared.DB_HOST,
+  DB_PORT: shared.DB_PORT,
+  DB_USER: shared.DB_USER,
+  DB_PASSWORD: shared.DB_PASSWORD,
+  DB_NAME: shared.DB_NAME,
+
+  JWT_ACCESS_SECRET: shared.JWT_ACCESS_SECRET,
+  INTERNAL_SERVICE_API_KEY: shared.INTERNAL_SERVICE_API_KEY,
+  AUTH_SERVICE_URL: shared.AUTH_SERVICE_URL,
+  COMMERCE_SERVICE_URL: shared.COMMERCE_SERVICE_URL,
+  AI_WORKER_URL: shared.AI_WORKER_URL,
+
+  GEMINI_API_KEY: (process.env.GEMINI_API_KEY || '').trim(),
+};
+

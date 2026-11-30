@@ -14,8 +14,8 @@ flowchart TD
         DevPrompt["Prompt Giai Đoạn 2 (Code API)"]
         SpecContract["@docs/auth/02_API_CONTRACT.md"]
         SpecBusiness["@docs/auth/01_BUSINESS_RULES.md"]
-        DevRules["@.agent/rules/01, 02, 03"]
-        DevSkill["@.agent/skills/implement-auth-endpoint"]
+        DevRules["@.agents/rules/01, 02, 03"]
+        DevSkill["@.agents/skills/implement-auth-endpoint"]
         
         DevPrompt --> BackendCode["Mã nguồn Backend<br/>(Controller + Service + DTO)"]
         BackendCode --> MockUI["Giao diện Test Nhanh<br/>(public/test-auth.html)"]
@@ -29,7 +29,7 @@ flowchart TD
     subgraph QAContext ["Ngữ Cảnh QA Subagent (Độc Lập - Không Bias)"]
         QAPrompt["Prompt Giai Đoạn 4 (Audit & Attack)"]
         QASpec["@docs/auth/02_API_CONTRACT.md"]
-        QASkill["@.agent/skills/test-auth-security"]
+        QASkill["@.agents/skills/test-auth-security"]
         
         QAPrompt --> AttackScripts["Script cURL / Postman / Jest<br/>- Bẫy Honeypot<br/>- Spam Rate Limit<br/>- Disposable Email<br/>- Bypass Role"]
     end
@@ -56,7 +56,7 @@ flowchart TD
 ---
 
 ### 🟢 GIAI ĐOẠN 1: Database Migration & Schema Setup
-- **File context cần ghim:** `@.agent/rules/05-db-migration-rules.md`, `@docs/auth/01_BUSINESS_RULES.md`
+- **File context cần ghim:** `@.agents/rules/05-db-migration-rules.md`, `@docs/auth/01_BUSINESS_RULES.md`
 - **Nội dung Prompt:**
 ```markdown
 Bạn là Backend Database Specialist cho dự án FitVision3D.
@@ -65,7 +65,7 @@ Nhiệm vụ: Hãy tạo file Database Migration cho bảng `users` và bảng `
 
 Yêu cầu bắt buộc:
 1. Đọc kỹ và tuân thủ tuyệt đối quy chuẩn tại:
-   - @.agent/rules/05-db-migration-rules.md (Quy tắc migration & schema chuẩn 2 bảng)
+   - @.agents/rules/05-db-migration-rules.md (Quy tắc migration & schema chuẩn 2 bảng)
    - @docs/auth/01_BUSINESS_RULES.md (Vòng đời trạng thái tài khoản)
 2. Bảng `users` phải có đầy đủ các cột:
    - `id`, `email`, `password_hash`, `full_name`
@@ -74,14 +74,14 @@ Yêu cầu bắt buộc:
    - `failed_login_attempts` (mặc định 0), `lockout_until` (timestamp, nullable)
    - `last_login_at`, `created_at`, `updated_at`
 3. Bảng `shops` (Quan hệ 1-1 với users):
-   - `id`, `owner_id` (FK trỏ tới users.id), `shop_name`, `phone_number`, `shop_address`, `tax_code`, `logo_url`, `approved_at`.
+   - `id`, `owner_id` (logical ref tới auth.users.id), `shop_name`, `brand_slug`, `phone_number`, `shop_address`, `paypal_payout_email`, `logo_url`, `approved_at`.
 4. Viết kèm script Seeder để tạo 1 tài khoản ADMIN mặc định (`admin@fitvision3d.com`).
 ```
 
 ---
 
 ### 🟢 GIAI ĐOẠN 2: Lập Trình Backend Endpoints (Auth Core)
-- **File context cần ghim:** `@docs/auth/02_API_CONTRACT.md`, `@.agent/rules/01-auth-contract-rules.md`, `@.agent/rules/02-security-anti-spam-rules.md`, `@.agent/skills/implement-auth-endpoint/SKILL.md`
+- **File context cần ghim:** `@docs/auth/02_API_CONTRACT.md`, `@.agents/rules/01-auth-contract-rules.md`, `@.agents/rules/02-security-anti-spam-rules.md`, `@.agents/skills/implement-auth-endpoint/SKILL.md`
 - **Nội dung Prompt:**
 ```markdown
 Bạn là Senior Backend Engineer của dự án FitVision3D.
@@ -96,10 +96,10 @@ Nhiệm vụ: Hãy lập trình phân hệ Xác thực (Auth) gồm các endpoin
 Yêu cầu kỹ thuật bắt buộc:
 1. Đối chiếu chính xác theo:
    - @docs/auth/02_API_CONTRACT.md (Cấu trúc Response Envelope ApiResponse<T>, ErrorCode enum)
-   - @.agent/rules/01-auth-contract-rules.md (JSON camelCase)
-   - @.agent/rules/02-security-anti-spam-rules.md (Honeypot, Disposable Email, Rate Limiting)
+   - @.agents/rules/01-auth-contract-rules.md (JSON camelCase)
+   - @.agents/rules/02-security-anti-spam-rules.md (Honeypot, Disposable Email, Rate Limiting)
 2. Thực hiện theo đúng các bước trong:
-   - @.agent/skills/implement-auth-endpoint/SKILL.md
+   - @.agents/skills/implement-auth-endpoint/SKILL.md
 3. Mật khẩu phải hash bằng Argon2id hoặc bcrypt (cost >= 12).
 4. RefreshToken bắt buộc phải set vào Cookie với các cờ `HttpOnly; Secure; SameSite=Lax; Path=/api/v1/auth`.
 5. Tạo middleware `requireAuth` và `requireRole('ADMIN', 'SHOP_OWNER')` để bảo vệ tài nguyên.
@@ -130,7 +130,7 @@ Yêu cầu:
 ---
 
 ### 🟢 GIAI ĐOẠN 4: Kiểm Thử Độc Lập Bằng Subagent QA (Chống Thiên Kiến)
-- **File context cần ghim:** `@docs/auth/02_API_CONTRACT.md`, `@.agent/skills/test-auth-security/SKILL.md`
+- **File context cần ghim:** `@docs/auth/02_API_CONTRACT.md`, `@.agents/skills/test-auth-security/SKILL.md`
 - **Nội dung Prompt kích hoạt Subagent:**
 ```markdown
 Hãy kích hoạt một Subagent độc lập đóng vai trò "Senior QA & Security Pentester" để kiểm thử độ an toàn của phân hệ Authentication vừa viết trên localhost:5000.
@@ -138,7 +138,7 @@ Hãy kích hoạt một Subagent độc lập đóng vai trò "Senior QA & Secur
 Yêu cầu đối với Subagent:
 1. Subagent KHÔNG ĐƯỢC đọc code triển khai bên trong Backend mà CHỈ ĐƯỢC đọc:
    - @docs/auth/02_API_CONTRACT.md
-   - @.agent/skills/test-auth-security/SKILL.md
+   - @.agents/skills/test-auth-security/SKILL.md
 2. Tiến hành chạy các kịch bản kiểm thử độc lập:
    - Kịch bản 1 (Honeypot Trap): Điền giá trị vào `extraNotes` -> Kiểm tra hệ thống có từ chối lưu vào DB không.
    - Kịch bản 2 (Spam Email): Dùng các email `test@mailinator.com`, `spammer@10minutemail.com` -> Kiểm tra có trả về đúng mã lỗi `AUTH_DISPOSABLE_EMAIL` không.
@@ -151,13 +151,13 @@ Yêu cầu đối với Subagent:
 ---
 
 ### 🟢 GIAI ĐOẠN 5: Đóng Gói & Chuẩn Bị Pull Request
-- **File context cần ghim:** `@.agent/rules/04-git-collaboration-rules.md`, `@.env.example`, `@.gitignore`
+- **File context cần ghim:** `@.agents/rules/04-git-collaboration-rules.md`, `@.env.example`, `@.gitignore`
 - **Nội dung Prompt:**
 ```markdown
 Tôi đã hoàn thành code và QA Subagent đã kiểm thử đạt 100% test cases.
 
 Nhiệm vụ:
-1. Đối chiếu theo @.agent/rules/04-git-collaboration-rules.md để kiểm tra xem có file nào chưa được ignore không (kiểm tra lại @.env.example và @.gitignore).
+1. Đối chiếu theo @.agents/rules/04-git-collaboration-rules.md để kiểm tra xem có file nào chưa được ignore không (kiểm tra lại @.env.example và @.gitignore).
 2. Tạo danh sách các commit theo chuẩn Conventional Commits (`feat:`, `test:`, `docs:`).
 3. Viết nội dung mô tả Pull Request (PR Description) chi tiết gửi cho bạn Frontend:
    - Tóm tắt các endpoint đã mở.

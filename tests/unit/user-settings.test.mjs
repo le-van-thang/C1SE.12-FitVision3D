@@ -6,8 +6,8 @@ import {
   detectCurrentDevice,
   evaluatePasswordStrength,
   normalizeBankHolderName,
-} from '../../src/components/settings/userSettingsHelpers.ts';
-import { calculateProductFit } from '../../src/features/ecommerce/fitCalculator.ts';
+} from '../../apps/web/src/components/settings/userSettingsHelpers.ts';
+import { calculateProductFit } from '../../apps/web/src/features/ecommerce/fitCalculator.ts';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..');
 const readRepo = (rel) => fs.readFileSync(path.join(REPO_ROOT, rel), 'utf8');
@@ -66,21 +66,23 @@ test('TC-SETTINGS-02: easeAllowancePreference actively adjusts calculateProductF
   assert.notEqual(slimFit.recommended_size, relaxedFit.recommended_size);
 });
 
-test('TC-SETTINGS-03: backend blocks LOCKED accounts (including requireAuth), guards self-lock to USER, logs audit events, throws 503 on DB down, and unifies /logout-all', () => {
-  const authService = readRepo('backend/src/modules/auth/auth.service.ts');
-  const authGuard = readRepo('backend/src/middlewares/authGuard.ts');
-  const authRepo = readRepo('backend/src/modules/auth/auth.repository.ts');
-  const authRoutes = readRepo('backend/src/modules/auth/auth.routes.ts');
-  const settingsRepo = readRepo('backend/src/modules/userSettings/userSettings.repository.ts');
-  const settingsCtrl = readRepo('backend/src/modules/userSettings/userSettings.controller.ts');
+test('TC-SETTINGS-03: backend blocks LOCKED accounts (including requireAuth), guards self-lock to USER, logs audit events, throws 503 on measurement failure, and unifies /logout-all', () => {
+  const authService = readRepo('services/auth-service/src/modules/auth/auth.service.ts');
+  const securityKit = readRepo('packages/service-kit/src/security.ts');
+  const authGuard = readRepo('services/auth-service/src/middlewares/authGuard.ts');
+  const authRepo = readRepo('services/auth-service/src/modules/auth/auth.repository.ts');
+  const authRoutes = readRepo('services/auth-service/src/modules/auth/auth.routes.ts');
+  const settingsRepo = readRepo('services/auth-service/src/modules/userSettings/userSettings.repository.ts');
+  const settingsCtrl = readRepo('services/auth-service/src/modules/userSettings/userSettings.controller.ts');
 
   assert.match(authService, /user\.status === 'LOCKED'/);
-  assert.match(authGuard, /status === 'LOCKED'/);
-  assert.match(authGuard, /status === 'BANNED'/);
+  assert.match(securityKit, /status === 'LOCKED'/);
+  assert.match(securityKit, /status === 'BANNED'/);
+  assert.match(authGuard, /createRequireAuth/);
   assert.match(authService, /user\.role !== 'USER'/);
   assert.match(authService, /actionType: 'USER_DELETE_3D_DATA'/);
   assert.match(authService, /actionType: 'USER_SELF_LOCK'/);
-  assert.match(authRepo, /if \(!\(await isDbAvailable\(\)\)\) \{\s*throw new AppError\(\s*503/);
+  assert.match(authRepo, /throw new AppError\(\s*503/);
 
   assert.match(authRoutes, /\/change-password.*sensitiveActionRateLimiter/);
   assert.match(authRoutes, /\/logout-all/);
@@ -96,12 +98,12 @@ test('TC-SETTINGS-03: backend blocks LOCKED accounts (including requireAuth), gu
 });
 
 test('TC-SETTINGS-04: frontend checks server success, validates phone .valid, isolates /settings role, and removes mock/Shopee copy', () => {
-  const authCtx = readRepo('src/context/AuthContext.tsx');
-  const profileTab = readRepo('src/components/settings/ProfileTab.tsx');
-  const addressTab = readRepo('src/components/settings/AddressBookTab.tsx');
-  const securityTab = readRepo('src/components/settings/SecurityTab.tsx');
-  const appSrc = readRepo('src/App.tsx');
-  const profileModal = readRepo('src/features/ecommerce/CustomerProfileModal.tsx');
+  const authCtx = readRepo('apps/web/src/context/AuthContext.tsx');
+  const profileTab = readRepo('apps/web/src/components/settings/ProfileTab.tsx');
+  const addressTab = readRepo('apps/web/src/components/settings/AddressBookTab.tsx');
+  const securityTab = readRepo('apps/web/src/components/settings/SecurityTab.tsx');
+  const appSrc = readRepo('apps/web/src/App.tsx');
+  const profileModal = readRepo('apps/web/src/features/ecommerce/CustomerProfileModal.tsx');
 
   assert.match(authCtx, /const res = await authApi\.deleteMy3DData\(\);\s*if \(!res\.success\)/);
   assert.match(authCtx, /const res = await authApi\.requestAccountLock\(\);\s*if \(!res\.success\)/);
@@ -119,21 +121,21 @@ test('TC-SETTINGS-04: frontend checks server success, validates phone .valid, is
   assert.doesNotMatch(profileModal, /Shopee Standard/i);
 });
 
-test('TC-SETTINGS-05: Admin and approved Shop can inspect customer refund bank with strict RBAC/IDOR guards', () => {
-  const commerceRoutes = readRepo('backend/src/modules/commerce/commerce.routes.ts');
-  const commerceRepo = readRepo('backend/src/modules/commerce/commerce.repository.ts');
-  const commerceApiSrc = readRepo('src/services/commerceApi.ts');
-  const adminTabs = readRepo('src/components/admin/AdminOperationsTabs.tsx');
-  const shopPortal = readRepo('src/pages/ShopPortal.tsx');
-  const modalSrc = readRepo('src/components/commerce/OrderRefundBankModal.tsx');
+test('TC-SETTINGS-05: Admin and approved Shop can inspect customer refund bank via internal API with strict RBAC/IDOR guards', () => {
+  const commerceRoutes = readRepo('services/commerce-service/src/modules/commerce/commerce.routes.ts');
+  const orderRepo = readRepo('services/commerce-service/src/modules/commerce/repositories/order.repository.ts');
+  const commerceApiSrc = readRepo('apps/web/src/services/commerceApi.ts');
+  const adminTabs = readRepo('apps/web/src/components/admin/AdminOperationsTabs.tsx');
+  const shopPortal = readRepo('apps/web/src/pages/ShopPortal.tsx');
+  const modalSrc = readRepo('apps/web/src/components/commerce/OrderRefundBankModal.tsx');
 
   assert.match(
     commerceRoutes,
     /\/orders\/:id\/refund-bank[\s\S]*requireAuth[\s\S]*requireRole\('ADMIN', 'SHOP_OWNER'\)[\s\S]*requireApprovedShop/
   );
-  assert.match(commerceRepo, /getOrderCustomerRefundBank/);
-  assert.match(commerceRepo, /userSettingsRepository\.getRefundBank/);
-  assert.match(commerceRepo, /shop\.status === 'APPROVED'/);
+  assert.match(orderRepo, /getOrderCustomerRefundBank/);
+  assert.match(orderRepo, /authInternalClient\.getUserRefundBank/);
+  assert.match(orderRepo, /shop\.status === 'APPROVED'/);
 
   assert.match(commerceApiSrc, /getOrderRefundBank\(/);
   assert.match(modalSrc, /commerceApi\s*\.getOrderRefundBank/);

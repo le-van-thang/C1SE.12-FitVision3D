@@ -10,10 +10,12 @@ function readRepoFile(relPath) {
 }
 
 test('TC-FLOW-01: PayPal Orders v2, Capture, Cancel Pending, and Webhook verification routes & services exist', () => {
-  const routesSrc = readRepoFile('backend/src/modules/commerce/commerce.routes.ts');
-  const ctrlSrc = readRepoFile('backend/src/modules/commerce/commerce.controller.ts');
-  const repoSrc = readRepoFile('backend/src/modules/commerce/commerce.repository.ts');
-  const paypalSvcSrc = readRepoFile('backend/src/modules/commerce/paypal.service.ts');
+  const routesSrc = readRepoFile('services/commerce-service/src/modules/commerce/commerce.routes.ts');
+  const ctrlSrc = readRepoFile('services/commerce-service/src/modules/commerce/commerce.controller.ts');
+  const paypalRepoSrc = readRepoFile('services/commerce-service/src/modules/commerce/repositories/paypal.repository.ts');
+  const orderRepoSrc = readRepoFile('services/commerce-service/src/modules/commerce/repositories/order.repository.ts');
+  const sharedRepoSrc = readRepoFile('services/commerce-service/src/modules/commerce/repositories/commerce.shared.ts');
+  const paypalSvcSrc = readRepoFile('services/commerce-service/src/modules/commerce/paypal.service.ts');
 
   assert.match(routesSrc, /get\(['"]\/paypal\/config['"]/);
   assert.match(routesSrc, /post\(['"]\/paypal\/create-order['"]/);
@@ -25,21 +27,21 @@ test('TC-FLOW-01: PayPal Orders v2, Capture, Cancel Pending, and Webhook verific
   assert.match(ctrlSrc, /async capturePayPalOrder\(/);
   assert.match(ctrlSrc, /async handlePayPalWebhook\(/);
 
-  assert.match(repoSrc, /async createPayPalCheckoutGroup\(/);
-  assert.match(repoSrc, /item\?\.product_id \|\| item\?\.product\?\.id/);
-  assert.match(repoSrc, /item\?\.size_label \|\| item\?\.variant\?\.size_label/);
-  assert.match(repoSrc, /FROM products WHERE id = ANY/);
-  assert.match(repoSrc, /async finalizePayPalOrdersAsPaid\(/);
-  assert.match(repoSrc, /async capturePayPalOrderForActor\(/);
-  assert.match(repoSrc, /async cancelPendingPayPalGroup\(/);
+  assert.match(orderRepoSrc, /async createPayPalCheckoutGroup\(/);
+  assert.match(sharedRepoSrc, /item\?\.product_id \|\| item\?\.product\?\.id/);
+  assert.match(sharedRepoSrc, /item\?\.size_label \|\| item\?\.variant\?\.size_label/);
+  assert.match(orderRepoSrc, /FROM products WHERE id = ANY/);
+  assert.match(paypalRepoSrc, /async finalizePayPalOrdersAsPaid\(/);
+  assert.match(paypalRepoSrc, /async capturePayPalOrderForActor\(/);
+  assert.match(paypalRepoSrc, /async cancelPendingPayPalGroup\(/);
   assert.match(paypalSvcSrc, /verifyWebhookSignature\(/);
   assert.match(paypalSvcSrc, /createBatchPayout\(/);
 });
 
 test('TC-FLOW-02: OrderContext uses PayPal capture recording & unpaid guard blocks premature shop fulfillment', () => {
-  const orderCtxSrc = readRepoFile('src/context/OrderContext.tsx');
-  const checkoutSrc = readRepoFile('src/features/ecommerce/CheckoutModal.tsx');
-  const repoSrc = readRepoFile('backend/src/modules/commerce/commerce.repository.ts');
+  const orderCtxSrc = readRepoFile('apps/web/src/context/OrderContext.tsx');
+  const checkoutSrc = readRepoFile('apps/web/src/features/ecommerce/CheckoutModal.tsx');
+  const orderRepoSrc = readRepoFile('services/commerce-service/src/modules/commerce/repositories/order.repository.ts');
 
   assert.doesNotMatch(
     orderCtxSrc,
@@ -55,15 +57,15 @@ test('TC-FLOW-02: OrderContext uses PayPal capture recording & unpaid guard bloc
   assert.doesNotMatch(checkoutSrc, /vietqr_sepay|bankAccount/);
 
   // Backend blocks confirmed/shipping/completed when PayPal order is still unpaid
-  assert.match(repoSrc, /Đơn hàng chưa hoàn tất thanh toán PayPal/);
+  assert.match(orderRepoSrc, /Đơn hàng chưa hoàn tất thanh toán PayPal/);
 });
 
 test('TC-FLOW-03: Navbar exposes Shop Portal (/shop), Vite serves / to SPA, and legacy Bespoke TailorStudio feature is completely removed', () => {
-  const navSrc = readRepoFile('src/components/common/Navbar.tsx');
-  const viteSrc = readRepoFile('vite.config.ts');
-  const shopSrc = readRepoFile('src/pages/ShopPortal.tsx');
-  const appSrc = readRepoFile('src/App.tsx');
-  const storeSrc = readRepoFile('src/features/ecommerce/FashionStoreHome.tsx');
+  const navSrc = readRepoFile('apps/web/src/components/common/Navbar.tsx');
+  const viteSrc = readRepoFile('apps/web/vite.config.ts');
+  const shopSrc = readRepoFile('apps/web/src/pages/ShopPortal.tsx');
+  const appSrc = readRepoFile('apps/web/src/App.tsx');
+  const storeSrc = readRepoFile('apps/web/src/features/ecommerce/FashionStoreHome.tsx');
 
   assert.match(navSrc, /to="\/shop"/);
   assert.match(viteSrc, /\/landing/);
@@ -71,5 +73,5 @@ test('TC-FLOW-03: Navbar exposes Shop Portal (/shop), Vite serves / to SPA, and 
   assert.doesNotMatch(shopSrc, /\/tailor\?orderId=/);
   assert.doesNotMatch(appSrc, /TailorStudio|path="\/tailor"/);
   assert.doesNotMatch(storeSrc, /handleOrderBespoke3D/);
-  assert.equal(fs.existsSync(path.join(REPO_ROOT, 'src', 'pages', 'TailorStudio.tsx')), false);
+  assert.equal(fs.existsSync(path.join(REPO_ROOT, 'apps', 'web', 'src', 'pages', 'TailorStudio.tsx')), false);
 });

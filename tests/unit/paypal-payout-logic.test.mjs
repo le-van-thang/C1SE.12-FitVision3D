@@ -16,7 +16,7 @@ import {
   extractPayPalCaptureIdFromWebhookEvent,
   extractPayPalErrorReason,
   resolvePayPalPayoutItemOutcome,
-} from '../../backend/src/modules/commerce/payout.helpers.ts';
+} from '../../services/commerce-service/src/modules/commerce/payout.helpers.ts';
 
 describe('PayPal Payout & Pricing Pure Helpers (Runtime Execution)', () => {
   it('converts VND to USD accurately and falls back safely on invalid rates', () => {
@@ -160,31 +160,36 @@ describe('PayPal Payout & Pricing Pure Helpers (Runtime Execution)', () => {
 
   it('enforces partial capture refund amountUsd, lock-free refund_pending, and stuck payout recovery contracts', () => {
     const paypalSvc = fs.readFileSync(
-      path.resolve('backend/src/modules/commerce/paypal.service.ts'),
+      path.resolve('services/commerce-service/src/modules/commerce/paypal.service.ts'),
       'utf8'
     );
-    const repoSrc = fs.readFileSync(
-      path.resolve('backend/src/modules/commerce/commerce.repository.ts'),
+    const orderRepo = fs.readFileSync(
+      path.resolve('services/commerce-service/src/modules/commerce/repositories/order.repository.ts'),
+      'utf8'
+    );
+    const paypalRepo = fs.readFileSync(
+      path.resolve('services/commerce-service/src/modules/commerce/repositories/paypal.repository.ts'),
+      'utf8'
+    );
+    const payoutRepo = fs.readFileSync(
+      path.resolve('services/commerce-service/src/modules/commerce/repositories/payout.repository.ts'),
       'utf8'
     );
     const routesSrc = fs.readFileSync(
-      path.resolve('backend/src/modules/commerce/commerce.routes.ts'),
+      path.resolve('services/commerce-service/src/modules/commerce/commerce.routes.ts'),
       'utf8'
     );
 
-    // Partial refund includes amountUsd, invoice_id, and per-order PayPal-Request-Id
     assert.match(paypalSvc, /fv3d-refund-\$\{cleanOrderId\}/);
     assert.match(paypalSvc, /invoice_id:\s*cleanOrderId/);
     assert.match(paypalSvc, /currency_code:\s*'USD'/);
-    // Lock-free refund_pending guard (409 on concurrent cancel) + capture refund/reversed webhooks + atomic recovery
-    assert.match(repoSrc, /if\s*\(existing\.payment_status\s*===\s*'refund_pending'\)/);
-    assert.match(repoSrc, /payment_status\s*=\s*'refund_pending'/);
-    assert.match(repoSrc, /WHERE id = \$1 AND paypal_capture_id = \$2/);
-    assert.match(repoSrc, /PAYMENT\.CAPTURE\.REFUNDED/);
-    assert.match(repoSrc, /PAYMENT\.CAPTURE\.REVERSED/);
-    assert.match(repoSrc, /WHERE id = \$1 AND status = 'PROCESSING'/);
-    assert.match(repoSrc, /markFailedIfNotFoundOnPayPal/);
-    // Legacy POST /orders restricted to ADMIN
+    assert.match(orderRepo, /if\s*\(existing\.payment_status\s*===\s*'refund_pending'\)/);
+    assert.match(orderRepo, /payment_status\s*=\s*'refund_pending'/);
+    assert.match(paypalRepo, /WHERE id = \$1 AND paypal_capture_id = \$2/);
+    assert.match(paypalRepo, /PAYMENT\.CAPTURE\.REFUNDED/);
+    assert.match(paypalRepo, /PAYMENT\.CAPTURE\.REVERSED/);
+    assert.match(payoutRepo, /WHERE id = \$1 AND status = 'PROCESSING'/);
+    assert.match(payoutRepo, /markFailedIfNotFoundOnPayPal/);
     assert.match(routesSrc, /commerceRouter\.post\('\/orders',\s*requireAuth,\s*requireRole\('ADMIN'\)/);
   });
 });

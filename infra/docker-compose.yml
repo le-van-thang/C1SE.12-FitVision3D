@@ -1,0 +1,203 @@
+# Run from AI-Tailor/ with:
+#   docker compose -f infra/docker-compose.yml --env-file infra/.env up --build
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: fitvision3d-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+      POSTGRES_DB: ${DB_NAME:-fitvision3d}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata_fitvision3d:/var/lib/postgresql/data
+      - ../database/migrations/20261105_complete_schema.sql:/docker-entrypoint-initdb.d/01_init_schema.sql:ro
+      - ../database/migrations/20261117_commerce_and_membership.sql:/docker-entrypoint-initdb.d/02_commerce.sql:ro
+      - ../database/migrations/20261120_measurements_13_metrics.sql:/docker-entrypoint-initdb.d/03_measurements.sql:ro
+      - ../database/migrations/20261120_orders_security_inventory.sql:/docker-entrypoint-initdb.d/04_orders_inventory.sql:ro
+      - ../database/migrations/20261126_paypal_and_clean_shop.sql:/docker-entrypoint-initdb.d/05_paypal_shop.sql:ro
+      - ../database/migrations/20261129_pr30_shop_settings.sql:/docker-entrypoint-initdb.d/06_pr30_shop_settings.sql:ro
+      - ../database/migrations/20261129_microservice_schemas.sql:/docker-entrypoint-initdb.d/07_microservice_schemas.sql:ro
+      - ../database/seeders/20261102_000003_seed_admin_user.sql:/docker-entrypoint-initdb.d/99_seed_admin.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d ${DB_NAME:-fitvision3d}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - fitvision-net
+
+  auth-service:
+    build:
+      context: ..
+      dockerfile: services/auth-service/Dockerfile
+    container_name: fitvision3d-auth-service
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 5001
+      API_PREFIX: /api/v1
+      CLIENT_ORIGIN: ${CLIENT_ORIGIN:-http://localhost}
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+      DB_NAME: ${DB_NAME:-fitvision3d}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?JWT_ACCESS_SECRET is required}
+      JWT_ACCESS_EXPIRES_IN: 15m
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?JWT_REFRESH_SECRET is required}
+      JWT_REFRESH_EXPIRES_IN: 1d
+      JWT_REFRESH_EXPIRES_IN_REMEMBER: 30d
+      INTERNAL_SERVICE_API_KEY: ${INTERNAL_SERVICE_API_KEY:?INTERNAL_SERVICE_API_KEY is required}
+      COMMERCE_SERVICE_URL: http://commerce-service:5002
+      MEASUREMENT_SERVICE_URL: http://measurement-assistant-service:5003
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      SMTP_HOST: ${SMTP_HOST:-smtp.gmail.com}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      EMAIL_FROM: ${EMAIL_FROM:-FitVision 3D <no-reply@fitvision3d.com>}
+    ports:
+      - "5001:5001"
+    networks:
+      - fitvision-net
+
+  commerce-service:
+    build:
+      context: ..
+      dockerfile: services/commerce-service/Dockerfile
+    container_name: fitvision3d-commerce-service
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 5002
+      API_PREFIX: /api/v1
+      CLIENT_ORIGIN: ${CLIENT_ORIGIN:-http://localhost}
+      ENABLE_DEMO_SEED: ${ENABLE_DEMO_SEED:-true}
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+      DB_NAME: ${DB_NAME:-fitvision3d}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?JWT_ACCESS_SECRET is required}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?JWT_REFRESH_SECRET is required}
+      INTERNAL_SERVICE_API_KEY: ${INTERNAL_SERVICE_API_KEY:?INTERNAL_SERVICE_API_KEY is required}
+      AUTH_SERVICE_URL: http://auth-service:5001
+      MEASUREMENT_SERVICE_URL: http://measurement-assistant-service:5003
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      PAYPAL_MODE: ${PAYPAL_MODE:-sandbox}
+      PAYPAL_CLIENT_ID: ${PAYPAL_CLIENT_ID:-}
+      PAYPAL_CLIENT_SECRET: ${PAYPAL_CLIENT_SECRET:-}
+      PAYPAL_WEBHOOK_ID: ${PAYPAL_WEBHOOK_ID:-}
+      PAYPAL_VND_RATE: ${PAYPAL_VND_RATE:-25400}
+      PAYPAL_PLATFORM_FEE_RATE: ${PAYPAL_PLATFORM_FEE_RATE:-0.05}
+      PAYPAL_HOLD_DAYS: ${PAYPAL_HOLD_DAYS:-0}
+      PAYPAL_ALLOW_UNSIGNED_WEBHOOKS_DEV: ${PAYPAL_ALLOW_UNSIGNED_WEBHOOKS_DEV:-false}
+    ports:
+      - "5002:5002"
+    networks:
+      - fitvision-net
+
+  measurement-assistant-service:
+    build:
+      context: ..
+      dockerfile: services/measurement-assistant-service/Dockerfile
+    container_name: fitvision3d-measurement-service
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 5003
+      API_PREFIX: /api/v1
+      CLIENT_ORIGIN: ${CLIENT_ORIGIN:-http://localhost}
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+      DB_NAME: ${DB_NAME:-fitvision3d}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?JWT_ACCESS_SECRET is required}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?JWT_REFRESH_SECRET is required}
+      INTERNAL_SERVICE_API_KEY: ${INTERNAL_SERVICE_API_KEY:?INTERNAL_SERVICE_API_KEY is required}
+      AUTH_SERVICE_URL: http://auth-service:5001
+      COMMERCE_SERVICE_URL: http://commerce-service:5002
+      AI_WORKER_URL: http://ai-worker:8000
+      AI_WORKER_TIMEOUT_MS: ${AI_WORKER_TIMEOUT_MS:-180000}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    ports:
+      - "5003:5003"
+    networks:
+      - fitvision-net
+
+  api-gateway:
+    build:
+      context: ..
+      dockerfile: services/api-gateway/Dockerfile
+    container_name: fitvision3d-api-gateway
+    restart: unless-stopped
+    depends_on:
+      - auth-service
+      - commerce-service
+      - measurement-assistant-service
+    environment:
+      NODE_ENV: production
+      PORT: 5000
+      API_PREFIX: /api/v1
+      CLIENT_ORIGIN: ${CLIENT_ORIGIN:-http://localhost}
+      AUTH_SERVICE_URL: http://auth-service:5001
+      COMMERCE_SERVICE_URL: http://commerce-service:5002
+      MEASUREMENT_SERVICE_URL: http://measurement-assistant-service:5003
+      AI_WORKER_URL: http://ai-worker:8000
+    ports:
+      - "5000:5000"
+    networks:
+      - fitvision-net
+
+  web:
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+      args:
+        VITE_API_GATEWAY_URL: ""
+        VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID:-}
+        VITE_PAYPAL_CLIENT_ID: ${VITE_PAYPAL_CLIENT_ID:-}
+    container_name: fitvision3d-web
+    restart: unless-stopped
+    depends_on:
+      - api-gateway
+    ports:
+      - "80:80"
+    networks:
+      - fitvision-net
+
+  ai-worker:
+    build:
+      context: ../services/ai-worker
+      dockerfile: ${AI_WORKER_DOCKERFILE:-Dockerfile.cpu}
+    container_name: fitvision3d-ai-worker
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    volumes:
+      - ../services/ai-worker/pretrained_models:/app/pretrained_models
+      - ../services/ai-worker/common/utils/human_model_files:/app/common/utils/human_model_files
+    networks:
+      - fitvision-net
+
+volumes:
+  pgdata_fitvision3d:
+
+networks:
+  fitvision-net:
+    driver: bridge
