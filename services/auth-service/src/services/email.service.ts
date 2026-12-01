@@ -8,7 +8,10 @@ interface OtpRecord {
   code: string;
   expiresAt: number;
   type: OtpKind;
+  attempts: number;
 }
+
+const MAX_OTP_ATTEMPTS = 5;
 
 class EmailService {
   private transporter: Transporter | null = null;
@@ -23,7 +26,9 @@ class EmailService {
     const pass = env.SMTP_PASS || process.env.SMTP_PASS;
 
     if (user && pass) {
-      const rejectUnauthorized = process.env.SMTP_TLS_REJECT_UNAUTHORIZED !== 'false';
+      // Luôn bắt buộc xác thực chứng chỉ TLS ở môi trường production
+      const rejectUnauthorized =
+        env.isProduction || process.env.SMTP_TLS_REJECT_UNAUTHORIZED !== 'false';
       this.transporter = nodemailer.createTransport({
         service: 'gmail',
         auth: { user, pass },
@@ -36,21 +41,20 @@ class EmailService {
   }
 
   /**
-   * Lưu mã OTP vào bộ nhớ tạm thời (mặc định 15 phút, hỗ trợ tùy chỉnh TTL)
+   * Lưu mã OTP vào bộ nhớ tạm thời (mặc định 15 phút, tối đa 5 lần nhập sai)
    */
   public saveOtp(email: string, code: string, type: OtpKind, ttlMs = 15 * 60 * 1000) {
     const key = `${type}:${email.toLowerCase().trim()}`;
     const expiresAt = Date.now() + ttlMs;
-    this.otpStore.set(key, { code, expiresAt, type });
+    this.otpStore.set(key, { code, expiresAt, type, attempts: 0 });
   }
 
   /**
-   * Kiểm tra mã OTP còn hợp lệ hay không (KHÔNG xóa khỏi bộ nhớ — dùng cho bước xác thực trung gian)
+   * Kiểm tra mã OTP còn hợp lệ hay không (KHÔNG xóa nếu khớp — dùng cho bước xác thực trung gian).
+   * Tự động hủy mã OTP sau MAX_OTP_ATTEMPTS (5) lần nhập sai liên tiếp để chống brute-force.
    */
   public checkOtp(email: string, code: string, type: OtpKind): boolean {
     const cleanCode = code.trim();
-    if (!/^\d{6}$/.test(cleanCode)) return false;
-
     const key = `${type}:${email.toLowerCase().trim()}`;
     const record = this.otpStore.get(key);
     if (!record) return false;
@@ -60,7 +64,15 @@ class EmailService {
       return false;
     }
 
-    return record.code === cleanCode;
+    if (!/^\d{6}$/.test(cleanCode) || record.code !== cleanCode) {
+      record.attempts += 1;
+      if (record.attempts >= MAX_OTP_ATTEMPTS) {
+        this.otpStore.delete(key);
+      }
+      return false;
+    }
+
+    return true;
   }
 
   /**

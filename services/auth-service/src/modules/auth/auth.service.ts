@@ -85,8 +85,8 @@ export const authService = {
           status: 'PENDING_VERIFY',
         });
 
-    // Sinh mã ngẫu nhiên 6 chữ số và gửi qua Gmail SMTP
-    const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
+    // Sinh mã ngẫu nhiên 6 chữ số an toàn mật mã (CSPRNG) và gửi qua Gmail SMTP
+    const otpCode = crypto.randomInt(100000, 1000000).toString();
     emailService.saveOtp(user.email, otpCode, 'VERIFY');
     emailService.sendActivationEmail(user.email, user.full_name, otpCode).catch((err) => {
       console.error('Failed to dispatch activation email:', err.message);
@@ -531,48 +531,26 @@ export const authService = {
   },
 
   /**
-   * Gửi lại mã kích hoạt (Mục 3.4 Contract — chỉ gửi khi tài khoản tồn tại và đang chờ kích hoạt)
+   * Gửi lại mã kích hoạt (Mục 3.4 Contract — phản hồi trung tính chống Account Enumeration OWASP,
+   * chỉ thực sự gửi email khi tài khoản tồn tại và đang ở trạng thái PENDING_VERIFY)
    */
   async resendVerification(email: string) {
     const cleanEmail = email.toLowerCase().trim();
     const user = await authRepository.findUserByEmail(cleanEmail);
-    if (!user) {
-      throw new AppError(
-        404,
-        ErrorCode.RESOURCE_NOT_FOUND,
-        'Email này chưa được đăng ký trong hệ thống. Vui lòng kiểm tra lại địa chỉ Gmail.'
-      );
-    }
+    const canSend = Boolean(user && user.status === 'PENDING_VERIFY');
+    let otpCode: string | undefined;
 
-    if (user.status === 'ACTIVE') {
-      return {
-        message: 'Tài khoản đã được kích hoạt từ trước. Bạn có thể đăng nhập ngay.',
-      };
+    if (canSend && user) {
+      otpCode = crypto.randomInt(100000, 1000000).toString();
+      emailService.saveOtp(cleanEmail, otpCode, 'VERIFY');
+      emailService.sendActivationEmail(cleanEmail, user.full_name || '', otpCode).catch(console.error);
     }
-
-    if (user.status === 'BANNED') {
-      throw new AppError(
-        403,
-        ErrorCode.AUTH_ACCOUNT_BANNED,
-        'Tài khoản đã bị đình chỉ do vi phạm quy định. Vui lòng liên hệ bộ phận hỗ trợ.'
-      );
-    }
-
-    if (user.status === 'LOCKED') {
-      throw new AppError(
-        403,
-        ErrorCode.AUTH_ACCOUNT_LOCKED,
-        'Tài khoản đã bị khóa. Vui lòng liên hệ Quản trị viên để mở khóa.'
-      );
-    }
-
-    const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
-    emailService.saveOtp(cleanEmail, otpCode, 'VERIFY');
-    emailService.sendActivationEmail(cleanEmail, user.full_name || '', otpCode).catch(console.error);
 
     return {
-      message: 'Mã xác thực mới đã được gửi tới hộp thư Gmail của bạn.',
-      ...(!emailService.isSmtpConfigured() && process.env.NODE_ENV !== 'production' ? { devOtp: otpCode } : {}),
+      message: 'Nếu email này tồn tại và đang chờ kích hoạt, mã xác thực mới đã được gửi tới hộp thư Gmail của bạn.',
+      ...(otpCode && !emailService.isSmtpConfigured() && process.env.NODE_ENV !== 'production'
+        ? { devOtp: otpCode }
+        : {}),
     };
   },
 
@@ -600,50 +578,31 @@ export const authService = {
   },
 
   /**
-   * Quên Mật Khẩu (Forgot Password - Kiểm tra email tồn tại rồi mới phát mã OTP đặt lại mật khẩu)
+   * Quên Mật Khẩu (Forgot Password — phản hồi trung tính chống Account Enumeration OWASP,
+   * chỉ phát & gửi mã OTP khi tài khoản tồn tại và không bị PENDING_VERIFY / BANNED / LOCKED)
    */
   async forgotPassword(email: string) {
     const cleanEmail = email.toLowerCase().trim();
     const user = await authRepository.findUserByEmail(cleanEmail);
-    if (!user) {
-      throw new AppError(
-        404,
-        ErrorCode.RESOURCE_NOT_FOUND,
-        'Email này chưa được đăng ký trong hệ thống. Vui lòng kiểm tra lại địa chỉ Gmail.'
-      );
-    }
+    const canReset = Boolean(
+      user &&
+        user.status !== 'PENDING_VERIFY' &&
+        user.status !== 'BANNED' &&
+        user.status !== 'LOCKED'
+    );
+    let otpCode: string | undefined;
 
-    if (user.status === 'PENDING_VERIFY') {
-      throw new AppError(
-        403,
-        ErrorCode.AUTH_EMAIL_NOT_VERIFIED,
-        'Tài khoản chưa được kích hoạt. Vui lòng kiểm tra email để xác thực tài khoản trước khi đặt lại mật khẩu.'
-      );
+    if (canReset) {
+      otpCode = crypto.randomInt(100000, 1000000).toString();
+      emailService.saveOtp(cleanEmail, otpCode, 'FORGOT');
+      emailService.sendPasswordResetEmail(cleanEmail, otpCode).catch(console.error);
     }
-
-    if (user.status === 'BANNED') {
-      throw new AppError(
-        403,
-        ErrorCode.AUTH_ACCOUNT_BANNED,
-        'Tài khoản đã bị đình chỉ do vi phạm quy định. Vui lòng liên hệ bộ phận hỗ trợ.'
-      );
-    }
-
-    if (user.status === 'LOCKED') {
-      throw new AppError(
-        403,
-        ErrorCode.AUTH_ACCOUNT_LOCKED,
-        'Tài khoản đã bị khóa. Vui lòng liên hệ Quản trị viên để mở khóa.'
-      );
-    }
-
-    const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
-    emailService.saveOtp(cleanEmail, otpCode, 'FORGOT');
-    emailService.sendPasswordResetEmail(cleanEmail, otpCode).catch(console.error);
 
     return {
-      message: 'Mã OTP đặt lại mật khẩu đã được gửi tới hộp thư Gmail của bạn.',
-      ...(!emailService.isSmtpConfigured() && process.env.NODE_ENV !== 'production' ? { devOtp: otpCode } : {}),
+      message: 'Nếu email này đã được đăng ký và đủ điều kiện, mã OTP đặt lại mật khẩu đã được gửi tới hộp thư Gmail của bạn.',
+      ...(otpCode && !emailService.isSmtpConfigured() && process.env.NODE_ENV !== 'production'
+        ? { devOtp: otpCode }
+        : {}),
     };
   },
 

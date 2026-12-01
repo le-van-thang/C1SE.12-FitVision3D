@@ -1139,14 +1139,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const changePassword = useCallback(
     async (currentPassword: string | undefined, newPassword: string, confirmNewPassword: string): Promise<SettingsResult> => {
       const res = await authApi.changePassword({ currentPassword, newPassword, confirmNewPassword });
-      if (!res.success) return failure(res, 'Đổi mật khẩu thất bại.');
+      if (!res.success) return failure(res, translate('authCtxW3.changePasswordFailed'));
       setAuthProvider('password');
       showGlobalToast({
         type: 'success',
-        title: 'Đổi mật khẩu thành công',
-        message:
-          res.data?.message ||
-          'Các phiên đăng nhập trên thiết bị khác đã được thu hồi. Thiết bị hiện tại vẫn duy trì đăng nhập.',
+        title: translate('authCtxW3.changePasswordSuccessTitle'),
+        message: translate('authCtxW3.changePasswordSuccessMsg'),
       });
       return { success: true };
     },
