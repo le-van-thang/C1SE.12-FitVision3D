@@ -126,6 +126,14 @@ export const authApi = {
     });
   },
 
+  // 4b. Gửi lại mã OTP kích hoạt email
+  async resendVerification(email: string) {
+    return request<{ message: string; devOtp?: string }>('/resend-verification', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    });
+  },
+
   // 5. Silent Refresh Token (Deduplicated singleton via apiClient)
   async refreshToken(): Promise<ApiResponse<{ accessToken: string; expiresIn: number }>> {
     const res = await refreshAuthSession();
@@ -160,6 +168,14 @@ export const authApi = {
     return request<{ message: string; devOtp?: string }>('/forgot-password', {
       method: 'POST',
       body: JSON.stringify({ email }),
+    });
+  },
+
+  // 8b. Xác thực mã OTP đặt lại mật khẩu (Bước 2 trước khi nhập mật khẩu mới)
+  async verifyResetOtp(email: string, otp: string) {
+    return request<{ verified: boolean; message: string }>('/verify-reset-otp', {
+      method: 'POST',
+      body: JSON.stringify({ email, otp }),
     });
   },
 

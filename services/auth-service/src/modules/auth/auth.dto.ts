@@ -130,6 +130,21 @@ export const ForgotPasswordDto = z.object({
 
 export type ForgotPasswordDtoType = z.infer<typeof ForgotPasswordDto>;
 
+// 6b. DTO Xác Thực Mã OTP Đặt Lại Mật Khẩu (Bước 2 — trước khi nhập mật khẩu mới)
+export const VerifyResetOtpDto = z.object({
+  email: z
+    .string({ required_error: 'Vui lòng nhập email.' })
+    .trim()
+    .email('Email không đúng định dạng.')
+    .toLowerCase(),
+  otp: z
+    .string({ required_error: 'Vui lòng nhập mã OTP.' })
+    .trim()
+    .regex(/^\d{6}$/, 'Mã OTP phải gồm đúng 6 chữ số.'),
+});
+
+export type VerifyResetOtpDtoType = z.infer<typeof VerifyResetOtpDto>;
+
 // 7. DTO Đặt Lại Mật Khẩu (Reset Password)
 export const ResetPasswordDto = z
   .object({
@@ -138,7 +153,10 @@ export const ResetPasswordDto = z
       .trim()
       .email('Email không đúng định dạng.')
       .toLowerCase(),
-    otp: z.string({ required_error: 'Vui lòng nhập mã OTP.' }).min(6, 'Mã OTP gồm 6 chữ số.').max(6, 'Mã OTP gồm 6 chữ số.'),
+    otp: z
+      .string({ required_error: 'Vui lòng nhập mã OTP.' })
+      .trim()
+      .regex(/^\d{6}$/, 'Mã OTP phải gồm đúng 6 chữ số.'),
     newPassword: z
       .string({ required_error: 'Vui lòng nhập mật khẩu mới.' })
       .min(6, 'Mật khẩu phải từ 6 đến 32 ký tự.')

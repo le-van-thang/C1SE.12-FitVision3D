@@ -94,9 +94,10 @@ export interface AuthContextType {
   ) => Promise<{ success: boolean; error?: string; errorCode?: string; requiresAdmin2fa?: boolean; message?: string }>;
   register: (payload: RegisterPayload) => Promise<{ success: boolean; error?: string; devOtp?: string; message?: string }>;
   signOut: () => Promise<void>;
-  verifyEmail: (email: string, otp: string) => Promise<{ success: boolean; error?: string; message?: string }>;
-  forgotPassword: (email: string) => Promise<{ success: boolean; error?: string; message?: string; devOtp?: string }>;
-  resetPassword: (payload: { email: string; otp: string; newPassword: string; confirmPassword?: string }) => Promise<{ success: boolean; error?: string; message?: string }>;
+  verifyEmail: (email: string, otp: string) => Promise<{ success: boolean; error?: string; errorCode?: string; message?: string }>;
+  forgotPassword: (email: string) => Promise<{ success: boolean; error?: string; errorCode?: string; message?: string; devOtp?: string }>;
+  verifyResetOtp: (email: string, otp: string) => Promise<{ success: boolean; error?: string; errorCode?: string; message?: string }>;
+  resetPassword: (payload: { email: string; otp: string; newPassword: string; confirmPassword?: string }) => Promise<{ success: boolean; error?: string; errorCode?: string; message?: string }>;
   signInWithGoogle: (data: { accessToken?: string; email?: string; fullName?: string; credential?: string; avatarUrl?: string; googleId?: string; mode?: 'signin' | 'register' }) => Promise<{ success: boolean; error?: string; errorCode?: string }>;
 
   // Profile Management
@@ -523,6 +524,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     return {
       success: false,
+      errorCode: res.error?.code,
       error: res.error?.message || translate('authCtxW3.verifyFailed'),
     };
   }, []);
@@ -539,7 +541,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     return {
       success: false,
+      errorCode: res.error?.code,
       error: res.error?.message || translate('authCtxW3.forgotFailed'),
+    };
+  }, []);
+
+  // 4b. Verify Reset Password OTP (Step 2)
+  const verifyResetOtp = useCallback(async (email: string, otp: string) => {
+    const res = await authApi.verifyResetOtp(email.trim(), otp.trim());
+    if (res.success && res.data?.verified) {
+      return {
+        success: true,
+        message: res.data.message || translate('authW1.otpVerifiedSuccess'),
+      };
+    }
+    return {
+      success: false,
+      errorCode: res.error?.code,
+      error: res.error?.message || translate('app.authErrors.AUTH_OTP_INVALID'),
     };
   }, []);
 
@@ -574,6 +593,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       return {
         success: false,
+        errorCode: res.error?.code,
         error: res.error?.message || translate('authCtxW3.resetFailed'),
       };
     },
@@ -1120,15 +1140,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     async (currentPassword: string | undefined, newPassword: string, confirmNewPassword: string): Promise<SettingsResult> => {
       const res = await authApi.changePassword({ currentPassword, newPassword, confirmNewPassword });
       if (!res.success) return failure(res, 'Đổi mật khẩu thất bại.');
+      setAuthProvider('password');
       showGlobalToast({
         type: 'success',
         title: 'Đổi mật khẩu thành công',
-        message: 'Vui lòng đăng nhập lại bằng mật khẩu mới.',
+        message:
+          res.data?.message ||
+          'Các phiên đăng nhập trên thiết bị khác đã được thu hồi. Thiết bị hiện tại vẫn duy trì đăng nhập.',
       });
-      await signOut();
       return { success: true };
     },
-    [signOut]
+    []
   );
 
   const logoutAllDevices = useCallback(async (): Promise<SettingsResult> => {
@@ -1217,6 +1239,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         signOut,
         verifyEmail,
         forgotPassword,
+        verifyResetOtp,
         resetPassword,
         signInWithGoogle,
 

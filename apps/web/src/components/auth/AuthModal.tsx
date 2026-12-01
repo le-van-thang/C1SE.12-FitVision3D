@@ -14,6 +14,7 @@ import {
   Scissors,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import { authApi } from '@/services/authApi';
 import { useI18n } from '@/i18n';
 import { LanguageSwitcher } from '@/components/common/LanguageSwitcher';
 import { validateEmail, validatePassword } from '@/lib/validationRules';
@@ -24,6 +25,10 @@ const SPECIAL_CHAR_REGEX = /[!@#$%^&*()_+\-=[\]{}|;:,.<>?]/;
 /** Tự động loại bỏ dấu cách và ký tự trắng ẩn (zero-width) khi người dùng gõ hoặc paste email */
 const sanitizeEmailInput = (raw: string): string =>
   raw.replace(/[\s\u200B-\u200D\uFEFF\u00A0]+/g, '');
+
+/** Chỉ giữ lại tối đa 6 chữ số (0-9) cho mã OTP */
+const sanitizeOtpInput = (raw: string): string =>
+  raw.replace(/\D+/g, '').slice(0, 6);
 
 export const AuthModal: React.FC = () => {
   const {
@@ -38,6 +43,7 @@ export const AuthModal: React.FC = () => {
     register,
     verifyEmail,
     forgotPassword,
+    verifyResetOtp,
     resetPassword,
     signInWithGoogle,
   } = useAuth();
@@ -57,8 +63,9 @@ export const AuthModal: React.FC = () => {
   const [loading, setLoading] = useState(false);
 
   // Forgot password & Verify & Admin 2FA states
-  const [forgotStep, setForgotStep] = useState<'request' | 'reset'>('request');
+  const [forgotStep, setForgotStep] = useState<'request' | 'verify_otp' | 'reset'>('request');
   const [otpCode, setOtpCode] = useState('');
+  const [resendCooldown, setResendCooldown] = useState(0);
   const [adminOtpRequired, setAdminOtpRequired] = useState(false);
   const [adminOtp, setAdminOtp] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -67,11 +74,23 @@ export const AuthModal: React.FC = () => {
   // Anti-autofill: keep readOnly until user explicitly focuses or clicks
   const [emailUnlocked, setEmailUnlocked] = useState(false);
   const [passwordUnlocked, setPasswordUnlocked] = useState(false);
+  const [resetOtpUnlocked, setResetOtpUnlocked] = useState(false);
+  const [resetNewPassUnlocked, setResetNewPassUnlocked] = useState(false);
+  const [resetConfirmPassUnlocked, setResetConfirmPassUnlocked] = useState(false);
 
   // Track form submit attempts for empty required fields
   const [submitAttempted, setSubmitAttempted] = useState(false);
   const pendingSuccessBannerRef = useRef<string | null>(null);
   const prevTabRef = useRef<string | null>(null);
+
+  // Countdown timer for Resend OTP cooldown (60s anti-spam)
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setResendCooldown((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [resendCooldown]);
 
   // Reset all credential inputs and unlock flags whenever modal closes or switches tab (Sign In / Register / Forgot)
   useEffect(() => {
@@ -87,6 +106,9 @@ export const AuthModal: React.FC = () => {
     }
     setEmailUnlocked(false);
     setPasswordUnlocked(false);
+    setResetOtpUnlocked(false);
+    setResetNewPassUnlocked(false);
+    setResetConfirmPassUnlocked(false);
     setSubmitAttempted(false);
     setShowPassword(false);
     setWebsiteTrap('');
@@ -98,6 +120,7 @@ export const AuthModal: React.FC = () => {
       setConfirmPassword('');
       setForgotStep('request');
       setOtpCode('');
+      setResendCooldown(0);
       setAdminOtpRequired(false);
       setAdminOtp('');
       setNewPassword('');
@@ -112,6 +135,7 @@ export const AuthModal: React.FC = () => {
       setConfirmPassword('');
       setForgotStep('request');
       setOtpCode('');
+      setResendCooldown(0);
       setAdminOtpRequired(false);
       setAdminOtp('');
       setNewPassword('');
@@ -129,9 +153,34 @@ export const AuthModal: React.FC = () => {
   const getLocalizedErrorMessage = (code?: string, rawMsg?: string): string => {
     const isEn = locale === 'en';
 
+    // Ưu tiên kiểm tra Rate Limit (429) trước mọi luật khác để không bị báo nhầm thành lỗi OTP
+    if (
+      code === 'AUTH_RATE_LIMIT_EXCEEDED' ||
+      (rawMsg &&
+        /quá nhanh|yêu cầu quá|thử quá|quá số lần|quá nhiều lần|rate limit|đợi 1-2 phút|đợi 10 phút/i.test(rawMsg))
+    ) {
+      if (!isEn && rawMsg && /giây|phút/i.test(rawMsg)) {
+        return rawMsg;
+      }
+      return t('app.authErrors.AUTH_RATE_LIMIT_EXCEEDED');
+    }
+
     // Xử lý theo nội dung rawMsg trước để bắt chính xác các câu từ backend
     if (rawMsg) {
       const lower = rawMsg.toLowerCase();
+      if (lower.includes('mã otp') || lower.includes('otp')) {
+        return t('app.authErrors.AUTH_OTP_INVALID');
+      }
+      if (lower.includes('chưa được đăng ký') || lower.includes('not registered')) {
+        return t('app.authErrors.AUTH_EMAIL_NOT_FOUND');
+      }
+      if (
+        lower.includes('trùng với mật khẩu') ||
+        lower.includes('khác mật khẩu hiện tại') ||
+        lower.includes('different from your current password')
+      ) {
+        return t('app.authErrors.AUTH_PASSWORD_SAME_AS_OLD');
+      }
       if (lower.includes('vui lòng nhập email') || lower.includes('nhập địa chỉ email') || lower.includes('email.')) {
         return t('app.authErrors.AUTH_EMAIL_REQUIRED');
       }
@@ -141,7 +190,7 @@ export const AuthModal: React.FC = () => {
       if (lower.includes('họ và tên') || lower.includes('tối thiểu 2 ký tự')) {
         return t('app.authErrors.AUTH_NAME_REQUIRED');
       }
-      if (lower.includes('không chính xác') || lower.includes('email hoặc mật khẩu')) {
+      if (lower.includes('email hoặc mật khẩu') || lower.includes('không chính xác')) {
         return t('app.authErrors.AUTH_INVALID_CREDENTIALS');
       }
       if (lower.includes('chưa được kích hoạt')) {
@@ -372,6 +421,8 @@ export const AuthModal: React.FC = () => {
       setWebsiteTrap('');
       setSuccessMessage(t('authW1.successRegister'));
       setOtpCode('');
+      setResetOtpUnlocked(false);
+      setResendCooldown(60);
       openVerifyEmail(email);
     } else {
       setErrorMessage(getLocalizedErrorMessage((res as any)?.errorCode, res.error));
@@ -385,7 +436,7 @@ export const AuthModal: React.FC = () => {
     setErrorMessage(null);
     setSuccessMessage(null);
 
-    const cleanOtp = otpCode.trim();
+    const cleanOtp = sanitizeOtpInput(otpCode);
     if (cleanOtp.length !== 6) {
       setErrorMessage(getLocalizedErrorMessage('AUTH_OTP_INVALID', t('authW1.otpSixDigitsError')));
       return;
@@ -403,7 +454,7 @@ export const AuthModal: React.FC = () => {
         openSignIn();
       }, 1200);
     } else {
-      setErrorMessage(getLocalizedErrorMessage('AUTH_OTP_INVALID', res.error));
+      setErrorMessage(getLocalizedErrorMessage(res.errorCode, res.error));
     }
   };
 
@@ -425,9 +476,48 @@ export const AuthModal: React.FC = () => {
       setSubmitAttempted(false);
       setSuccessMessage(t('authW1.successForgot'));
       setOtpCode('');
-      setForgotStep('reset');
+      setNewPassword('');
+      setConfirmNewPassword('');
+      setResetOtpUnlocked(false);
+      setResetNewPassUnlocked(false);
+      setResetConfirmPassUnlocked(false);
+      setResendCooldown(60);
+      setForgotStep('verify_otp');
     } else {
-      setErrorMessage(getLocalizedErrorMessage(undefined, res.error));
+      setErrorMessage(getLocalizedErrorMessage(res.errorCode, res.error));
+    }
+  };
+
+  // 4b. Handle Verify Forgot Password OTP (Bước 2 — đúng OTP mới được qua bước nhập mật khẩu mới)
+  const handleVerifyResetOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmitAttempted(true);
+    setErrorMessage(null);
+    setSuccessMessage(null);
+
+    const cleanOtp = sanitizeOtpInput(otpCode);
+    if (!/^\d{6}$/.test(cleanOtp)) {
+      setErrorMessage(t('authW1.otpGmailError'));
+      formPaneRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    setLoading(true);
+    const res = await verifyResetOtp(email, cleanOtp);
+    setLoading(false);
+
+    if (res.success) {
+      setSubmitAttempted(false);
+      setNewPassword('');
+      setConfirmNewPassword('');
+      setResetNewPassUnlocked(false);
+      setResetConfirmPassUnlocked(false);
+      setSuccessMessage(t('authW1.otpVerifiedSuccess'));
+      setForgotStep('reset');
+      formPaneRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+    } else {
+      setErrorMessage(getLocalizedErrorMessage(res.errorCode, res.error));
+      formPaneRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
 
@@ -438,8 +528,8 @@ export const AuthModal: React.FC = () => {
     setErrorMessage(null);
     setSuccessMessage(null);
 
-    const cleanOtp = otpCode.trim();
-    if (cleanOtp.length !== 6) {
+    const cleanOtp = sanitizeOtpInput(otpCode);
+    if (!/^\d{6}$/.test(cleanOtp)) {
       setErrorMessage(t('authW1.otpGmailError'));
       formPaneRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
       return;
@@ -477,7 +567,7 @@ export const AuthModal: React.FC = () => {
         openSignIn();
       }, 1500);
     } else {
-      setErrorMessage(getLocalizedErrorMessage(undefined, res.error));
+      setErrorMessage(getLocalizedErrorMessage(res.errorCode, res.error));
       formPaneRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
@@ -1210,11 +1300,14 @@ export const AuthModal: React.FC = () => {
                       <ArrowRight size={16} />
                     </button>
                   </form>
-                ) : (
-                  <form onSubmit={handleResetPassword} noValidate className="flex flex-col gap-3.5">
+                ) : forgotStep === 'verify_otp' ? (
+                  <form onSubmit={handleVerifyResetOtp} noValidate autoComplete="off" className="flex flex-col gap-3.5">
                     <div>
                       <div className="flex justify-between mb-1">
-                        <label className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                        <label
+                          htmlFor="fv3d-forgot-otp-code"
+                          className="text-[11px] font-bold uppercase tracking-wider text-slate-600"
+                        >
                           {t('authW1.otpLabel')}
                         </label>
                         <span className="text-[11px] font-mono font-semibold text-blue-600">
@@ -1222,23 +1315,95 @@ export const AuthModal: React.FC = () => {
                         </span>
                       </div>
                       <input
+                        id="fv3d-forgot-otp-code"
+                        name="fv3d_forgot_otp_code"
                         type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]{6}"
                         maxLength={6}
                         required
+                        autoComplete="one-time-code"
+                        spellCheck={false}
+                        readOnly={!resetOtpUnlocked}
+                        onFocus={() => setResetOtpUnlocked(true)}
+                        onClick={() => setResetOtpUnlocked(true)}
+                        onFocusCapture={() => setResetOtpUnlocked(true)}
                         value={otpCode}
-                        onChange={(e) => setOtpCode(e.target.value)}
+                        onChange={(e) => setOtpCode(sanitizeOtpInput(e.target.value))}
                         placeholder="••••••"
                         className="w-full h-11 px-4 rounded-xl bg-white border-[1.5px] border-slate-400/80 shadow-2xs text-[#14171C] font-mono text-base font-bold tracking-[0.35em] text-center placeholder:text-slate-300 placeholder:font-normal focus:border-blue-600 focus:outline-none"
                       />
                     </div>
 
+                    <button
+                      type="submit"
+                      disabled={loading}
+                      className="h-11 mt-1 w-full rounded-xl font-bold text-sm flex items-center justify-center gap-2 cursor-pointer border-0"
+                    >
+                      <span>{loading ? t('authW1.verifyingOtpBtn') : t('authW1.verifyOtpBtn')}</span>
+                      <ArrowRight size={16} />
+                    </button>
+
+                    <div className="flex items-center justify-between pt-1">
+                      <button
+                        type="button"
+                        disabled={loading}
+                        onClick={() => {
+                          setErrorMessage(null);
+                          setSuccessMessage(null);
+                          setOtpCode('');
+                          setResendCooldown(0);
+                          setForgotStep('request');
+                        }}
+                        className="text-xs font-semibold text-slate-500 hover:text-blue-600 bg-transparent border-0 cursor-pointer"
+                      >
+                        {t('authW1.changeEmailBtn')}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={loading || resendCooldown > 0}
+                        onClick={async () => {
+                          if (resendCooldown > 0) return;
+                          setErrorMessage(null);
+                          setSuccessMessage(null);
+                          setLoading(true);
+                          const res = await forgotPassword(email);
+                          setLoading(false);
+                          if (res.success) {
+                            setOtpCode('');
+                            setResendCooldown(60);
+                            setSuccessMessage(t('authW1.successForgot'));
+                          } else {
+                            setErrorMessage(getLocalizedErrorMessage(res.errorCode, res.error));
+                          }
+                        }}
+                        className="text-xs font-semibold text-blue-600 hover:text-blue-700 disabled:text-slate-400 disabled:cursor-not-allowed bg-transparent border-0 cursor-pointer"
+                      >
+                        {resendCooldown > 0
+                          ? `${t('authW1.resendOtpBtn')} (${resendCooldown}s)`
+                          : t('authW1.resendOtpBtn')}
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <form onSubmit={handleResetPassword} noValidate autoComplete="off" className="flex flex-col gap-3.5">
                     <div>
-                      <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1">
+                      <label
+                        htmlFor="fv3d-forgot-new-password"
+                        className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1"
+                      >
                         {t('authW1.newPasswordLabel')}
                       </label>
                       <input
-                        type={showPassword ? 'text' : 'password'}
+                        id="fv3d-forgot-new-password"
+                        name="fv3d_forgot_new_password"
+                        type="password"
                         required
+                        autoComplete="new-password"
+                        readOnly={!resetNewPassUnlocked}
+                        onFocus={() => setResetNewPassUnlocked(true)}
+                        onClick={() => setResetNewPassUnlocked(true)}
+                        onFocusCapture={() => setResetNewPassUnlocked(true)}
                         value={newPassword}
                         onChange={(e) => setNewPassword(e.target.value)}
                         placeholder={t('authW1.newPasswordPh')}
@@ -1257,12 +1422,22 @@ export const AuthModal: React.FC = () => {
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1">
+                      <label
+                        htmlFor="fv3d-forgot-confirm-new-password"
+                        className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1"
+                      >
                         {t('authW1.confirmNewPasswordLabel')}
                       </label>
                       <input
-                        type={showPassword ? 'text' : 'password'}
+                        id="fv3d-forgot-confirm-new-password"
+                        name="fv3d_forgot_confirm_new_password"
+                        type="password"
                         required
+                        autoComplete="new-password"
+                        readOnly={!resetConfirmPassUnlocked}
+                        onFocus={() => setResetConfirmPassUnlocked(true)}
+                        onClick={() => setResetConfirmPassUnlocked(true)}
+                        onFocusCapture={() => setResetConfirmPassUnlocked(true)}
                         value={confirmNewPassword}
                         onChange={(e) => setConfirmNewPassword(e.target.value)}
                         placeholder={t('authW1.confirmNewPasswordPh')}
@@ -1307,14 +1482,20 @@ export const AuthModal: React.FC = () => {
 
             {/* ── 4. VERIFY EMAIL VIEW ── */}
             {authModalTab === 'verify' && (
-              <form onSubmit={handleVerifyEmail} className="flex flex-col gap-4">
+              <form onSubmit={handleVerifyEmail} noValidate autoComplete="off" className="flex flex-col gap-4">
                 <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1">
+                  <label
+                    htmlFor="fv3d-verify-email"
+                    className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1"
+                  >
                     {t('authW1.verifyEmailLabel')}
                   </label>
                   <input
+                    id="fv3d-verify-email"
+                    name="fv3d_verify_email"
                     type="email"
                     required
+                    autoComplete="off"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     onKeyDown={(e) => {
@@ -1327,7 +1508,10 @@ export const AuthModal: React.FC = () => {
 
                 <div>
                   <div className="flex justify-between mb-1">
-                    <label className="text-[11px] font-bold uppercase tracking-wider text-slate-700">
+                    <label
+                      htmlFor="fv3d-verify-otp-code"
+                      className="text-[11px] font-bold uppercase tracking-wider text-slate-700"
+                    >
                       {t('authW1.verifyOtpLabel')}
                     </label>
                     <span className="text-[11px] font-mono font-semibold text-blue-600">
@@ -1335,11 +1519,21 @@ export const AuthModal: React.FC = () => {
                     </span>
                   </div>
                   <input
+                    id="fv3d-verify-otp-code"
+                    name="fv3d_verify_otp_code"
                     type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]{6}"
                     maxLength={6}
                     required
+                    autoComplete="one-time-code"
+                    spellCheck={false}
+                    readOnly={!resetOtpUnlocked}
+                    onFocus={() => setResetOtpUnlocked(true)}
+                    onClick={() => setResetOtpUnlocked(true)}
+                    onFocusCapture={() => setResetOtpUnlocked(true)}
                     value={otpCode}
-                    onChange={(e) => setOtpCode(e.target.value)}
+                    onChange={(e) => setOtpCode(sanitizeOtpInput(e.target.value))}
                     placeholder="••••••"
                     className="w-full h-11 px-4 rounded-xl bg-white border-[1.5px] border-slate-400/80 shadow-2xs text-blue-700 font-mono text-lg font-bold tracking-[0.4em] text-center placeholder:text-slate-300 placeholder:font-normal focus:border-blue-600 focus:outline-none"
                   />
@@ -1354,13 +1548,37 @@ export const AuthModal: React.FC = () => {
                   <CheckCircle2 size={16} />
                 </button>
 
-                <div className="text-center mt-2">
+                <div className="flex items-center justify-between mt-1">
                   <button
                     type="button"
                     onClick={openSignIn}
                     className="text-xs font-semibold text-slate-500 hover:text-blue-600 bg-transparent border-0 cursor-pointer"
                   >
                     {t('authW1.backToSignIn')}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={loading || resendCooldown > 0 || !email.trim()}
+                    onClick={async () => {
+                      if (resendCooldown > 0 || !email.trim()) return;
+                      setErrorMessage(null);
+                      setSuccessMessage(null);
+                      setLoading(true);
+                      const res = await authApi.resendVerification(email.trim());
+                      setLoading(false);
+                      if (res.success) {
+                        setOtpCode('');
+                        setResendCooldown(60);
+                        setSuccessMessage(res.data?.message || t('authW1.successRegister'));
+                      } else {
+                        setErrorMessage(getLocalizedErrorMessage(res.error?.code, res.error?.message));
+                      }
+                    }}
+                    className="text-xs font-semibold text-blue-600 hover:text-blue-700 disabled:text-slate-400 disabled:cursor-not-allowed bg-transparent border-0 cursor-pointer"
+                  >
+                    {resendCooldown > 0
+                      ? `${t('authW1.resendOtpBtn')} (${resendCooldown}s)`
+                      : t('authW1.resendOtpBtn')}
                   </button>
                 </div>
               </form>

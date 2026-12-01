@@ -45,14 +45,11 @@ class EmailService {
   }
 
   /**
-   * Kiểm tra mã OTP (tuyệt đối không dùng mã mặc định cho ADMIN_2FA và BANK_CHANGE)
+   * Kiểm tra mã OTP còn hợp lệ hay không (KHÔNG xóa khỏi bộ nhớ — dùng cho bước xác thực trung gian)
    */
-  public verifyOtp(email: string, code: string, type: OtpKind): boolean {
-    const isDevDefaultOtpAllowed =
-      process.env.NODE_ENV !== 'production' && type !== 'ADMIN_2FA' && type !== 'BANK_CHANGE';
-    if (isDevDefaultOtpAllowed && code === '123456') {
-      return true;
-    }
+  public checkOtp(email: string, code: string, type: OtpKind): boolean {
+    const cleanCode = code.trim();
+    if (!/^\d{6}$/.test(cleanCode)) return false;
 
     const key = `${type}:${email.toLowerCase().trim()}`;
     const record = this.otpStore.get(key);
@@ -63,12 +60,20 @@ class EmailService {
       return false;
     }
 
-    if (record.code === code) {
-      this.otpStore.delete(key);
-      return true;
+    return record.code === cleanCode;
+  }
+
+  /**
+   * Xác thực và tiêu thụ mã OTP (xóa ngay sau khi khớp, tuyệt đối không có mã bypass mặc định)
+   */
+  public verifyOtp(email: string, code: string, type: OtpKind): boolean {
+    if (!this.checkOtp(email, code, type)) {
+      return false;
     }
 
-    return false;
+    const key = `${type}:${email.toLowerCase().trim()}`;
+    this.otpStore.delete(key);
+    return true;
   }
 
   /**
@@ -241,7 +246,7 @@ class EmailService {
 
     try {
       const info = await this.transporter.sendMail({
-        from: `"FitVision 3D" <${env.SMTP_USER || 'no-reply@fitvision3d.com'}>`,
+        from: env.EMAIL_FROM || `"FitVision 3D" <${env.SMTP_USER || 'no-reply@fitvision3d.com'}>`,
         to,
         subject,
         html,

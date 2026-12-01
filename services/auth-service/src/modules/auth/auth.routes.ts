@@ -29,8 +29,9 @@ authRouter.post('/resend-verification', registerRateLimiter, authController.rese
 // 5. Đăng nhập
 authRouter.post('/login', loginRateLimiter, authController.login);
 
-// 6. Quên & Đặt lại mật khẩu (Forgot / Reset Password)
+// 6. Quên & Đặt lại mật khẩu (Forgot / Verify Reset OTP / Reset Password)
 authRouter.post('/forgot-password', registerRateLimiter, authController.forgotPassword);
+authRouter.post('/verify-reset-otp', loginRateLimiter, authController.verifyResetOtp);
 authRouter.post('/reset-password', registerRateLimiter, authController.resetPassword);
 
 // 7. Đăng nhập / Đăng ký Google (Google OAuth Social Login)
