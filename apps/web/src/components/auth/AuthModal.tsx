@@ -21,6 +21,10 @@ import { FitVisionAuthShowcase } from './FitVisionAuthShowcase';
 
 const SPECIAL_CHAR_REGEX = /[!@#$%^&*()_+\-=[\]{}|;:,.<>?]/;
 
+/** Tự động loại bỏ dấu cách và ký tự trắng ẩn (zero-width) khi người dùng gõ hoặc paste email */
+const sanitizeEmailInput = (raw: string): string =>
+  raw.replace(/[\s\u200B-\u200D\uFEFF\u00A0]+/g, '');
+
 export const AuthModal: React.FC = () => {
   const {
     isAuthModalOpen,
@@ -45,7 +49,7 @@ export const AuthModal: React.FC = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [fullName, setFullName] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [termsAgreed, setTermsAgreed] = useState(true);
+  const [termsAgreed, setTermsAgreed] = useState(false);
   const [websiteTrap, setWebsiteTrap] = useState(''); // Honeypot trap
   const formPaneRef = useRef<HTMLDivElement>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -784,6 +788,10 @@ export const AuthModal: React.FC = () => {
                       onFocusCapture={() => setEmailUnlocked(true)}
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === ' ') e.preventDefault();
+                    }}
+                    onBlur={() => setEmail((prev) => sanitizeEmailInput(prev))}
                       placeholder={t('authW1.emailPh')}
                       className={`w-full h-11 pl-10 pr-10 rounded-xl border-[1.5px] shadow-2xs text-sm font-medium text-[#14171C] placeholder:text-slate-400 focus:outline-none transition-all ${fieldBorderClass(Boolean(emailError), Boolean(email.trim() && emailValidation.valid))}`}
                     />
@@ -984,6 +992,10 @@ export const AuthModal: React.FC = () => {
                       onFocusCapture={() => setEmailUnlocked(true)}
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === ' ') e.preventDefault();
+                    }}
+                    onBlur={() => setEmail((prev) => sanitizeEmailInput(prev))}
                       placeholder="name@gmail.com"
                       className={`w-full h-10 pl-10 pr-9 rounded-xl border-[1.5px] shadow-2xs text-xs sm:text-sm font-medium text-[#14171C] placeholder:text-slate-400 focus:outline-none transition-all ${fieldBorderClass(Boolean(emailError), Boolean(email.trim() && emailValidation.valid))}`}
                     />
@@ -1173,6 +1185,10 @@ export const AuthModal: React.FC = () => {
                           required
                           value={email}
                           onChange={(e) => setEmail(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === ' ') e.preventDefault();
+                    }}
+                    onBlur={() => setEmail((prev) => sanitizeEmailInput(prev))}
                           placeholder="name@gmail.com"
                           className={`w-full h-11 pl-10 pr-10 rounded-xl border-[1.5px] shadow-2xs text-sm font-medium text-[#14171C] placeholder:text-slate-400 focus:outline-none transition-all ${fieldBorderClass(Boolean(emailError), Boolean(email.trim() && emailValidation.valid))}`}
                         />
@@ -1211,8 +1227,8 @@ export const AuthModal: React.FC = () => {
                         required
                         value={otpCode}
                         onChange={(e) => setOtpCode(e.target.value)}
-                        placeholder="123456"
-                        className="w-full h-11 px-4 rounded-xl bg-white border-[1.5px] border-slate-400/80 shadow-2xs text-[#14171C] font-mono text-base font-bold tracking-[0.35em] text-center focus:border-blue-600 focus:outline-none"
+                        placeholder="••••••"
+                        className="w-full h-11 px-4 rounded-xl bg-white border-[1.5px] border-slate-400/80 shadow-2xs text-[#14171C] font-mono text-base font-bold tracking-[0.35em] text-center placeholder:text-slate-300 placeholder:font-normal focus:border-blue-600 focus:outline-none"
                       />
                     </div>
 
@@ -1301,6 +1317,10 @@ export const AuthModal: React.FC = () => {
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === ' ') e.preventDefault();
+                    }}
+                    onBlur={() => setEmail((prev) => sanitizeEmailInput(prev))}
                     className="w-full h-10 px-4 rounded-xl bg-white border-[1.5px] border-slate-400/80 shadow-2xs text-sm text-[#14171C] focus:border-blue-600 focus:outline-none"
                   />
                 </div>
@@ -1320,8 +1340,8 @@ export const AuthModal: React.FC = () => {
                     required
                     value={otpCode}
                     onChange={(e) => setOtpCode(e.target.value)}
-                    placeholder="123456"
-                    className="w-full h-11 px-4 rounded-xl bg-white border-[1.5px] border-slate-400/80 shadow-2xs text-blue-700 font-mono text-lg font-bold tracking-[0.4em] text-center focus:border-blue-600 focus:outline-none"
+                    placeholder="••••••"
+                    className="w-full h-11 px-4 rounded-xl bg-white border-[1.5px] border-slate-400/80 shadow-2xs text-blue-700 font-mono text-lg font-bold tracking-[0.4em] text-center placeholder:text-slate-300 placeholder:font-normal focus:border-blue-600 focus:outline-none"
                   />
                 </div>
 

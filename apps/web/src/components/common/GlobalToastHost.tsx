@@ -118,7 +118,7 @@ export const GlobalToastHost: React.FC = () => {
         aria-live="polite"
         style={{
           position: 'fixed',
-          top: 18,
+          top: 152,
           right: 18,
           zIndex: 2147483647,
           display: 'flex',

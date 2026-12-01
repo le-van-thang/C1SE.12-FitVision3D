@@ -59,8 +59,9 @@ export const authService = {
     }
 
     // 3. Kiểm tra Trùng lặp Email (bao gồm biến thể dấu chấm / +alias của Gmail)
+    // Nếu tài khoản chưa kích hoạt OTP (PENDING_VERIFY), cho phép đăng ký lại & gửi mã OTP mới
     const existing = await authRepository.findUserByEmailOrCanonical(dto.email);
-    if (existing) {
+    if (existing && (existing.status !== 'PENDING_VERIFY' || existing.role !== 'USER')) {
       throw new AppError(
         409,
         ErrorCode.AUTH_EMAIL_ALREADY_EXISTS,
@@ -72,13 +73,16 @@ export const authService = {
     const passwordHash = await hashPassword(dto.password);
 
     // 5. Gán cứng role = 'USER', status = 'PENDING_VERIFY' (Rule 03)
-    const user = await authRepository.createUser({
-      email: dto.email,
-      passwordHash,
-      fullName: dto.fullName,
-      role: 'USER',
-      status: 'PENDING_VERIFY',
-    });
+    const user = existing
+      ? (await authRepository.updatePendingUser(existing.email, dto.fullName, passwordHash)) ||
+        existing
+      : await authRepository.createUser({
+          email: dto.email,
+          passwordHash,
+          fullName: dto.fullName,
+          role: 'USER',
+          status: 'PENDING_VERIFY',
+        });
 
     // Sinh mã ngẫu nhiên 6 chữ số và gửi qua Gmail SMTP
     const otpCode = Math.floor(100000 + Math.random() * 900000).toString();

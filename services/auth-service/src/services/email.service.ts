@@ -23,9 +23,11 @@ class EmailService {
     const pass = env.SMTP_PASS || process.env.SMTP_PASS;
 
     if (user && pass) {
+      const rejectUnauthorized = process.env.SMTP_TLS_REJECT_UNAUTHORIZED !== 'false';
       this.transporter = nodemailer.createTransport({
         service: 'gmail',
         auth: { user, pass },
+        ...(rejectUnauthorized ? {} : { tls: { rejectUnauthorized: false } }),
       });
       console.log(`📧 [EmailService] Initialized Gmail SMTP for: ${user}`);
     } else {

@@ -63,6 +63,7 @@ services:
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_TLS_REJECT_UNAUTHORIZED: ${SMTP_TLS_REJECT_UNAUTHORIZED:-true}
       EMAIL_FROM: ${EMAIL_FROM:-FitVision 3D <no-reply@fitvision3d.com>}
     ports:
       - "5001:5001"
