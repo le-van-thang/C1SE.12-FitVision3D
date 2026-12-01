@@ -25,7 +25,7 @@ export const orderRepository = {
     const orderCols = `id, customer_id, customer_name, recipient, items,
                 subtotal, shipping_fee, discount_amount, total_amount,
                 payment_method, payment_status, status, store_name, shop_id,
-                has_bespoke_items, measurement_snapshot,
+                measurement_snapshot,
                 payment_group_id, paypal_order_id, paypal_capture_id,
                 exchange_rate_vnd, paid_amount_usd::float, paypal_fee_usd::float,
                 platform_fee_rate::float, completed_at, payout_status,
@@ -235,7 +235,6 @@ export const orderRepository = {
           shop_id: dbProd.shop_id ?? item?.product?.shop_id ?? resolvedShopId ?? null,
           price: Number(dbProd.price),
           sale_price: dbProd.sale_price != null ? Number(dbProd.sale_price) : undefined,
-          is_bespoke: false,
         },
       });
     }
@@ -285,13 +284,13 @@ export const orderRepository = {
          id, customer_id, customer_name, recipient, items,
          subtotal, shipping_fee, discount_amount, total_amount,
          payment_method, payment_status, status, store_name, shop_id,
-         has_bespoke_items, measurement_snapshot, payment_group_id, paypal_order_id,
+         measurement_snapshot, payment_group_id, paypal_order_id,
          exchange_rate_vnd, platform_fee_rate, payout_status, estimated_delivery
        ) VALUES (
          $1,$2,$3,$4::jsonb,$5::jsonb,
          $6,$7,$8,$9,
          'paypal','unpaid','pending',$10,$11,
-         FALSE,$12::jsonb,$13,$14,
+         $12::jsonb,$13,$14,
          $15,$16,'PENDING_DELIVERY',$17
        )
        RETURNING *`,

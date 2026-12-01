@@ -86,7 +86,7 @@ export const authService = {
 
     // Sinh mã ngẫu nhiên 6 chữ số và gửi qua Gmail SMTP
     const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
-    emailService.saveOtp(user.email, otpCode, 'VERIFY');
+    await emailService.saveOtp(user.email, otpCode, 'VERIFY');
     emailService.sendActivationEmail(user.email, user.full_name, otpCode).catch((err) => {
       console.error('Failed to dispatch activation email:', err.message);
     });
@@ -500,7 +500,7 @@ export const authService = {
     }
 
     // Kiểm tra OTP qua emailService
-    const validOtp = emailService.verifyOtp(dto.email, dto.otp || '', 'VERIFY');
+    const validOtp = await emailService.verifyOtp(dto.email, dto.otp || '', 'VERIFY');
     const validToken = dto.verificationToken && dto.verificationToken.length >= 16;
 
     if (!validOtp && !validToken) {
@@ -526,7 +526,7 @@ export const authService = {
   async resendVerification(email: string) {
     const user = await authRepository.findUserByEmail(email);
     const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
-    emailService.saveOtp(email, otpCode, 'VERIFY');
+    await emailService.saveOtp(email, otpCode, 'VERIFY');
     emailService.sendActivationEmail(email, user?.full_name || '', otpCode).catch(console.error);
 
     return {
@@ -566,7 +566,7 @@ export const authService = {
     await authRepository.findUserByEmail(cleanEmail);
 
     const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
-    emailService.saveOtp(cleanEmail, otpCode, 'FORGOT');
+    await emailService.saveOtp(cleanEmail, otpCode, 'FORGOT');
     emailService.sendPasswordResetEmail(cleanEmail, otpCode).catch(console.error);
 
     return {
@@ -590,7 +590,7 @@ export const authService = {
     }
 
     // Kiểm tra OTP qua emailService
-    const validOtp = emailService.verifyOtp(cleanEmail, dto.otp, 'FORGOT');
+    const validOtp = await emailService.verifyOtp(cleanEmail, dto.otp, 'FORGOT');
     if (!validOtp) {
       throw new AppError(400, ErrorCode.AUTH_OTP_INVALID, 'Mã OTP không chính xác hoặc đã hết hạn (15 phút).');
     }

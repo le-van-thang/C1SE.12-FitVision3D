@@ -1,6 +1,7 @@
 import nodemailer from 'nodemailer';
 import type { Transporter } from 'nodemailer';
 import { env } from '../config/env.js';
+import { query } from '../config/database.js';
 
 type OtpKind = 'VERIFY' | 'FORGOT' | 'ADMIN_2FA' | 'BANK_CHANGE';
 
@@ -36,25 +37,63 @@ class EmailService {
   }
 
   /**
-   * Lưu mã OTP vào bộ nhớ tạm thời (mặc định 15 phút, hỗ trợ tùy chỉnh TTL)
+   * Lưu mã OTP vào PostgreSQL (bảng auth.otp_tokens) và bộ nhớ tạm thời (fallback khi DB offline)
    */
-  public saveOtp(email: string, code: string, type: OtpKind, ttlMs = 15 * 60 * 1000) {
-    const key = `${type}:${email.toLowerCase().trim()}`;
+  public async saveOtp(email: string, code: string, type: OtpKind, ttlMs = 15 * 60 * 1000): Promise<void> {
+    const cleanEmail = email.toLowerCase().trim();
+    const key = `${type}:${cleanEmail}`;
     const expiresAt = Date.now() + ttlMs;
     this.otpStore.set(key, { code, expiresAt, type });
+
+    try {
+      await query(
+        `INSERT INTO otp_tokens (email, otp_type, code, expires_at, created_at)
+         VALUES ($1, $2, $3, $4, NOW())
+         ON CONFLICT (email, otp_type)
+         DO UPDATE SET code = EXCLUDED.code, expires_at = EXCLUDED.expires_at, created_at = NOW()`,
+        [cleanEmail, type, code, new Date(expiresAt)]
+      );
+    } catch {
+      // Fallback to in-memory otpStore when DB is offline in unit tests
+    }
   }
 
   /**
    * Kiểm tra mã OTP (tuyệt đối không dùng mã mặc định cho ADMIN_2FA và BANK_CHANGE)
    */
-  public verifyOtp(email: string, code: string, type: OtpKind): boolean {
+  public async verifyOtp(email: string, code: string, type: OtpKind): Promise<boolean> {
     const isDevDefaultOtpAllowed =
       process.env.NODE_ENV !== 'production' && type !== 'ADMIN_2FA' && type !== 'BANK_CHANGE';
     if (isDevDefaultOtpAllowed && code === '123456') {
       return true;
     }
 
-    const key = `${type}:${email.toLowerCase().trim()}`;
+    const cleanEmail = email.toLowerCase().trim();
+    const key = `${type}:${cleanEmail}`;
+
+    try {
+      const rows = await query<{ code: string; expires_at: Date }>(
+        `SELECT code, expires_at FROM otp_tokens WHERE email = $1 AND otp_type = $2 LIMIT 1`,
+        [cleanEmail, type]
+      );
+      if (rows.length > 0) {
+        const row = rows[0];
+        if (Date.now() > new Date(row.expires_at).getTime()) {
+          await query(`DELETE FROM otp_tokens WHERE email = $1 AND otp_type = $2`, [cleanEmail, type]);
+          this.otpStore.delete(key);
+          return false;
+        }
+        if (row.code === code) {
+          await query(`DELETE FROM otp_tokens WHERE email = $1 AND otp_type = $2`, [cleanEmail, type]);
+          this.otpStore.delete(key);
+          return true;
+        }
+        return false;
+      }
+    } catch {
+      // Fallback to in-memory otpStore when DB is offline
+    }
+
     const record = this.otpStore.get(key);
     if (!record) return false;
 

@@ -21,6 +21,7 @@ services:
       - ../database/migrations/20261126_paypal_and_clean_shop.sql:/docker-entrypoint-initdb.d/05_paypal_shop.sql:ro
       - ../database/migrations/20261129_pr30_shop_settings.sql:/docker-entrypoint-initdb.d/06_pr30_shop_settings.sql:ro
       - ../database/migrations/20261129_microservice_schemas.sql:/docker-entrypoint-initdb.d/07_microservice_schemas.sql:ro
+      - ../database/migrations/20261201_cleanup_tailor_and_add_missing_tables.sql:/docker-entrypoint-initdb.d/08_cleanup_tailor_and_missing_tables.sql:ro
       - ../database/seeders/20261102_000003_seed_admin_user.sql:/docker-entrypoint-initdb.d/99_seed_admin.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d ${DB_NAME:-fitvision3d}"]

@@ -60,7 +60,6 @@ export const ShopProductEditModal: React.FC<ShopProductEditModalProps> = ({
   const [salePrice, setSalePrice] = useState('');
   const [fabricMaterial, setFabricMaterial] = useState('');
   const [stretchType, setStretchType] = useState('Co giãn nhẹ (2-3%)');
-  const [isBespoke, setIsBespoke] = useState(false);
   const [isHidden, setIsHidden] = useState(false);
   const [description, setDescription] = useState('');
   const [primaryImage, setPrimaryImage] = useState('');
@@ -89,7 +88,6 @@ export const ShopProductEditModal: React.FC<ShopProductEditModalProps> = ({
     setSalePrice(product.sale_price ? String(product.sale_price) : '');
     setFabricMaterial(product.fabric_material || '');
     setStretchType(product.stretch_type || 'Co giãn nhẹ (2-3%)');
-    setIsBespoke(Boolean((product as { is_bespoke?: boolean }).is_bespoke));
     setIsHidden(Boolean(product.is_hidden));
     setDescription(product.description || '');
     setPrimaryImage(product.image_url || '');
@@ -282,7 +280,6 @@ export const ShopProductEditModal: React.FC<ShopProductEditModalProps> = ({
       genderTarget,
       price: numericPrice,
       salePrice: numericSale,
-      isBespoke: false,
       isHidden,
       fabricMaterial: fabricMaterial.trim(),
       stretchType,
