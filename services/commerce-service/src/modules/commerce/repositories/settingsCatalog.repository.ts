@@ -134,7 +134,7 @@ export const settingsCatalogRepository = {
       `SELECT id, brand_name, shop_id, COALESCE(is_mall, FALSE) AS is_mall, name, name_en, slug, category, gender_target,
               price, sale_price, rating::float, reviews_count, fabric_material, fabric_material_en,
               stretch_type, image_url, secondary_image_url, video_url, description, description_en,
-              is_bestseller, is_bespoke, is_hidden, variants, created_at, updated_at
+              is_bestseller, is_hidden, variants, created_at, updated_at
        FROM products
        ${whereClause}
        ORDER BY created_at DESC, id ASC`
@@ -278,17 +278,16 @@ export const settingsCatalogRepository = {
     const imageUrl = rawColors[0]?.imageUrl || fallbackImg;
     const secondaryImageUrl =
       rawColors[1]?.imageUrl && rawColors[1].imageUrl !== imageUrl ? rawColors[1].imageUrl : null;
-    const isBespoke = false;
 
     const rows = await query(
       `INSERT INTO products (
          id, brand_name, shop_id, is_mall, name, name_en, slug, category, gender_target,
          price, sale_price, rating, reviews_count, fabric_material, fabric_material_en,
-         stretch_type, image_url, secondary_image_url, video_url, description, description_en, is_bestseller, is_bespoke, is_hidden, variants
+         stretch_type, image_url, secondary_image_url, video_url, description, description_en, is_bestseller, is_hidden, variants
        ) VALUES (
          $1, $2, $3, $4, $5, $5, $6, $7, $8,
          $9, $10, 0.0, 0, $11, $11,
-         $12, $13, $14, $15, $16, $16, TRUE, $18, FALSE, $17::jsonb
+         $12, $13, $14, $15, $16, $16, TRUE, FALSE, $17::jsonb
        ) RETURNING *, rating::float`,
       [
         id,
@@ -308,7 +307,6 @@ export const settingsCatalogRepository = {
         rawVideo || null,
         String(payload.description || 'Thiết kế thời trang chuẩn phom dáng, hỗ trợ chọn size chính xác bằng AI quét vóc dáng 3D FitVision.').trim(),
         JSON.stringify(variants),
-        isBespoke,
       ]
     );
     return rows[0];
@@ -394,8 +392,6 @@ export const settingsCatalogRepository = {
         : existing.sale_price;
     const nextHidden =
       typeof patch.isHidden === 'boolean' ? patch.isHidden : Boolean(existing.is_hidden);
-    const nextBespoke =
-      typeof patch.isBespoke === 'boolean' ? patch.isBespoke : Boolean(existing.is_bespoke);
     const nextFabric =
       patch.fabricMaterial !== undefined
         ? String(patch.fabricMaterial).trim() || existing.fabric_material
@@ -550,16 +546,15 @@ export const settingsCatalogRepository = {
          price = $6,
          sale_price = $7,
          is_hidden = $8,
-         is_bespoke = $9,
-         fabric_material = $10,
-         fabric_material_en = $11,
-         stretch_type = $12,
-         image_url = $13,
-         secondary_image_url = $14,
-         video_url = $15,
-         description = $16,
-         description_en = $17,
-         variants = $18::jsonb,
+         fabric_material = $9,
+         fabric_material_en = $10,
+         stretch_type = $11,
+         image_url = $12,
+         secondary_image_url = $13,
+         video_url = $14,
+         description = $15,
+         description_en = $16,
+         variants = $17::jsonb,
          updated_at = NOW()
        WHERE id = $1
        RETURNING *, rating::float`,
@@ -572,7 +567,6 @@ export const settingsCatalogRepository = {
         nextPrice,
         nextSalePrice,
         nextHidden,
-        nextBespoke,
         nextFabric,
         nextFabricEn,
         nextStretch,

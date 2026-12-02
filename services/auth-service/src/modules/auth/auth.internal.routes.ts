@@ -349,7 +349,7 @@ authInternalRouter.post('/otp/shop-payout/send', async (req, res, next) => {
     }
 
     const otpCode = String(crypto.randomInt(100000, 1000000));
-    emailService.saveOtp(user.email, otpCode, 'BANK_CHANGE', 5 * 60 * 1000);
+    await emailService.saveOtp(user.email, otpCode, 'BANK_CHANGE', 5 * 60 * 1000);
     await emailService.sendShopBankChangeOtpEmail(user.email, user.full_name, otpCode);
 
     const [localPart, domainPart] = user.email.split('@');
@@ -387,7 +387,7 @@ authInternalRouter.post('/otp/shop-payout/verify', async (req, res, next) => {
       sendSuccess(res, { valid: false });
       return;
     }
-    const valid = emailService.verifyOtp(email, cleanOtp, 'BANK_CHANGE');
+    const valid = await emailService.verifyOtp(email, cleanOtp, 'BANK_CHANGE');
     sendSuccess(res, { valid });
   } catch (err) {
     next(err);

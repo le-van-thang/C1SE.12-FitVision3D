@@ -94,7 +94,7 @@ export const authService = {
 
     // Sinh mã ngẫu nhiên 6 chữ số an toàn mật mã (CSPRNG) và gửi qua Gmail SMTP
     const otpCode = crypto.randomInt(100000, 1000000).toString();
-    emailService.saveOtp(user.email, otpCode, 'VERIFY');
+    await emailService.saveOtp(user.email, otpCode, 'VERIFY');
     emailService.sendActivationEmail(user.email, user.full_name, otpCode).catch((err) => {
       console.error('Failed to dispatch activation email:', err.message);
     });
@@ -518,7 +518,7 @@ export const authService = {
     }
 
     // Kiểm tra OTP nghiêm ngặt qua emailService (không chấp nhận verificationToken giả lập)
-    const validOtp = emailService.verifyOtp(dto.email, dto.otp || '', 'VERIFY');
+    const validOtp = await emailService.verifyOtp(dto.email, dto.otp || '', 'VERIFY');
 
     if (!validOtp) {
       throw new AppError(
@@ -549,7 +549,7 @@ export const authService = {
 
     if (canSend && user) {
       otpCode = crypto.randomInt(100000, 1000000).toString();
-      emailService.saveOtp(cleanEmail, otpCode, 'VERIFY');
+      await emailService.saveOtp(cleanEmail, otpCode, 'VERIFY');
       emailService.sendActivationEmail(cleanEmail, user.full_name || '', otpCode).catch(console.error);
     }
 
@@ -601,7 +601,7 @@ export const authService = {
 
     if (canReset) {
       otpCode = crypto.randomInt(100000, 1000000).toString();
-      emailService.saveOtp(cleanEmail, otpCode, 'FORGOT');
+      await emailService.saveOtp(cleanEmail, otpCode, 'FORGOT');
       emailService.sendPasswordResetEmail(cleanEmail, otpCode).catch(console.error);
     }
 
@@ -625,7 +625,7 @@ export const authService = {
         user.status !== 'BANNED' &&
         user.status !== 'LOCKED'
     );
-    const validOtp = isEligible ? emailService.checkOtp(cleanEmail, dto.otp, 'FORGOT') : false;
+    const validOtp = isEligible ? await emailService.checkOtp(cleanEmail, dto.otp, 'FORGOT') : false;
 
     if (!validOtp) {
       throw new AppError(
@@ -662,7 +662,7 @@ export const authService = {
     }
 
     // 1. Kiểm tra OTP hợp lệ trước (chưa tiêu thụ để user có thể nhập lại mật khẩu khác nếu bị trùng mật khẩu cũ)
-    const isOtpStillValid = emailService.checkOtp(cleanEmail, dto.otp, 'FORGOT');
+    const isOtpStillValid = await emailService.checkOtp(cleanEmail, dto.otp, 'FORGOT');
     if (!isOtpStillValid) {
       throw new AppError(400, ErrorCode.AUTH_OTP_INVALID, 'Mã OTP không chính xác hoặc đã hết hạn (15 phút).');
     }
@@ -680,7 +680,7 @@ export const authService = {
     }
 
     // 3. Tiêu thụ mã OTP và lưu mật khẩu mới (bcrypt cost >= 12) + thu hồi phiên đăng nhập cũ
-    const validOtp = emailService.verifyOtp(cleanEmail, dto.otp, 'FORGOT');
+    const validOtp = await emailService.verifyOtp(cleanEmail, dto.otp, 'FORGOT');
     if (!validOtp) {
       throw new AppError(400, ErrorCode.AUTH_OTP_INVALID, 'Mã OTP không chính xác hoặc đã hết hạn (15 phút).');
     }

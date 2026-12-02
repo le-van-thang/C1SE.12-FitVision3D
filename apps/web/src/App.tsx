@@ -20,7 +20,7 @@ const RequireCustomer: React.FC<{ children: React.ReactElement }> = ({ children 
   const { isAuthenticated, userRole } = useAuth();
   if (!isAuthenticated) return <Navigate to="/" replace />;
   if (userRole === 'admin') return <Navigate to="/admin" replace />;
-  if (userRole === 'store' || userRole === 'tailor') return <Navigate to="/shop" replace />;
+  if (userRole === 'store') return <Navigate to="/shop" replace />;
   return children;
 };
 

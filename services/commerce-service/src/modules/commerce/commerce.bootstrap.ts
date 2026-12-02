@@ -120,7 +120,6 @@ const SEED_PRODUCTS = [
     description_en:
       'Crafted from rare Egyptian Giza cotton with classic Oxford weave. Regular Slim silhouette highlights broad shoulders and firm chest with natural wrinkle resistance.',
     is_bestseller: true,
-    is_bespoke: false,
     variants: [
       { id: 'var-01-s', size_label: 'S', color_name: 'Trắng Sữa (Optic White)', color_hex: '#FAFAF9', sku: 'OXF-WHT-S', stock: 14, spec: { chest_cm: 98, waist_cm: 84, shoulder_cm: 42, length_cm: 71, ease_min_cm: 3, ease_max_cm: 7 } },
       { id: 'var-01-m', size_label: 'M', color_name: 'Trắng Sữa (Optic White)', color_hex: '#FAFAF9', sku: 'OXF-WHT-M', stock: 28, spec: { chest_cm: 102, waist_cm: 88, shoulder_cm: 43.5, length_cm: 73, ease_min_cm: 4, ease_max_cm: 8 } },
@@ -150,7 +149,6 @@ const SEED_PRODUCTS = [
     description_en:
       'One-piece knitted shirt collar that never curls. Natural silk blend delivers understated luster and supreme all-day breathability.',
     is_bestseller: true,
-    is_bespoke: false,
     variants: [
       { id: 'var-02-s', size_label: 'S', color_name: 'Xanh Navy Hoàng Gia', color_hex: '#1E3A8A', sku: 'POLO-NVY-S', stock: 18, spec: { chest_cm: 96, waist_cm: 82, shoulder_cm: 41.5, length_cm: 69, ease_min_cm: 2, ease_max_cm: 6 } },
       { id: 'var-02-m', size_label: 'M', color_name: 'Xanh Navy Hoàng Gia', color_hex: '#1E3A8A', sku: 'POLO-NVY-M', stock: 22, spec: { chest_cm: 100, waist_cm: 86, shoulder_cm: 43, length_cm: 71, ease_min_cm: 3, ease_max_cm: 6.5 } },
@@ -180,7 +178,6 @@ const SEED_PRODUCTS = [
     description_en:
       'Gurkha high-rise waistband with side-adjusters for a clean beltless look. Double forward pleats create an elegant drape that elongates leg lines.',
     is_bestseller: false,
-    is_bespoke: false,
     variants: [
       { id: 'var-03-s', size_label: 'S', color_name: 'Xám Khói Charcoal', color_hex: '#334155', sku: 'TR-CHR-S', stock: 10, spec: { chest_cm: 0, waist_cm: 78, hip_cm: 96, shoulder_cm: 0, length_cm: 97, ease_min_cm: 1, ease_max_cm: 4 } },
       { id: 'var-03-m', size_label: 'M', color_name: 'Xám Khói Charcoal', color_hex: '#334155', sku: 'TR-CHR-M', stock: 25, spec: { chest_cm: 0, waist_cm: 82, hip_cm: 100, shoulder_cm: 0, length_cm: 99, ease_min_cm: 2, ease_max_cm: 4.5 } },
@@ -210,7 +207,6 @@ const SEED_PRODUCTS = [
     description_en:
       'Proprietary bias-cut technique wraps natural curves gracefully without tightness. Dramatic cowl neck gracefully frames the collarbone.',
     is_bestseller: false,
-    is_bespoke: false,
     variants: [
       { id: 'var-04-xs', size_label: 'XS', color_name: 'Vàng Champagne Ánh Kim', color_hex: '#FDE68A', sku: 'DRS-GLD-XS', stock: 6, spec: { chest_cm: 82, waist_cm: 64, hip_cm: 88, shoulder_cm: 37, length_cm: 118, ease_min_cm: 1.5, ease_max_cm: 4 } },
       { id: 'var-04-s', size_label: 'S', color_name: 'Vàng Champagne Ánh Kim', color_hex: '#FDE68A', sku: 'DRS-GLD-S', stock: 14, spec: { chest_cm: 86, waist_cm: 68, hip_cm: 92, shoulder_cm: 38, length_cm: 120, ease_min_cm: 2, ease_max_cm: 4.5 } },
@@ -240,7 +236,6 @@ const SEED_PRODUCTS = [
     description_en:
       'Zero rigid shoulder pads with semi-lined construction for an airy, weightless feel through summer and autumn.',
     is_bestseller: false,
-    is_bespoke: false,
     variants: [
       { id: 'var-05-s', size_label: 'S', color_name: 'Nâu Cát Mộc (Sand Beige)', color_hex: '#D7C4B7', sku: 'BLZ-SND-S', stock: 8, spec: { chest_cm: 100, waist_cm: 88, shoulder_cm: 43, length_cm: 72, ease_min_cm: 5, ease_max_cm: 9 } },
       { id: 'var-05-m', size_label: 'M', color_name: 'Nâu Cát Mộc (Sand Beige)', color_hex: '#D7C4B7', sku: 'BLZ-SND-M', stock: 15, spec: { chest_cm: 104, waist_cm: 92, shoulder_cm: 44.5, length_cm: 74, ease_min_cm: 5, ease_max_cm: 10 } },
@@ -270,7 +265,6 @@ const SEED_PRODUCTS = [
     description_en:
       'Robust twill weave infused with elastane stretch ensures crisp creases and ease of movement between sitting and walking.',
     is_bestseller: false,
-    is_bespoke: false,
     variants: [
       { id: 'var-06-s', size_label: 'S', color_name: 'Xanh Rêu Ôliu (Olive Drab)', color_hex: '#556B2F', sku: 'CHN-OLV-S', stock: 12, spec: { chest_cm: 0, waist_cm: 76, hip_cm: 94, shoulder_cm: 0, length_cm: 96, ease_min_cm: 1, ease_max_cm: 3.5 } },
       { id: 'var-06-m', size_label: 'M', color_name: 'Xanh Rêu Ôliu (Olive Drab)', color_hex: '#556B2F', sku: 'CHN-OLV-M', stock: 24, spec: { chest_cm: 0, waist_cm: 80, hip_cm: 98, shoulder_cm: 0, length_cm: 98, ease_min_cm: 1.5, ease_max_cm: 4 } },
@@ -373,7 +367,6 @@ export async function ensureCommerceTablesAndSeed(): Promise<void> {
           description TEXT NOT NULL,
           description_en TEXT,
           is_bestseller BOOLEAN NOT NULL DEFAULT FALSE,
-          is_bespoke BOOLEAN NOT NULL DEFAULT FALSE,
           is_hidden BOOLEAN NOT NULL DEFAULT FALSE,
           variants JSONB NOT NULL DEFAULT '[]'::jsonb,
           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -466,7 +459,6 @@ export async function ensureCommerceTablesAndSeed(): Promise<void> {
 
         ALTER TABLE orders ALTER COLUMN payment_method SET DEFAULT 'paypal';
         ALTER TABLE orders ADD COLUMN IF NOT EXISTS shop_id UUID;
-        ALTER TABLE orders ADD COLUMN IF NOT EXISTS has_bespoke_items BOOLEAN NOT NULL DEFAULT FALSE;
         ALTER TABLE orders ADD COLUMN IF NOT EXISTS measurement_snapshot JSONB;
         ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_group_id VARCHAR(48);
         ALTER TABLE orders ADD COLUMN IF NOT EXISTS paypal_order_id VARCHAR(64);
@@ -521,6 +513,30 @@ export async function ensureCommerceTablesAndSeed(): Promise<void> {
           shop_reply TEXT,
           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
+
+        CREATE TABLE IF NOT EXISTS cart_items (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          user_id VARCHAR(128) NOT NULL,
+          product_id VARCHAR(128) NOT NULL,
+          variant_sku VARCHAR(128) NOT NULL DEFAULT '',
+          size_label VARCHAR(32) NOT NULL,
+          color_name VARCHAR(64) NOT NULL DEFAULT '',
+          color_hex VARCHAR(32) NOT NULL DEFAULT '',
+          quantity INTEGER NOT NULL DEFAULT 1 CHECK (quantity > 0),
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          UNIQUE (user_id, product_id, size_label, color_hex)
+        );
+        CREATE INDEX IF NOT EXISTS idx_cart_items_user ON cart_items (user_id);
+
+        CREATE TABLE IF NOT EXISTS wishlists (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          user_id VARCHAR(128) NOT NULL,
+          product_id VARCHAR(128) NOT NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          UNIQUE (user_id, product_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_wishlists_user ON wishlists (user_id);
       `);
 
       // Seed demo products & shops in non-production by default, or in production when ENABLE_DEMO_SEED=true
@@ -534,12 +550,12 @@ export async function ensureCommerceTablesAndSeed(): Promise<void> {
                id, brand_name, name, name_en, slug, category, gender_target,
                price, sale_price, rating, reviews_count, fabric_material, fabric_material_en,
                stretch_type, image_url, secondary_image_url, description, description_en,
-               is_bestseller, is_bespoke, is_hidden, variants
+               is_bestseller, is_hidden, variants
              ) VALUES (
                $1, $2, $3, $4, $5, $6, $7,
                $8, $9, $10, $11, $12, $13,
                $14, $15, $16, $17, $18,
-               $19, FALSE, FALSE, $20::jsonb
+               $19, FALSE, $20::jsonb
              ) ON CONFLICT (id) DO NOTHING`,
             [
               p.id,

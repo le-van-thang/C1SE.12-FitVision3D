@@ -4,7 +4,7 @@
 // ============================================================
 import type {
   Profile, BiometricInput, Measurement, MeshParameter, Recommendation,
-  TailorDossier, SystemAuditLog, GarmentCategory, BrandSizeChart, Store,
+  SystemAuditLog, GarmentCategory, BrandSizeChart, Store,
 } from "../types/database.types";
 
 export const bmi = (weight_kg: number, stature_cm: number): number =>
@@ -51,63 +51,6 @@ export const DEMO_AUDIT: SystemAuditLog = {
   execution_time_ms: 2412, zero_retention_flag: true,
   ip_address_hash: "9f2c41ab07de", created_at: "2026-10-18T14:30:03Z",
 };
-
-// ── Tailor Studio dossiers ────────────────────────────────
-export interface DossierRecord {
-  profile: Profile;
-  biometric: BiometricInput;
-  measurement: Measurement;
-  mesh: MeshParameter;
-  dossier: TailorDossier;
-  dossier_code: string;
-}
-
-const mk = (
-  n: number, full_name: string, email: string,
-  gender: BiometricInput["gender"], stature_cm: number, weight_kg: number,
-  m: Pick<Measurement, "chest_circ_cm" | "waist_circ_cm" | "hip_circ_cm" | "inseam_cm" | "shoulder_breadth_cm" | "extraction_confidence">,
-  token: string, expires: string,
-  dossier_code: string,
-): DossierRecord => ({
-  profile: {
-    id: `usr-10${n}`, full_name, email, role: "customer", avatar_url: null,
-    created_at: "2026-09-01T08:00:00Z", updated_at: "2026-09-01T08:00:00Z",
-  },
-  biometric: {
-    id: `bio-10${n}`, user_id: `usr-10${n}`, stature_cm, weight_kg, gender,
-    calculated_bmi: bmi(weight_kg, stature_cm), created_at: "2026-10-16T10:00:00Z",
-  },
-  measurement: {
-    id: `mea-10${n}`, user_id: `usr-10${n}`, input_id: `bio-10${n}`,
-    ...m, created_at: "2026-10-16T10:00:02Z",
-  },
-  mesh: {
-    id: `msh-10${n}`, measurement_id: `mea-10${n}`,
-    base_gender_mesh: gender === "female" ? "female_base" : gender === "male" ? "male_base" : "neutral_base",
-    scale_chest: Math.round((m.chest_circ_cm / 88) * 1000) / 1000,
-    scale_waist: Math.round((m.waist_circ_cm / 80) * 1000) / 1000,
-    scale_hips:  Math.round((m.hip_circ_cm / 94) * 1000) / 1000,
-    morph_payload: null, created_at: "2026-10-16T10:00:02Z",
-  },
-  dossier: {
-    id: `dos-10${n}`, measurement_id: `mea-10${n}`, tailor_id: "usr-tailor-01",
-    access_token: token, token_expires_at: expires, pdf_export_url: null,
-    created_at: "2026-10-16T10:01:00Z",
-  },
-  dossier_code,
-});
-
-export const DOSSIERS: DossierRecord[] = [
-  mk(1, "Alexander Nguyen", "alexander.nguyen@example.com", "male", 176, 74,
-    { chest_circ_cm: 94.8, waist_circ_cm: 78.2, hip_circ_cm: 97.4, inseam_cm: 77.8, shoulder_breadth_cm: 44.5, extraction_confidence: 0.96 },
-    "fv3d_tok_a1b2c3d4e5f60718293a4b5c6d7e8f90", "2026-12-18T14:30:00Z", "FV-8492-AN"),
-  mk(2, "Marcus Tran", "marcus.tran@example.com", "male", 181, 82,
-    { chest_circ_cm: 98.2, waist_circ_cm: 82.5, hip_circ_cm: 100.2, inseam_cm: 79.0, shoulder_breadth_cm: 46.0, extraction_confidence: 0.92 },
-    "fv3d_tok_0f9e8d7c6b5a4938271605f4e3d2c1b0", "2026-12-17T10:15:00Z", "FV-7215-MT"),
-  mk(3, "Linh Pham", "linh.pham@example.com", "female", 164, 55,
-    { chest_circ_cm: 84.6, waist_circ_cm: 66.8, hip_circ_cm: 92.0, inseam_cm: 74.2, shoulder_breadth_cm: 37.8, extraction_confidence: 0.89 },
-    "fv3d_tok_7c6b5a49382716f5e4d3c2b1a0918273", "2026-12-16T16:45:00Z", "FV-3608-LP"),
-];
 
 // ── Size Chart Manager ────────────────────────────────────
 export const GARMENT_CATEGORIES: GarmentCategory[] = [
@@ -164,7 +107,7 @@ export const TEST_USERS: Record<string, Profile> = {
   },
   pending: {
     id: "usr-pending",
-    full_name: "Lê Thu Hà (Nhà May Hà Nội)",
+    full_name: "Lê Thu Hà",
     email: "ha.le@ateliervietnam.vn",
     role: "user",
     avatar_url: null,
@@ -173,7 +116,7 @@ export const TEST_USERS: Record<string, Profile> = {
   },
   store: {
     id: "usr-store",
-    full_name: "Bùi Thanh Sơn (Tailor Master)",
+    full_name: "Bùi Thanh Sơn",
     email: "son.bui@urbanatelier.com",
     role: "store",
     avatar_url: null,
@@ -195,7 +138,7 @@ export const INITIAL_MOCK_STORES: Store[] = [
   {
     id: "store-001",
     user_id: "usr-pending",
-    brand_name: "Atelier Hà Nội Bespoke",
+    brand_name: "Atelier Hà Nội",
     phone: "0912345678",
     address: "45 Tràng Tiền, Quận Hoàn Kiếm, Hà Nội",
     paypal_payout_email: "sb-shop1-milan@personal.example.com",

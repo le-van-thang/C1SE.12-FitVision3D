@@ -563,7 +563,6 @@ export const commerceApi = {
       category?: 'shirt' | 'polo' | 'pants' | 'dress' | 'blazer';
       genderTarget?: 'male' | 'female' | 'unisex';
       price?: number;
-      isBespoke?: boolean;
       fabricMaterial?: string;
       stretchType?: string;
       imageUrl?: string;

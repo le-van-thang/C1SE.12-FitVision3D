@@ -114,8 +114,8 @@ test('PR #30/PR #33 security & integrity contracts: rate limits, no public owner
     catalogRepo.indexOf('async deleteShopProduct')
   );
   assert.match(updateProdSlice, /name_en = \$3/);
-  assert.match(updateProdSlice, /fabric_material_en = \$11/);
-  assert.match(updateProdSlice, /description_en = \$17/);
+  assert.match(updateProdSlice, /fabric_material_en = \$10/);
+  assert.match(updateProdSlice, /description_en = \$16/);
 
   // AuthContext signIn syncs authProvider
   const signInSlice = authCtx.slice(authCtx.indexOf('const signIn ='), authCtx.indexOf('// 2. Register'));
