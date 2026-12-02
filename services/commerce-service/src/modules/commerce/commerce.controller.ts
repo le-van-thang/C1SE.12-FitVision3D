@@ -340,6 +340,31 @@ export const commerceController = {
     }
   },
 
+  async listPublicVouchers(_req: Request, res: Response, next: NextFunction) {
+    try {
+      const vouchers = await commerceRepository.listVouchers();
+      sendSuccess(res, vouchers);
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  async validateVoucher(req: Request, res: Response, next: NextFunction) {
+    try {
+      const b = req.body || {};
+      const result = await commerceRepository.validateVoucherForCheckout({
+        code: String(b.code || ''),
+        subtotalVnd: Number(b.subtotalVnd ?? b.subtotal ?? 0),
+        discountBaseSubtotalVnd:
+          b.discountBaseSubtotalVnd !== undefined ? Number(b.discountBaseSubtotalVnd) : undefined,
+        userId: req.user?.sub || null,
+      });
+      sendSuccess(res, result);
+    } catch (err) {
+      next(err);
+    }
+  },
+
   async createVoucher(req: Request, res: Response, next: NextFunction) {
     try {
       const b = req.body || {};
@@ -356,6 +381,17 @@ export const commerceController = {
         subEn: String(b.subEn || ''),
         active: b.active !== false,
         showOnStorefront: b.showOnStorefront !== false,
+        startsAt: b.startsAt ? String(b.startsAt) : null,
+        expiresAt: b.expiresAt ? String(b.expiresAt) : null,
+        minOrderAmount: b.minOrderAmount !== undefined ? Number(b.minOrderAmount) : 0,
+        maxDiscountAmount:
+          b.maxDiscountAmount !== undefined && b.maxDiscountAmount !== null && b.maxDiscountAmount !== ''
+            ? Number(b.maxDiscountAmount)
+            : null,
+        usageLimit:
+          b.usageLimit !== undefined && b.usageLimit !== null && b.usageLimit !== ''
+            ? Number(b.usageLimit)
+            : null,
       });
       sendSuccess(res, created, 201);
     } catch (err) {
@@ -370,6 +406,21 @@ export const commerceController = {
       const updated = await commerceRepository.updateVoucher(code, {
         is_active: typeof b.active === 'boolean' ? b.active : undefined,
         show_on_storefront: typeof b.showOnStorefront === 'boolean' ? b.showOnStorefront : undefined,
+        starts_at: b.startsAt !== undefined ? (b.startsAt ? String(b.startsAt) : null) : undefined,
+        expires_at: b.expiresAt !== undefined ? (b.expiresAt ? String(b.expiresAt) : null) : undefined,
+        min_order_amount: b.minOrderAmount !== undefined ? Number(b.minOrderAmount) : undefined,
+        max_discount_amount:
+          b.maxDiscountAmount !== undefined
+            ? b.maxDiscountAmount !== null && b.maxDiscountAmount !== ''
+              ? Number(b.maxDiscountAmount)
+              : null
+            : undefined,
+        usage_limit:
+          b.usageLimit !== undefined
+            ? b.usageLimit !== null && b.usageLimit !== ''
+              ? Number(b.usageLimit)
+              : null
+            : undefined,
       });
       if (!updated) {
         throw new AppError(404, ErrorCode.RESOURCE_NOT_FOUND, 'Không tìm thấy voucher.');
@@ -394,9 +445,18 @@ export const commerceController = {
     try {
       const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
       const b = req.body || {};
+      if (b.price !== undefined || b.salePrice !== undefined || b.sale_price !== undefined) {
+        throw new AppError(
+          403,
+          ErrorCode.FORBIDDEN_INSUFFICIENT_PERMISSIONS,
+          'Quản trị viên chỉ có quyền kiểm duyệt ẩn/hiện sản phẩm, không được phép chỉnh sửa giá bán của Shop.'
+        );
+      }
+      if (typeof b.isHidden !== 'boolean') {
+        throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Thiếu trạng thái ẩn/hiện sản phẩm (isHidden).');
+      }
       const updated = await commerceRepository.moderateProduct(id, {
-        is_hidden: typeof b.isHidden === 'boolean' ? b.isHidden : undefined,
-        sale_price: b.salePrice !== undefined ? Number(b.salePrice) : undefined,
+        is_hidden: b.isHidden,
       });
       if (!updated) {
         throw new AppError(404, ErrorCode.RESOURCE_NOT_FOUND, 'Không tìm thấy sản phẩm.');

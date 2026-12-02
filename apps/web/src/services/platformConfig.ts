@@ -10,6 +10,12 @@ export interface PlatformVoucher {
   subEn: string;
   active: boolean;
   showOnStorefront: boolean;
+  startsAt?: string | null;
+  expiresAt?: string | null;
+  minOrderAmount?: number;
+  maxDiscountAmount?: number | null;
+  usageLimit?: number | null;
+  usedCount?: number;
 }
 
 export interface PlatformConfig {
@@ -205,6 +211,12 @@ export async function syncPlatformConfigFromBackend(
         subEn: v.sub_en || '',
         active: Boolean(v.is_active),
         showOnStorefront: Boolean(v.show_on_storefront),
+        startsAt: v.starts_at ?? null,
+        expiresAt: v.expires_at ?? null,
+        minOrderAmount: Number(v.min_order_amount || 0),
+        maxDiscountAmount: v.max_discount_amount ?? null,
+        usageLimit: v.usage_limit ?? null,
+        usedCount: Number(v.used_count || 0),
       }))
     : DEFAULT_PLATFORM_CONFIG.vouchers;
 
