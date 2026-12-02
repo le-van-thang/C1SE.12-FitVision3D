@@ -142,6 +142,7 @@ export const SecurityTab: React.FC = () => {
 
         <form
           onSubmit={handleChangePassword}
+          noValidate
           className={`space-y-3.5 max-w-lg ${isGoogleAccount ? 'opacity-50 pointer-events-none select-none' : ''}`}
         >
           {/* Current Password */}
@@ -152,6 +153,8 @@ export const SecurityTab: React.FC = () => {
             <div className="relative">
               <input
                 type={showCurrent ? 'text' : 'password'}
+                name="current_password"
+                autoComplete="current-password"
                 disabled={isGoogleAccount}
                 value={currentPassword}
                 onChange={(e) => setCurrentPassword(e.target.value)}
@@ -177,6 +180,8 @@ export const SecurityTab: React.FC = () => {
             <div className="relative">
               <input
                 type={showNew ? 'text' : 'password'}
+                name="new_password"
+                autoComplete="new-password"
                 disabled={isGoogleAccount}
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
@@ -226,6 +231,8 @@ export const SecurityTab: React.FC = () => {
             <div className="relative">
               <input
                 type={showConfirm ? 'text' : 'password'}
+                name="confirm_new_password"
+                autoComplete="new-password"
                 disabled={isGoogleAccount}
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}

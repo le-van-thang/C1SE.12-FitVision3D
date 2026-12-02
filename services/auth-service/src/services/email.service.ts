@@ -9,14 +9,35 @@ interface OtpRecord {
   code: string;
   expiresAt: number;
   type: OtpKind;
+  attempts: number;
 }
+
+const MAX_OTP_ATTEMPTS = 5;
 
 class EmailService {
   private transporter: Transporter | null = null;
   private otpStore = new Map<string, OtpRecord>();
+  private otpTableReady = false;
 
   constructor() {
     this.initTransporter();
+  }
+
+  private async ensureOtpTable(): Promise<void> {
+    if (this.otpTableReady) return;
+    await query(`
+      CREATE TABLE IF NOT EXISTS otp_tokens (
+        email VARCHAR(255) NOT NULL,
+        otp_type VARCHAR(30) NOT NULL,
+        code VARCHAR(12) NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        expires_at TIMESTAMPTZ NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (email, otp_type)
+      );
+      ALTER TABLE otp_tokens ADD COLUMN IF NOT EXISTS attempts INTEGER NOT NULL DEFAULT 0;
+    `);
+    this.otpTableReady = true;
   }
 
   private initTransporter() {
@@ -24,7 +45,9 @@ class EmailService {
     const pass = env.SMTP_PASS || process.env.SMTP_PASS;
 
     if (user && pass) {
-      const rejectUnauthorized = process.env.SMTP_TLS_REJECT_UNAUTHORIZED !== 'false';
+      // Luôn bắt buộc xác thực chứng chỉ TLS ở môi trường production
+      const rejectUnauthorized =
+        env.isProduction || process.env.SMTP_TLS_REJECT_UNAUTHORIZED !== 'false';
       this.transporter = nodemailer.createTransport({
         service: 'gmail',
         auth: { user, pass },
@@ -37,20 +60,22 @@ class EmailService {
   }
 
   /**
-   * Lưu mã OTP vào PostgreSQL (bảng auth.otp_tokens) và bộ nhớ tạm thời (fallback khi DB offline)
+   * Lưu mã OTP vào PostgreSQL (bảng auth.otp_tokens) và bộ nhớ tạm thời (fallback khi DB offline).
+   * Mặc định 15 phút, tối đa 5 lần nhập sai.
    */
   public async saveOtp(email: string, code: string, type: OtpKind, ttlMs = 15 * 60 * 1000): Promise<void> {
     const cleanEmail = email.toLowerCase().trim();
     const key = `${type}:${cleanEmail}`;
     const expiresAt = Date.now() + ttlMs;
-    this.otpStore.set(key, { code, expiresAt, type });
+    this.otpStore.set(key, { code, expiresAt, type, attempts: 0 });
 
     try {
+      await this.ensureOtpTable();
       await query(
-        `INSERT INTO otp_tokens (email, otp_type, code, expires_at, created_at)
-         VALUES ($1, $2, $3, $4, NOW())
+        `INSERT INTO otp_tokens (email, otp_type, code, attempts, expires_at, created_at)
+         VALUES ($1, $2, $3, 0, $4, NOW())
          ON CONFLICT (email, otp_type)
-         DO UPDATE SET code = EXCLUDED.code, expires_at = EXCLUDED.expires_at, created_at = NOW()`,
+         DO UPDATE SET code = EXCLUDED.code, attempts = 0, expires_at = EXCLUDED.expires_at, created_at = NOW()`,
         [cleanEmail, type, code, new Date(expiresAt)]
       );
     } catch {
@@ -59,21 +84,19 @@ class EmailService {
   }
 
   /**
-   * Kiểm tra mã OTP (tuyệt đối không dùng mã mặc định cho ADMIN_2FA và BANK_CHANGE)
+   * Kiểm tra mã OTP còn hợp lệ hay không (KHÔNG xóa nếu khớp — dùng cho bước xác thực trung gian).
+   * Tự động hủy mã OTP sau MAX_OTP_ATTEMPTS (5) lần nhập sai liên tiếp để chống brute-force.
    */
-  public async verifyOtp(email: string, code: string, type: OtpKind): Promise<boolean> {
-    const isDevDefaultOtpAllowed =
-      process.env.NODE_ENV !== 'production' && type !== 'ADMIN_2FA' && type !== 'BANK_CHANGE';
-    if (isDevDefaultOtpAllowed && code === '123456') {
-      return true;
-    }
-
+  public async checkOtp(email: string, code: string, type: OtpKind): Promise<boolean> {
+    const cleanCode = code.trim();
     const cleanEmail = email.toLowerCase().trim();
     const key = `${type}:${cleanEmail}`;
 
     try {
-      const rows = await query<{ code: string; expires_at: Date }>(
-        `SELECT code, expires_at FROM otp_tokens WHERE email = $1 AND otp_type = $2 LIMIT 1`,
+      await this.ensureOtpTable();
+      const rows = await query<{ code: string; attempts: number; expires_at: Date }>(
+        `SELECT code, COALESCE(attempts, 0) AS attempts, expires_at
+         FROM otp_tokens WHERE email = $1 AND otp_type = $2 LIMIT 1`,
         [cleanEmail, type]
       );
       if (rows.length > 0) {
@@ -83,12 +106,20 @@ class EmailService {
           this.otpStore.delete(key);
           return false;
         }
-        if (row.code === code) {
-          await query(`DELETE FROM otp_tokens WHERE email = $1 AND otp_type = $2`, [cleanEmail, type]);
-          this.otpStore.delete(key);
-          return true;
+        if (!/^\d{6}$/.test(cleanCode) || row.code !== cleanCode) {
+          const nextAttempts = Number(row.attempts || 0) + 1;
+          if (nextAttempts >= MAX_OTP_ATTEMPTS) {
+            await query(`DELETE FROM otp_tokens WHERE email = $1 AND otp_type = $2`, [cleanEmail, type]);
+            this.otpStore.delete(key);
+          } else {
+            await query(
+              `UPDATE otp_tokens SET attempts = $3 WHERE email = $1 AND otp_type = $2`,
+              [cleanEmail, type, nextAttempts]
+            );
+          }
+          return false;
         }
-        return false;
+        return true;
       }
     } catch {
       // Fallback to in-memory otpStore when DB is offline
@@ -102,12 +133,34 @@ class EmailService {
       return false;
     }
 
-    if (record.code === code) {
-      this.otpStore.delete(key);
-      return true;
+    if (!/^\d{6}$/.test(cleanCode) || record.code !== cleanCode) {
+      record.attempts += 1;
+      if (record.attempts >= MAX_OTP_ATTEMPTS) {
+        this.otpStore.delete(key);
+      }
+      return false;
     }
 
-    return false;
+    return true;
+  }
+
+  /**
+   * Xác thực và tiêu thụ mã OTP (xóa ngay sau khi khớp, tuyệt đối không có mã bypass mặc định)
+   */
+  public async verifyOtp(email: string, code: string, type: OtpKind): Promise<boolean> {
+    if (!(await this.checkOtp(email, code, type))) {
+      return false;
+    }
+
+    const cleanEmail = email.toLowerCase().trim();
+    const key = `${type}:${cleanEmail}`;
+    this.otpStore.delete(key);
+    try {
+      await query(`DELETE FROM otp_tokens WHERE email = $1 AND otp_type = $2`, [cleanEmail, type]);
+    } catch {
+      // Ignore when DB is offline
+    }
+    return true;
   }
 
   /**
@@ -280,7 +333,7 @@ class EmailService {
 
     try {
       const info = await this.transporter.sendMail({
-        from: `"FitVision 3D" <${env.SMTP_USER || 'no-reply@fitvision3d.com'}>`,
+        from: env.EMAIL_FROM || `"FitVision 3D" <${env.SMTP_USER || 'no-reply@fitvision3d.com'}>`,
         to,
         subject,
         html,

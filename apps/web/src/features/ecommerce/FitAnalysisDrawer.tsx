@@ -18,8 +18,6 @@ import {
   Video,
   Camera,
   Ruler,
-  ShoppingCart,
-  ShoppingBag,
 } from 'lucide-react';
 import type { FashionProduct, UserBodyProfile, FitMatchResult, ProductVariant } from './types';
 import { MOCK_PRODUCTS } from './mockProducts';
@@ -435,8 +433,8 @@ export const FitAnalysisDrawer: React.FC<FitAnalysisDrawerProps> = ({
               </div>
             </div>
 
-            {/* 2. Match Score Card (strictly guarded by isAuthenticated && hasBodyProfile) */}
-            {isAuthenticated && hasBodyProfile ? (
+            {/* 2. Match Score Card (strictly guarded by hasBodyProfile to avoid leaking mock 172/96/78 data) */}
+            {hasBodyProfile ? (
               <div className="p-4 rounded-2xl bg-gradient-to-br from-emerald-500/10 via-emerald-500/5 to-white border border-emerald-500/25 shadow-2xs">
                 <div className="flex items-center justify-between mb-1.5">
                   <div className="flex items-center gap-2">
@@ -454,7 +452,7 @@ export const FitAnalysisDrawer: React.FC<FitAnalysisDrawerProps> = ({
                 </p>
               </div>
             ) : (
-              <div className="p-4 rounded-2xl bg-amber-50/90 border border-amber-300/80 space-y-1.5 shadow-2xs">
+              <div className="p-4 rounded-2xl bg-amber-50/90 border border-amber-300/80 space-y-2 shadow-2xs">
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-amber-950 text-xs flex items-center gap-1.5">
                     <Sparkles size={15} className="text-amber-600" />
@@ -542,7 +540,7 @@ export const FitAnalysisDrawer: React.FC<FitAnalysisDrawerProps> = ({
                 <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">
                   {sizeOptions.map((v) => {
                     const isSelected = v.size_label === selectedVariant.size_label;
-                    const isRecommended = isAuthenticated && hasBodyProfile && v.size_label === fitResult.recommended_size;
+                    const isRecommended = hasBodyProfile && v.size_label === fitResult.recommended_size;
                     const isOutOfStock = Number(v.stock ?? 0) <= 0;
                     return (
                       <button
@@ -962,9 +960,9 @@ export const FitAnalysisDrawer: React.FC<FitAnalysisDrawerProps> = ({
                   onAddToCart();
                   onClose();
                 }}
-                className="py-3 px-3.5 rounded-xl bg-blue-50 hover:bg-blue-100 disabled:opacity-50 disabled:cursor-not-allowed border border-blue-300 text-blue-900 font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer"
+                className="py-3 px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 disabled:opacity-50 disabled:cursor-not-allowed border border-slate-300 text-[#14171C] font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-all cursor-pointer"
               >
-                <ShoppingCart size={16} className="text-blue-700 shrink-0" />
+                <Plus size={15} />
                 <span>
                   {Number(selectedVariant.stock ?? 0) <= 0
                     ? t('fitDrawerW1.outOfStockShort')
@@ -982,9 +980,8 @@ export const FitAnalysisDrawer: React.FC<FitAnalysisDrawerProps> = ({
                   }
                   onClose();
                 }}
-                className="py-3 px-3.5 rounded-xl bg-[#14171C] hover:bg-blue-600 disabled:opacity-50 disabled:bg-slate-300 disabled:cursor-not-allowed active:scale-[0.98] text-white font-bold text-xs sm:text-sm shadow-md flex items-center justify-center gap-2 transition-all cursor-pointer"
+                className="py-3 px-3.5 rounded-xl bg-[#14171C] hover:bg-blue-600 disabled:opacity-50 disabled:bg-slate-300 disabled:cursor-not-allowed active:scale-[0.98] text-white font-bold text-xs sm:text-sm shadow-md flex items-center justify-center gap-1.5 transition-all cursor-pointer"
               >
-                <ShoppingBag size={15} className="shrink-0" />
                 <span>
                   {Number(selectedVariant.stock ?? 0) <= 0
                     ? t('fitDrawerW1.soldOut')

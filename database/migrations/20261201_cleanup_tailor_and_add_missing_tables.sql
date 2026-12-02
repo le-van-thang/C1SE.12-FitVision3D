@@ -12,10 +12,13 @@ CREATE TABLE IF NOT EXISTS auth.otp_tokens (
   email VARCHAR(255) NOT NULL,
   otp_type VARCHAR(30) NOT NULL,
   code VARCHAR(12) NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
   expires_at TIMESTAMPTZ NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   PRIMARY KEY (email, otp_type)
 );
+
+ALTER TABLE auth.otp_tokens ADD COLUMN IF NOT EXISTS attempts INTEGER NOT NULL DEFAULT 0;
 
 CREATE INDEX IF NOT EXISTS idx_otp_tokens_expires ON auth.otp_tokens (expires_at);
 

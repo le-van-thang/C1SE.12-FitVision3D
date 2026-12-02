@@ -2,7 +2,6 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ShoppingBag,
-  ShoppingCart,
   Sparkles,
   Camera,
   Scissors,
@@ -2455,20 +2454,19 @@ export const FashionStoreHome: React.FC = () => {
                     (v, idx, arr) => arr.findIndex((x) => x.color_hex === v.color_hex) === idx
                   );
 
-                  const isUserMeasured = Boolean(isAuthenticated && hasBodyProfile);
                   const activeSizeLabel =
                     selectedSizeByProduct[product.id] ||
-                    (isUserMeasured ? product.recommendedVariant.size_label : '');
+                    (isAuthenticated && hasBodyProfile
+                      ? product.recommendedVariant.size_label
+                      : sizeVariants[0]?.size_label);
 
                   const cardActiveVariant =
                     (activeColorHex &&
-                      activeSizeLabel &&
                       product.variants.find(
                         (v) => v.color_hex === activeColorHex && v.size_label === activeSizeLabel
                       )) ||
-                    (activeSizeLabel &&
-                      product.variants.find((v) => v.size_label === activeSizeLabel)) ||
-                    (isUserMeasured ? product.recommendedVariant : null) ||
+                    product.variants.find((v) => v.size_label === activeSizeLabel) ||
+                    product.recommendedVariant ||
                     product.variants[0];
 
                   return (
@@ -2634,10 +2632,10 @@ export const FashionStoreHome: React.FC = () => {
                           )}
                         </div>
 
-                        {/* Always-visible Size Picker: Suggested vs Manual Choice + Quick 3D Icons */}
+                        {/* Always-visible Size Picker: Suggested vs Manual Choice */}
                         {sizeVariants.length > 0 && (
-                          <div className="space-y-1.5">
-                            <div className="flex items-center justify-between text-[10px] gap-1">
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between text-[10px]">
                               <span className="font-bold text-slate-500 uppercase tracking-wider">
                                 {t('storefrontW1.pickSizeLabel')}
                               </span>
@@ -2649,8 +2647,8 @@ export const FashionStoreHome: React.FC = () => {
                             </div>
                             <div className="flex flex-wrap gap-1">
                               {sizeVariants.slice(0, 6).map((sv) => {
-                                const isChosen = Boolean(activeSizeLabel) && sv.size_label === activeSizeLabel;
-                                const isRec = isUserMeasured && sv.size_label === fit.recommended_size;
+                                const isChosen = sv.size_label === activeSizeLabel;
+                                const isRec = isAuthenticated && hasBodyProfile && sv.size_label === fit.recommended_size;
                                 return (
                                   <button
                                     key={sv.id}
