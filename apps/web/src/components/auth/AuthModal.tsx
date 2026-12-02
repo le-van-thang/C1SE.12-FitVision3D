@@ -423,7 +423,7 @@ export const AuthModal: React.FC = () => {
       setOtpCode('');
       setResetOtpUnlocked(false);
       setResendCooldown(60);
-      openVerifyEmail(email);
+      openVerifyEmail(res.email || email);
     } else {
       setErrorMessage(getLocalizedErrorMessage((res as any)?.errorCode, res.error));
       formPaneRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
@@ -822,7 +822,7 @@ export const AuthModal: React.FC = () => {
                         onClick={() => openVerifyEmail(email)}
                         className="text-blue-600 hover:text-blue-800 font-bold underline cursor-pointer bg-transparent border-0 p-0 text-xs"
                       >
-                        {t('authW1.clickToVerify')} (OTP: 123456)
+                        {t('authW1.clickToVerify')}
                       </button>
                     </div>
                   )}

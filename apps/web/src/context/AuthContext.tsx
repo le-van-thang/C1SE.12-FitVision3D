@@ -92,7 +92,7 @@ export interface AuthContextType {
     website_trap?: string,
     adminOtp?: string
   ) => Promise<{ success: boolean; error?: string; errorCode?: string; requiresAdmin2fa?: boolean; message?: string }>;
-  register: (payload: RegisterPayload) => Promise<{ success: boolean; error?: string; devOtp?: string; message?: string }>;
+  register: (payload: RegisterPayload) => Promise<{ success: boolean; error?: string; errorCode?: string; email?: string; devOtp?: string; message?: string }>;
   signOut: () => Promise<void>;
   verifyEmail: (email: string, otp: string) => Promise<{ success: boolean; error?: string; errorCode?: string; message?: string }>;
   forgotPassword: (email: string) => Promise<{ success: boolean; error?: string; errorCode?: string; message?: string; devOtp?: string }>;
@@ -494,6 +494,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         });
         return {
           success: true,
+          email: res.data?.email,
           message: res.data?.message || translate('authCtxW3.registerSuccessMsg'),
           devOtp: res.data?.devOtp,
         };

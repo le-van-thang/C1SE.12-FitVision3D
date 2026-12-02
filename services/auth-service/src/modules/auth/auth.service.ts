@@ -60,9 +60,16 @@ export const authService = {
     }
 
     // 3. Kiểm tra Trùng lặp Email (bao gồm biến thể dấu chấm / +alias của Gmail)
-    // Nếu tài khoản chưa kích hoạt OTP (PENDING_VERIFY), cho phép đăng ký lại & gửi mã OTP mới
-    const existing = await authRepository.findUserByEmailOrCanonical(dto.email);
-    if (existing && (existing.status !== 'PENDING_VERIFY' || existing.role !== 'USER')) {
+    // Chỉ cho phép đăng ký lại PENDING_VERIFY khi khớp chính xác email gốc (chặn ghi đè qua Gmail alias)
+    const normalizedInputEmail = dto.email.toLowerCase().trim();
+    const existing = await authRepository.findUserByEmailOrCanonical(normalizedInputEmail);
+    const isExactPendingUser = Boolean(
+      existing &&
+        existing.email.toLowerCase() === normalizedInputEmail &&
+        existing.status === 'PENDING_VERIFY' &&
+        existing.role === 'USER'
+    );
+    if (existing && !isExactPendingUser) {
       throw new AppError(
         409,
         ErrorCode.AUTH_EMAIL_ALREADY_EXISTS,
@@ -607,12 +614,18 @@ export const authService = {
   },
 
   /**
-   * Xác thực mã OTP Đặt Lại Mật Khẩu (Bước 2 — chỉ cho qua bước nhập mật khẩu mới khi OTP hợp lệ)
+   * Xác thực mã OTP Đặt Lại Mật Khẩu (Bước 2 — chỉ cho qua bước nhập mật khẩu mới khi OTP hợp lệ và tài khoản đủ điều kiện)
    */
   async verifyResetOtp(dto: VerifyResetOtpDtoType) {
     const cleanEmail = dto.email.toLowerCase().trim();
     const user = await authRepository.findUserByEmail(cleanEmail);
-    const validOtp = user ? emailService.checkOtp(cleanEmail, dto.otp, 'FORGOT') : false;
+    const isEligible = Boolean(
+      user &&
+        user.status !== 'PENDING_VERIFY' &&
+        user.status !== 'BANNED' &&
+        user.status !== 'LOCKED'
+    );
+    const validOtp = isEligible ? emailService.checkOtp(cleanEmail, dto.otp, 'FORGOT') : false;
 
     if (!validOtp) {
       throw new AppError(
@@ -629,12 +642,18 @@ export const authService = {
   },
 
   /**
-   * Đặt Lại Mật Khẩu (Reset Password - Xác thực OTP và lưu mật khẩu mới)
+   * Đặt Lại Mật Khẩu (Reset Password - Xác thực trạng thái tài khoản, OTP và lưu mật khẩu mới)
    */
   async resetPassword(dto: ResetPasswordDtoType) {
     const cleanEmail = dto.email.toLowerCase().trim();
     const user = await authRepository.findUserByEmail(cleanEmail);
-    if (!user) {
+    const isEligible = Boolean(
+      user &&
+        user.status !== 'PENDING_VERIFY' &&
+        user.status !== 'BANNED' &&
+        user.status !== 'LOCKED'
+    );
+    if (!user || !isEligible) {
       throw new AppError(
         400,
         ErrorCode.AUTH_OTP_INVALID,
