@@ -95,8 +95,26 @@ jobs:
           path: playwright-report/
           retention-days: 7
 
-  python-and-qa-bug-audit:
-    name: Python Sizing Tests & QA Bug Audit (Advisory)
+  python-sizing-stable:
+    name: Python Sizing Core Tests (TC-PY-01..02)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install pytest
+        run: pip install pytest
+
+      - name: Run Stable Python Sizing Tests (TC-PY-01..02)
+        run: pytest tests/python/test_ai_worker_sizing.py -v -k "test_tc_py_01 or test_tc_py_02"
+
+  qa-known-bugs-audit:
+    name: QA Known Bugs Audit (7 Open Defects)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -119,23 +137,24 @@ jobs:
       - name: Install Node dependencies for QA Audit
         run: npm ci --no-audit --no-fund
 
-      - name: Run Python AI Worker Sizing & Security Tests (Advisory)
-        id: py_test
-        continue-on-error: true
-        run: pytest tests/python/test_ai_worker_sizing.py -v
-
-      - name: Run QA Known Bugs Audit (Advisory)
-        id: qa_audit
-        continue-on-error: true
-        run: node --experimental-strip-types --test tests/qa-audit/known-bugs-audit.test.mjs
-
-      - name: Write Advisory Summary
-        if: always()
+      - name: Run Open Known-Bug Tests (Fails Red until all 7 bugs are fixed)
         run: |
+          set +e
+          pytest tests/python/test_ai_worker_sizing.py -v -k "test_tc_py_03 or test_tc_py_04 or test_tc_py_05 or test_tc_py_06"
+          PY_EXIT=$?
+          node --experimental-strip-types --test tests/qa-audit/known-bugs-audit.test.mjs
+          QA_EXIT=$?
+          set -e
+
           {
-            echo "### Python Sizing & QA Known-Bug Audit (Advisory)"
-            echo "- Python Sizing & Worker Security (\`pytest tests/python/test_ai_worker_sizing.py\`): \`${{ steps.py_test.outcome }}\`"
-            echo "- QA Known-Bugs Audit (\`tests/qa-audit/known-bugs-audit.test.mjs\`): \`${{ steps.qa_audit.outcome }}\`"
+            echo "### QA Known Bugs Audit (7 Open Defects)"
+            echo "- Python AI Worker Bugs (\`TC-PY-03..06\`): exit \`$PY_EXIT\`"
+            echo "- Codebase QA Audit (\`TC-BUG-01..03\`): exit \`$QA_EXIT\`"
             echo ""
-            echo "Tracks the 7 open known defects (\`TC-BUG-01..03\`, \`TC-PY-03..06\`) until fixed."
+            echo "Job turns green automatically once all 7 defects are resolved."
           } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$PY_EXIT" -ne 0 ] || [ "$QA_EXIT" -ne 0 ]; then
+            echo "::error::Open defects detected (TC-PY-03..06 exit=$PY_EXIT, TC-BUG-01..03 exit=$QA_EXIT). Check test logs above."
+            exit 1
+          fi
