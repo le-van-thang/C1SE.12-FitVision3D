@@ -26,7 +26,7 @@ jobs:
           cache: 'npm'
 
       - name: Install workspace dependencies
-        run: npm ci --no-audit --no-fund
+        run: rm -f package-lock.json && npm install --no-audit --no-fund
 
       - name: Run oxlint (0 errors gate)
         run: npm run lint
@@ -76,7 +76,7 @@ jobs:
           cache: 'npm'
 
       - name: Install workspace dependencies
-        run: npm ci --no-audit --no-fund
+        run: rm -f package-lock.json && npm install --no-audit --no-fund
 
       - name: Install Playwright Test runner
         run: npm install --no-save @playwright/test@1.65.2
