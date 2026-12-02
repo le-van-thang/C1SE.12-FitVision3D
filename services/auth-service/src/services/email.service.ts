@@ -8,7 +8,10 @@ interface OtpRecord {
   code: string;
   expiresAt: number;
   type: OtpKind;
+  attempts: number;
 }
+
+const MAX_OTP_ATTEMPTS = 5;
 
 class EmailService {
   private transporter: Transporter | null = null;
@@ -23,9 +26,13 @@ class EmailService {
     const pass = env.SMTP_PASS || process.env.SMTP_PASS;
 
     if (user && pass) {
+      // Luôn bắt buộc xác thực chứng chỉ TLS ở môi trường production
+      const rejectUnauthorized =
+        env.isProduction || process.env.SMTP_TLS_REJECT_UNAUTHORIZED !== 'false';
       this.transporter = nodemailer.createTransport({
         service: 'gmail',
         auth: { user, pass },
+        ...(rejectUnauthorized ? {} : { tls: { rejectUnauthorized: false } }),
       });
       console.log(`📧 [EmailService] Initialized Gmail SMTP for: ${user}`);
     } else {
@@ -34,24 +41,20 @@ class EmailService {
   }
 
   /**
-   * Lưu mã OTP vào bộ nhớ tạm thời (mặc định 15 phút, hỗ trợ tùy chỉnh TTL)
+   * Lưu mã OTP vào bộ nhớ tạm thời (mặc định 15 phút, tối đa 5 lần nhập sai)
    */
   public saveOtp(email: string, code: string, type: OtpKind, ttlMs = 15 * 60 * 1000) {
     const key = `${type}:${email.toLowerCase().trim()}`;
     const expiresAt = Date.now() + ttlMs;
-    this.otpStore.set(key, { code, expiresAt, type });
+    this.otpStore.set(key, { code, expiresAt, type, attempts: 0 });
   }
 
   /**
-   * Kiểm tra mã OTP (tuyệt đối không dùng mã mặc định cho ADMIN_2FA và BANK_CHANGE)
+   * Kiểm tra mã OTP còn hợp lệ hay không (KHÔNG xóa nếu khớp — dùng cho bước xác thực trung gian).
+   * Tự động hủy mã OTP sau MAX_OTP_ATTEMPTS (5) lần nhập sai liên tiếp để chống brute-force.
    */
-  public verifyOtp(email: string, code: string, type: OtpKind): boolean {
-    const isDevDefaultOtpAllowed =
-      process.env.NODE_ENV !== 'production' && type !== 'ADMIN_2FA' && type !== 'BANK_CHANGE';
-    if (isDevDefaultOtpAllowed && code === '123456') {
-      return true;
-    }
-
+  public checkOtp(email: string, code: string, type: OtpKind): boolean {
+    const cleanCode = code.trim();
     const key = `${type}:${email.toLowerCase().trim()}`;
     const record = this.otpStore.get(key);
     if (!record) return false;
@@ -61,12 +64,28 @@ class EmailService {
       return false;
     }
 
-    if (record.code === code) {
-      this.otpStore.delete(key);
-      return true;
+    if (!/^\d{6}$/.test(cleanCode) || record.code !== cleanCode) {
+      record.attempts += 1;
+      if (record.attempts >= MAX_OTP_ATTEMPTS) {
+        this.otpStore.delete(key);
+      }
+      return false;
     }
 
-    return false;
+    return true;
+  }
+
+  /**
+   * Xác thực và tiêu thụ mã OTP (xóa ngay sau khi khớp, tuyệt đối không có mã bypass mặc định)
+   */
+  public verifyOtp(email: string, code: string, type: OtpKind): boolean {
+    if (!this.checkOtp(email, code, type)) {
+      return false;
+    }
+
+    const key = `${type}:${email.toLowerCase().trim()}`;
+    this.otpStore.delete(key);
+    return true;
   }
 
   /**
@@ -239,7 +258,7 @@ class EmailService {
 
     try {
       const info = await this.transporter.sendMail({
-        from: `"FitVision 3D" <${env.SMTP_USER || 'no-reply@fitvision3d.com'}>`,
+        from: env.EMAIL_FROM || `"FitVision 3D" <${env.SMTP_USER || 'no-reply@fitvision3d.com'}>`,
         to,
         subject,
         html,

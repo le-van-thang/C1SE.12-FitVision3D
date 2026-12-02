@@ -7,6 +7,7 @@ import {
   VerifyEmailDto,
   ResendVerificationDto,
   ForgotPasswordDto,
+  VerifyResetOtpDto,
   ResetPasswordDto,
   GoogleAuthDto,
   ChangePasswordDto,
@@ -177,7 +178,8 @@ export const authController = {
     try {
       const userId = req.user!.sub;
       const validatedData = ChangePasswordDto.parse(req.body);
-      const result = await authService.changePassword(userId, validatedData);
+      const currentRefreshToken = req.cookies?.refreshToken as string | undefined;
+      const result = await authService.changePassword(userId, validatedData, currentRefreshToken);
       sendSuccess(res, result, 200);
     } catch (error) {
       next(error);
@@ -211,6 +213,19 @@ export const authController = {
     try {
       const validatedData = ForgotPasswordDto.parse(req.body);
       const result = await authService.forgotPassword(validatedData.email);
+      sendSuccess(res, result, 200);
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  /**
+   * POST /api/v1/auth/verify-reset-otp
+   */
+  async verifyResetOtp(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const validatedData = VerifyResetOtpDto.parse(req.body);
+      const result = await authService.verifyResetOtp(validatedData);
       sendSuccess(res, result, 200);
     } catch (error) {
       next(error);
