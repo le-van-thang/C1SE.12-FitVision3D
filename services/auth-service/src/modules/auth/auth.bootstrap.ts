@@ -48,6 +48,18 @@ export async function ensureAuthSchema(): Promise<void> {
           ip_address_hash VARCHAR(64) NOT NULL DEFAULT '0',
           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
+
+        CREATE TABLE IF NOT EXISTS auth_security_settings (
+          id VARCHAR(40) PRIMARY KEY DEFAULT 'default',
+          admin_2fa_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+          max_failed_login_attempts INTEGER NOT NULL DEFAULT 5,
+          lockout_duration_minutes INTEGER NOT NULL DEFAULT 15,
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+
+        INSERT INTO auth_security_settings (id, admin_2fa_enabled, max_failed_login_attempts, lockout_duration_minutes)
+        VALUES ('default', FALSE, 5, 15)
+        ON CONFLICT (id) DO NOTHING;
       `);
     } catch (err: any) {
       console.warn('[auth-service] Schema bootstrap notice:', err?.message || err);

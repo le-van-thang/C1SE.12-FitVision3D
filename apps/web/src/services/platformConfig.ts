@@ -22,6 +22,19 @@ export interface PlatformConfig {
   hiddenProductIds: string[];
   priceOverrides: Record<string, number>;
   vouchers: PlatformVoucher[];
+  standardShippingFeeVnd: number;
+  freeshipThresholdVnd: number;
+  returnWindowDays: number;
+  shopMaxProductsQuota: number;
+  tierSilverMinSpend: number;
+  tierGoldMinSpend: number;
+  tierVipMinSpend: number;
+  paypalVndRate: number;
+  paypalPlatformFeeRate: number;
+  paypalHoldDays: number;
+  maintenanceMode: boolean;
+  maintenanceMessageVi: string;
+  maintenanceMessageEn: string;
 }
 
 const STORAGE_KEY = 'fv3d_platform_config_v1';
@@ -45,6 +58,21 @@ export const DEFAULT_PLATFORM_CONFIG: PlatformConfig = {
   heroHighlightVi: 'Chuẩn Xác',
   hiddenProductIds: [],
   priceOverrides: {},
+  standardShippingFeeVnd: 30_000,
+  freeshipThresholdVnd: 1_000_000,
+  returnWindowDays: 14,
+  shopMaxProductsQuota: 50,
+  tierSilverMinSpend: 2_000_000,
+  tierGoldMinSpend: 5_000_000,
+  tierVipMinSpend: 15_000_000,
+  paypalVndRate: 25_400,
+  paypalPlatformFeeRate: 0.05,
+  paypalHoldDays: 0,
+  maintenanceMode: false,
+  maintenanceMessageVi:
+    'Hệ thống FitVision 3D đang nâng cấp định kỳ để phục vụ bạn tốt hơn. Vui lòng quay lại sau ít phút!',
+  maintenanceMessageEn:
+    'FitVision 3D is undergoing scheduled maintenance. Please check back in a few minutes!',
   vouchers: [
     {
       code: 'FITVISION50',
@@ -224,6 +252,52 @@ export async function syncPlatformConfigFromBackend(
     hiddenProductIds,
     priceOverrides,
     vouchers: mappedVouchers.length > 0 ? mappedVouchers : DEFAULT_PLATFORM_CONFIG.vouchers,
+    standardShippingFeeVnd:
+      settings?.standard_shipping_fee_vnd !== undefined
+        ? Number(settings.standard_shipping_fee_vnd)
+        : DEFAULT_PLATFORM_CONFIG.standardShippingFeeVnd,
+    freeshipThresholdVnd:
+      settings?.freeship_threshold_vnd !== undefined
+        ? Number(settings.freeship_threshold_vnd)
+        : DEFAULT_PLATFORM_CONFIG.freeshipThresholdVnd,
+    returnWindowDays:
+      settings?.return_window_days !== undefined
+        ? Number(settings.return_window_days)
+        : DEFAULT_PLATFORM_CONFIG.returnWindowDays,
+    shopMaxProductsQuota:
+      settings?.shop_max_products_quota !== undefined
+        ? Number(settings.shop_max_products_quota)
+        : DEFAULT_PLATFORM_CONFIG.shopMaxProductsQuota,
+    tierSilverMinSpend:
+      settings?.tier_silver_min_spend !== undefined
+        ? Number(settings.tier_silver_min_spend)
+        : DEFAULT_PLATFORM_CONFIG.tierSilverMinSpend,
+    tierGoldMinSpend:
+      settings?.tier_gold_min_spend !== undefined
+        ? Number(settings.tier_gold_min_spend)
+        : DEFAULT_PLATFORM_CONFIG.tierGoldMinSpend,
+    tierVipMinSpend:
+      settings?.tier_vip_min_spend !== undefined
+        ? Number(settings.tier_vip_min_spend)
+        : DEFAULT_PLATFORM_CONFIG.tierVipMinSpend,
+    paypalVndRate:
+      settings?.paypal_vnd_rate !== undefined
+        ? Number(settings.paypal_vnd_rate)
+        : DEFAULT_PLATFORM_CONFIG.paypalVndRate,
+    paypalPlatformFeeRate:
+      settings?.paypal_platform_fee_rate !== undefined
+        ? Number(settings.paypal_platform_fee_rate)
+        : DEFAULT_PLATFORM_CONFIG.paypalPlatformFeeRate,
+    paypalHoldDays:
+      settings?.paypal_hold_days !== undefined
+        ? Number(settings.paypal_hold_days)
+        : DEFAULT_PLATFORM_CONFIG.paypalHoldDays,
+    maintenanceMode:
+      settings?.maintenance_mode !== undefined
+        ? Boolean(settings.maintenance_mode)
+        : DEFAULT_PLATFORM_CONFIG.maintenanceMode,
+    maintenanceMessageVi: settings?.maintenance_message_vi || DEFAULT_PLATFORM_CONFIG.maintenanceMessageVi,
+    maintenanceMessageEn: settings?.maintenance_message_en || DEFAULT_PLATFORM_CONFIG.maintenanceMessageEn,
   };
 
   savePlatformConfig(merged);

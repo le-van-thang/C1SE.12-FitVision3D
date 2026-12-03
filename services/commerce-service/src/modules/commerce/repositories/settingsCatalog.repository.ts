@@ -19,10 +19,124 @@ export const settingsCatalogRepository = {
     await ensureCommerceTablesAndSeed();
     const rows = await query(
       `SELECT id, marquee_enabled, marquee_items_vi, marquee_items_en,
-              hero_badge_vi, hero_title_vi, hero_highlight_vi, updated_at
+              hero_badge_vi, hero_title_vi, hero_highlight_vi,
+              COALESCE(standard_shipping_fee_vnd, 30000) AS standard_shipping_fee_vnd,
+              COALESCE(freeship_threshold_vnd, 1000000) AS freeship_threshold_vnd,
+              COALESCE(return_window_days, 14) AS return_window_days,
+              COALESCE(shop_max_products_quota, 50) AS shop_max_products_quota,
+              COALESCE(tier_silver_min_spend, 2000000)::bigint AS tier_silver_min_spend,
+              COALESCE(tier_gold_min_spend, 5000000)::bigint AS tier_gold_min_spend,
+              COALESCE(tier_vip_min_spend, 15000000)::bigint AS tier_vip_min_spend,
+              COALESCE(paypal_vnd_rate, 25400) AS paypal_vnd_rate,
+              COALESCE(paypal_platform_fee_rate, 0.05)::float AS paypal_platform_fee_rate,
+              COALESCE(paypal_hold_days, 0) AS paypal_hold_days,
+              COALESCE(maintenance_mode, FALSE) AS maintenance_mode,
+              COALESCE(maintenance_message_vi, 'Hệ thống FitVision 3D đang nâng cấp định kỳ để phục vụ bạn tốt hơn. Vui lòng quay lại sau ít phút!') AS maintenance_message_vi,
+              COALESCE(maintenance_message_en, 'FitVision 3D is undergoing scheduled maintenance. Please check back in a few minutes!') AS maintenance_message_en,
+              updated_at
        FROM platform_settings WHERE id = 'default' LIMIT 1`
     );
     return rows[0] || null;
+  },
+
+  async saveSystemSettings(input: {
+    standardShippingFeeVnd: number;
+    freeshipThresholdVnd: number;
+    returnWindowDays: number;
+    shopMaxProductsQuota: number;
+    tierSilverMinSpend: number;
+    tierGoldMinSpend: number;
+    tierVipMinSpend: number;
+    paypalVndRate: number;
+    paypalPlatformFeeRate: number;
+    paypalHoldDays: number;
+    maintenanceMode: boolean;
+    maintenanceMessageVi: string;
+    maintenanceMessageEn: string;
+  }) {
+    await ensureCommerceTablesAndSeed();
+    const fee = Math.round(Number(input.standardShippingFeeVnd));
+    const freeship = Math.round(Number(input.freeshipThresholdVnd));
+    const returnDays = Math.round(Number(input.returnWindowDays));
+    const quota = Math.round(Number(input.shopMaxProductsQuota));
+    const silver = Math.round(Number(input.tierSilverMinSpend));
+    const gold = Math.round(Number(input.tierGoldMinSpend));
+    const vip = Math.round(Number(input.tierVipMinSpend));
+    const paypalRate = Math.round(Number(input.paypalVndRate));
+    const paypalFeeRate = Number(input.paypalPlatformFeeRate);
+    const paypalHoldDays = Math.round(Number(input.paypalHoldDays));
+
+    if (!Number.isFinite(fee) || fee < 0 || fee > 500_000) {
+      throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Phí giao hàng tiêu chuẩn phải từ 0₫ đến 500.000₫.');
+    }
+    if (!Number.isFinite(freeship) || freeship < 0 || freeship > 50_000_000) {
+      throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Ngưỡng miễn phí vận chuyển không hợp lệ.');
+    }
+    if (!Number.isFinite(returnDays) || returnDays < 1 || returnDays > 90) {
+      throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Thời hạn đổi trả phải từ 1 đến 90 ngày.');
+    }
+    if (!Number.isFinite(quota) || quota < 1 || quota > 1000) {
+      throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Hạn mức sản phẩm mỗi Shop phải từ 1 đến 1.000.');
+    }
+    if (!Number.isFinite(silver) || !Number.isFinite(gold) || !Number.isFinite(vip) || silver < 0 || gold <= silver || vip <= gold) {
+      throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Ngưỡng chi tiêu Hội viên phải tăng dần: Bạc < Vàng < VIP.');
+    }
+    if (!Number.isFinite(paypalRate) || paypalRate < 15_000 || paypalRate > 40_000) {
+      throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Tỷ giá PayPal phải nằm trong khoảng 15.000 – 40.000 ₫/USD.');
+    }
+    if (!Number.isFinite(paypalFeeRate) || paypalFeeRate < 0 || paypalFeeRate > 0.3) {
+      throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Tỷ lệ hoa hồng sàn PayPal phải từ 0% đến 30%.');
+    }
+    if (!Number.isFinite(paypalHoldDays) || paypalHoldDays < 0 || paypalHoldDays > 30) {
+      throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Số ngày tạm giữ ký quỹ PayPal phải từ 0 đến 30 ngày.');
+    }
+
+    const msgVi =
+      String(input.maintenanceMessageVi || '').trim().slice(0, 500) ||
+      'Hệ thống FitVision 3D đang nâng cấp định kỳ để phục vụ bạn tốt hơn. Vui lòng quay lại sau ít phút!';
+    const msgEn =
+      String(input.maintenanceMessageEn || '').trim().slice(0, 500) ||
+      'FitVision 3D is undergoing scheduled maintenance. Please check back in a few minutes!';
+
+    await query(
+      `INSERT INTO platform_settings (id) VALUES ('default') ON CONFLICT (id) DO NOTHING`
+    );
+
+    const rows = await query(
+      `UPDATE platform_settings SET
+         standard_shipping_fee_vnd = $1,
+         freeship_threshold_vnd = $2,
+         return_window_days = $3,
+         shop_max_products_quota = $4,
+         tier_silver_min_spend = $5,
+         tier_gold_min_spend = $6,
+         tier_vip_min_spend = $7,
+         paypal_vnd_rate = $8,
+         paypal_platform_fee_rate = $9,
+         paypal_hold_days = $10,
+         maintenance_mode = $11,
+         maintenance_message_vi = $12,
+         maintenance_message_en = $13,
+         updated_at = NOW()
+       WHERE id = 'default'
+       RETURNING *`,
+      [
+        fee,
+        freeship,
+        returnDays,
+        quota,
+        silver,
+        gold,
+        vip,
+        paypalRate,
+        Number(paypalFeeRate.toFixed(4)),
+        paypalHoldDays,
+        Boolean(input.maintenanceMode),
+        msgVi,
+        msgEn,
+      ]
+    );
+    return rows[0];
   },
 
   async saveSettings(input: {
@@ -197,8 +311,10 @@ export const settingsCatalogRepository = {
       'SELECT COUNT(*)::text AS cnt FROM products WHERE shop_id = $1',
       [shop.id]
     );
-    if (parseInt(quotaRows[0]?.cnt || '0', 10) >= SHOP_MAX_PRODUCTS_QUOTA) {
-      throw new Error(`Hạn mức tối đa mỗi Shop là ${SHOP_MAX_PRODUCTS_QUOTA} sản phẩm để đảm bảo chất lượng sàn.`);
+    const platformSettings = await settingsCatalogRepository.getSettings();
+    const maxQuota = Math.max(1, Number(platformSettings?.shop_max_products_quota ?? SHOP_MAX_PRODUCTS_QUOTA));
+    if (parseInt(quotaRows[0]?.cnt || '0', 10) >= maxQuota) {
+      throw new Error(`Hạn mức tối đa mỗi Shop là ${maxQuota} sản phẩm để đảm bảo chất lượng sàn.`);
     }
 
     const category = ['shirt', 'polo', 'pants', 'dress', 'blazer'].includes(payload.category)

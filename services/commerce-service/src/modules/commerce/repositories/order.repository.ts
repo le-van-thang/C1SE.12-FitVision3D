@@ -269,11 +269,26 @@ export const orderRepository = {
       );
     }
 
+    const settingsRes = await client
+      .query(
+        `SELECT COALESCE(standard_shipping_fee_vnd, 30000) AS standard_shipping_fee_vnd,
+                COALESCE(freeship_threshold_vnd, 1000000) AS freeship_threshold_vnd
+         FROM platform_settings WHERE id = 'default' LIMIT 1`
+      )
+      .catch(() => ({ rows: [] as any[] }));
+    const shipPolicy = settingsRes.rows[0];
+
     const computedShippingFee = computeSubOrderShippingFee(
       computedSubtotal,
       wallet.tierId,
       cleanCoupon,
-      Boolean(cleanCoupon)
+      Boolean(cleanCoupon),
+      shipPolicy
+        ? {
+            standardShippingFeeVnd: Number(shipPolicy.standard_shipping_fee_vnd),
+            freeshipThresholdVnd: Number(shipPolicy.freeship_threshold_vnd),
+          }
+        : undefined
     );
     const computedTotal = Math.max(0, computedSubtotal - computedDiscount + computedShippingFee);
 
@@ -411,8 +426,17 @@ export const orderRepository = {
 
     const groups = Array.from(groupedMap.values());
     const paymentGroupId = `FV3DPAY-${Date.now().toString().slice(-6)}${Math.floor(10 + Math.random() * 89)}`;
-    const exchangeRateVnd = env.PAYPAL_VND_RATE;
-    const platformFeeRate = env.PAYPAL_PLATFORM_FEE_RATE;
+    const ppSettingsRows = await query<{ paypal_vnd_rate: number; paypal_platform_fee_rate: number }>(
+      `SELECT COALESCE(paypal_vnd_rate, $1) AS paypal_vnd_rate,
+              COALESCE(paypal_platform_fee_rate, $2)::float AS paypal_platform_fee_rate
+       FROM platform_settings WHERE id = 'default' LIMIT 1`,
+      [env.PAYPAL_VND_RATE, env.PAYPAL_PLATFORM_FEE_RATE]
+    ).catch(() => [] as Array<{ paypal_vnd_rate: number; paypal_platform_fee_rate: number }>);
+    const exchangeRateVnd = Number(ppSettingsRows[0]?.paypal_vnd_rate || env.PAYPAL_VND_RATE);
+    const platformFeeRate =
+      ppSettingsRows[0]?.paypal_platform_fee_rate !== undefined
+        ? Number(ppSettingsRows[0].paypal_platform_fee_rate)
+        : env.PAYPAL_PLATFORM_FEE_RATE;
     const estDelivery =
       input.estimatedDelivery ||
       new Date(Date.now() + 5 * 86_400_000).toLocaleDateString('vi-VN');

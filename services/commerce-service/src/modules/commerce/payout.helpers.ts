@@ -172,17 +172,26 @@ export function computeSubOrderShippingFee(
   subtotalVnd: number,
   tierId?: string | null,
   appliedCouponCode?: string | null,
-  isCouponEligibleSubOrder = true
+  isCouponEligibleSubOrder = true,
+  policy?: { standardShippingFeeVnd?: number; freeshipThresholdVnd?: number }
 ): number {
   const safeSubtotal = Math.max(0, Math.round(Number(subtotalVnd) || 0));
   const cleanTier = String(tierId || '').trim().toLowerCase();
   const cleanCoupon = String(appliedCouponCode || '').trim().toUpperCase();
+  const threshold =
+    policy?.freeshipThresholdVnd !== undefined && Number.isFinite(Number(policy.freeshipThresholdVnd))
+      ? Math.max(0, Math.round(Number(policy.freeshipThresholdVnd)))
+      : FREESHIP_THRESHOLD_VND;
+  const standardFee =
+    policy?.standardShippingFeeVnd !== undefined && Number.isFinite(Number(policy.standardShippingFeeVnd))
+      ? Math.max(0, Math.round(Number(policy.standardShippingFeeVnd)))
+      : STANDARD_SHIPPING_FEE_VND;
   const isFreeShipping =
-    safeSubtotal >= FREESHIP_THRESHOLD_VND ||
+    safeSubtotal >= threshold ||
     cleanTier === 'gold' ||
     cleanTier === 'vip' ||
     (isCouponEligibleSubOrder && cleanCoupon === 'FREESHIP3D');
-  return isFreeShipping ? 0 : STANDARD_SHIPPING_FEE_VND;
+  return isFreeShipping ? 0 : standardFee;
 }
 
 export function calculateCouponDiscount(

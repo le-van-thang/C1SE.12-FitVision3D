@@ -11,6 +11,22 @@ import {
   resolvePayPalPayoutItemOutcome,
 } from './commerce.shared.js';
 import { shopRepository } from './shop.repository.js';
+import { settingsCatalogRepository } from './settingsCatalog.repository.js';
+
+async function getDynamicPayPalPolicy() {
+  const settings = await settingsCatalogRepository.getSettings().catch(() => null);
+  return {
+    vndRate: settings?.paypal_vnd_rate ? Number(settings.paypal_vnd_rate) : env.PAYPAL_VND_RATE,
+    platformFeeRate:
+      settings?.paypal_platform_fee_rate !== undefined && settings?.paypal_platform_fee_rate !== null
+        ? Number(settings.paypal_platform_fee_rate)
+        : env.PAYPAL_PLATFORM_FEE_RATE,
+    holdDays:
+      settings?.paypal_hold_days !== undefined && settings?.paypal_hold_days !== null
+        ? Number(settings.paypal_hold_days)
+        : env.PAYPAL_HOLD_DAYS,
+  };
+}
 
 export const payoutRepository = {
   async getShopPayoutLedger(userId: string) {
@@ -48,9 +64,10 @@ export const payoutRepository = {
     let totalPlatformFeeVnd = 0;
     let totalPaypalFeeVnd = 0;
 
+    const ppPolicy = await getDynamicPayPalPolicy();
     const orderLedgers = orders.map((ord) => {
-      const bd = computeOrderPayoutBreakdown(ord);
-      const elig = evaluateOrderPayoutEligibility(ord, shop, env.PAYPAL_HOLD_DAYS);
+      const bd = computeOrderPayoutBreakdown(ord, ppPolicy.vndRate, ppPolicy.platformFeeRate);
+      const elig = evaluateOrderPayoutEligibility(ord, shop, ppPolicy.holdDays);
       totalPlatformFeeVnd += bd.platformFeeVnd;
       totalPaypalFeeVnd += bd.paypalFeeVnd;
 
@@ -97,9 +114,9 @@ export const payoutRepository = {
         paypalPayoutEmail: shop.paypal_payout_email || null,
       },
       policy: {
-        exchangeRateVnd: env.PAYPAL_VND_RATE,
-        platformFeeRate: env.PAYPAL_PLATFORM_FEE_RATE,
-        holdDays: env.PAYPAL_HOLD_DAYS,
+        exchangeRateVnd: ppPolicy.vndRate,
+        platformFeeRate: ppPolicy.platformFeeRate,
+        holdDays: ppPolicy.holdDays,
         mode: env.PAYPAL_MODE,
       },
       summary: {
@@ -152,6 +169,7 @@ export const payoutRepository = {
       }
     >();
 
+    const adminPpPolicy = await getDynamicPayPalPolicy();
     for (const s of shops) {
       shopBuckets.set(String(s.id), {
         shop: s,
@@ -186,8 +204,8 @@ export const payoutRepository = {
 
       if (!matchedShop) continue;
       const bucket = shopBuckets.get(String(matchedShop.id))!;
-      const bd = computeOrderPayoutBreakdown(ord);
-      const elig = evaluateOrderPayoutEligibility(ord, matchedShop, env.PAYPAL_HOLD_DAYS);
+      const bd = computeOrderPayoutBreakdown(ord, adminPpPolicy.vndRate, adminPpPolicy.platformFeeRate);
+      const elig = evaluateOrderPayoutEligibility(ord, matchedShop, adminPpPolicy.holdDays);
 
       bucket.platformCommissionVnd += bd.platformFeeVnd;
       totalPlatformCommissionVnd += bd.platformFeeVnd;
@@ -275,6 +293,7 @@ export const payoutRepository = {
     });
 
     const allOrderIds = batchItems.flatMap((x) => x.orderIds);
+    const disbursePpPolicy = await getDynamicPayPalPolicy();
     const lockedEntries: Array<{ entry: (typeof batchItems)[number]; payoutRow: any }> = [];
 
     const client = await pool.connect();
@@ -333,8 +352,8 @@ export const payoutRepository = {
             b.shop.shop_name,
             entry.item.receiverEmail,
             JSON.stringify(entry.orderIds),
-            env.PAYPAL_VND_RATE,
-            env.PAYPAL_PLATFORM_FEE_RATE,
+            disbursePpPolicy.vndRate,
+            disbursePpPolicy.platformFeeRate,
             entry.grossVnd,
             entry.paypalFeeVnd,
             entry.platformFeeVnd,

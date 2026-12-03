@@ -27,6 +27,19 @@ export interface DbPlatformSettings {
   hero_badge_vi: string;
   hero_title_vi: string;
   hero_highlight_vi: string;
+  standard_shipping_fee_vnd?: number;
+  freeship_threshold_vnd?: number;
+  return_window_days?: number;
+  shop_max_products_quota?: number;
+  tier_silver_min_spend?: number;
+  tier_gold_min_spend?: number;
+  tier_vip_min_spend?: number;
+  paypal_vnd_rate?: number;
+  paypal_platform_fee_rate?: number;
+  paypal_hold_days?: number;
+  maintenance_mode?: boolean;
+  maintenance_message_vi?: string;
+  maintenance_message_en?: string;
 }
 
 export interface DbVoucher {
@@ -361,6 +374,30 @@ export const commerceApi = {
     });
   },
 
+  getSystemSettings() {
+    return commerceRequest<DbPlatformSettings>('/admin/system-settings');
+  },
+
+  saveSystemSettings(payload: {
+    standardShippingFeeVnd: number;
+    freeshipThresholdVnd: number;
+    returnWindowDays: number;
+    shopMaxProductsQuota: number;
+    tierSilverMinSpend: number;
+    tierGoldMinSpend: number;
+    tierVipMinSpend: number;
+    paypalVndRate: number;
+    paypalPlatformFeeRate: number;
+    paypalHoldDays: number;
+    maintenanceMode: boolean;
+    maintenanceMessageVi: string;
+    maintenanceMessageEn: string;
+  }) {
+    return commerceRequest<DbPlatformSettings>('/admin/system-settings', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
   createVoucher(payload: {
     code: string;
     discountType: 'fixed' | 'percent';

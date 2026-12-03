@@ -1,6 +1,7 @@
 import { query } from '../../../config/database.js';
 import { ensureCommerceTablesAndSeed } from '../commerce.bootstrap.js';
 import { MembershipTierId, OFFER_COST_MAP, computeTierFromSpend } from './commerce.shared.js';
+import { settingsCatalogRepository } from './settingsCatalog.repository.js';
 
 export const membershipRepository = {
   async ensureMembershipRow(userId: string) {
@@ -36,7 +37,12 @@ export const membershipRepository = {
       [userId]
     );
     const totalSpend = parseInt(spendRows[0]?.total_spend || '0', 10);
-    const tierId = computeTierFromSpend(totalSpend);
+    const settings = await settingsCatalogRepository.getSettings().catch(() => null);
+    const tierId = computeTierFromSpend(totalSpend, {
+      silver: settings ? Number(settings.tier_silver_min_spend) : undefined,
+      gold: settings ? Number(settings.tier_gold_min_spend) : undefined,
+      vip: settings ? Number(settings.tier_vip_min_spend) : undefined,
+    });
 
     const updated = await query(
       `UPDATE user_memberships
