@@ -175,6 +175,28 @@ export const settingsCatalogRepository = {
     const hasExpiresAt = patch.expires_at !== undefined;
     const hasMaxDiscount = patch.max_discount_amount !== undefined;
     const hasUsageLimit = patch.usage_limit !== undefined;
+
+    if (hasStartsAt || hasExpiresAt) {
+      const existingRows = await query<{ starts_at: string | null; expires_at: string | null }>(
+        'SELECT starts_at, expires_at FROM vouchers WHERE code = $1 LIMIT 1',
+        [code.toUpperCase()]
+      );
+      if (existingRows.length === 0) return null;
+      const nextStart = hasStartsAt ? patch.starts_at : existingRows[0].starts_at;
+      const nextEnd = hasExpiresAt ? patch.expires_at : existingRows[0].expires_at;
+      const startDate = nextStart ? new Date(nextStart) : null;
+      const endDate = nextEnd ? new Date(nextEnd) : null;
+      if (startDate && Number.isNaN(startDate.getTime())) {
+        throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Thời gian bắt đầu không hợp lệ.');
+      }
+      if (endDate && Number.isNaN(endDate.getTime())) {
+        throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Hạn sử dụng không hợp lệ.');
+      }
+      if (startDate && endDate && endDate <= startDate) {
+        throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Hạn sử dụng phải sau thời gian bắt đầu.');
+      }
+    }
+
     const rows = await query(
       `UPDATE vouchers SET
          is_active = COALESCE($2, is_active),
@@ -270,6 +292,15 @@ export const settingsCatalogRepository = {
         400,
         ErrorCode.VALIDATION_FAILED,
         `Mã ${cleanCode} yêu cầu đơn hàng tối thiểu ${minOrder.toLocaleString('vi-VN')}₫.`
+      );
+    }
+
+    const requiresMemberAuth = Boolean(OFFER_COST_MAP[cleanCode] || cleanCode === 'FITSILVER5');
+    if (requiresMemberAuth && !params.userId) {
+      throw new AppError(
+        400,
+        ErrorCode.VALIDATION_FAILED,
+        `Mã ưu đãi hội viên ${cleanCode} yêu cầu đăng nhập tài khoản để xác thực điều kiện áp dụng.`
       );
     }
 

@@ -18,5 +18,8 @@ UPDATE vouchers
 SET min_order_amount = 600000
 WHERE UPPER(code) = 'FITVISION50' AND min_order_amount = 0;
 
+-- Standardize shops.prep_time_days default to canonical enum code (forward migration)
+ALTER TABLE shops ALTER COLUMN prep_time_days SET DEFAULT '1_2_DAYS';
+
 CREATE INDEX IF NOT EXISTS idx_vouchers_active_window
   ON vouchers (is_active, starts_at, expires_at);

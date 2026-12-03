@@ -368,30 +368,65 @@ export const commerceController = {
   async createVoucher(req: Request, res: Response, next: NextFunction) {
     try {
       const b = req.body || {};
-      if (!b.code || Number(b.discountValue) <= 0) {
+      const discountValue = Number(b.discountValue);
+      if (!b.code || !Number.isFinite(discountValue) || discountValue <= 0) {
         throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Mã voucher và giá trị giảm không hợp lệ.');
       }
+
+      let minOrderAmount = 0;
+      if (b.minOrderAmount !== undefined && b.minOrderAmount !== null && b.minOrderAmount !== '') {
+        const parsedMin = Number(b.minOrderAmount);
+        if (!Number.isFinite(parsedMin) || parsedMin < 0) {
+          throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Đơn hàng tối thiểu phải là số không âm hợp lệ.');
+        }
+        minOrderAmount = Math.round(parsedMin);
+      }
+
+      let maxDiscountAmount: number | null = null;
+      if (b.maxDiscountAmount !== undefined && b.maxDiscountAmount !== null && b.maxDiscountAmount !== '') {
+        const parsedMax = Number(b.maxDiscountAmount);
+        if (!Number.isFinite(parsedMax) || parsedMax <= 0) {
+          throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Mức giảm tối đa phải lớn hơn 0.');
+        }
+        maxDiscountAmount = Math.round(parsedMax);
+      }
+
+      let usageLimit: number | null = null;
+      if (b.usageLimit !== undefined && b.usageLimit !== null && b.usageLimit !== '') {
+        const parsedLimit = Number(b.usageLimit);
+        if (!Number.isFinite(parsedLimit) || parsedLimit < 1) {
+          throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Giới hạn lượt dùng phải là số nguyên dương (>= 1).');
+        }
+        usageLimit = Math.round(parsedLimit);
+      }
+
+      const startsAt = b.startsAt ? String(b.startsAt) : null;
+      const expiresAt = b.expiresAt ? String(b.expiresAt) : null;
+      if (startsAt && Number.isNaN(new Date(startsAt).getTime())) {
+        throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Thời gian bắt đầu không hợp lệ.');
+      }
+      if (expiresAt && Number.isNaN(new Date(expiresAt).getTime())) {
+        throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Hạn sử dụng không hợp lệ.');
+      }
+      if (startsAt && expiresAt && new Date(expiresAt).getTime() <= new Date(startsAt).getTime()) {
+        throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Hạn sử dụng phải sau thời gian bắt đầu.');
+      }
+
       const created = await commerceRepository.createVoucher({
         code: String(b.code),
         discountType: b.discountType === 'percent' ? 'percent' : 'fixed',
-        discountValue: Number(b.discountValue),
+        discountValue,
         titleVi: String(b.titleVi || b.code),
         titleEn: String(b.titleEn || b.titleVi || b.code),
         subVi: String(b.subVi || ''),
         subEn: String(b.subEn || ''),
         active: b.active !== false,
         showOnStorefront: b.showOnStorefront !== false,
-        startsAt: b.startsAt ? String(b.startsAt) : null,
-        expiresAt: b.expiresAt ? String(b.expiresAt) : null,
-        minOrderAmount: b.minOrderAmount !== undefined ? Number(b.minOrderAmount) : 0,
-        maxDiscountAmount:
-          b.maxDiscountAmount !== undefined && b.maxDiscountAmount !== null && b.maxDiscountAmount !== ''
-            ? Number(b.maxDiscountAmount)
-            : null,
-        usageLimit:
-          b.usageLimit !== undefined && b.usageLimit !== null && b.usageLimit !== ''
-            ? Number(b.usageLimit)
-            : null,
+        startsAt,
+        expiresAt,
+        minOrderAmount,
+        maxDiscountAmount,
+        usageLimit,
       });
       sendSuccess(res, created, 201);
     } catch (err) {
@@ -403,24 +438,62 @@ export const commerceController = {
     try {
       const code = Array.isArray(req.params.code) ? req.params.code[0] : req.params.code;
       const b = req.body || {};
+
+      let minOrderAmount: number | undefined;
+      if (b.minOrderAmount !== undefined) {
+        const parsedMin = Number(b.minOrderAmount);
+        if (!Number.isFinite(parsedMin) || parsedMin < 0) {
+          throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Đơn hàng tối thiểu phải là số không âm hợp lệ.');
+        }
+        minOrderAmount = Math.round(parsedMin);
+      }
+
+      let maxDiscountAmount: number | null | undefined;
+      if (b.maxDiscountAmount !== undefined) {
+        if (b.maxDiscountAmount === null || b.maxDiscountAmount === '') {
+          maxDiscountAmount = null;
+        } else {
+          const parsedMax = Number(b.maxDiscountAmount);
+          if (!Number.isFinite(parsedMax) || parsedMax <= 0) {
+            throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Mức giảm tối đa phải lớn hơn 0.');
+          }
+          maxDiscountAmount = Math.round(parsedMax);
+        }
+      }
+
+      let usageLimit: number | null | undefined;
+      if (b.usageLimit !== undefined) {
+        if (b.usageLimit === null || b.usageLimit === '') {
+          usageLimit = null;
+        } else {
+          const parsedLimit = Number(b.usageLimit);
+          if (!Number.isFinite(parsedLimit) || parsedLimit < 1) {
+            throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Giới hạn lượt dùng phải là số nguyên dương (>= 1).');
+          }
+          usageLimit = Math.round(parsedLimit);
+        }
+      }
+
+      const startsAt = b.startsAt !== undefined ? (b.startsAt ? String(b.startsAt) : null) : undefined;
+      const expiresAt = b.expiresAt !== undefined ? (b.expiresAt ? String(b.expiresAt) : null) : undefined;
+      if (startsAt && Number.isNaN(new Date(startsAt).getTime())) {
+        throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Thời gian bắt đầu không hợp lệ.');
+      }
+      if (expiresAt && Number.isNaN(new Date(expiresAt).getTime())) {
+        throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Hạn sử dụng không hợp lệ.');
+      }
+      if (startsAt && expiresAt && new Date(expiresAt).getTime() <= new Date(startsAt).getTime()) {
+        throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Hạn sử dụng phải sau thời gian bắt đầu.');
+      }
+
       const updated = await commerceRepository.updateVoucher(code, {
         is_active: typeof b.active === 'boolean' ? b.active : undefined,
         show_on_storefront: typeof b.showOnStorefront === 'boolean' ? b.showOnStorefront : undefined,
-        starts_at: b.startsAt !== undefined ? (b.startsAt ? String(b.startsAt) : null) : undefined,
-        expires_at: b.expiresAt !== undefined ? (b.expiresAt ? String(b.expiresAt) : null) : undefined,
-        min_order_amount: b.minOrderAmount !== undefined ? Number(b.minOrderAmount) : undefined,
-        max_discount_amount:
-          b.maxDiscountAmount !== undefined
-            ? b.maxDiscountAmount !== null && b.maxDiscountAmount !== ''
-              ? Number(b.maxDiscountAmount)
-              : null
-            : undefined,
-        usage_limit:
-          b.usageLimit !== undefined
-            ? b.usageLimit !== null && b.usageLimit !== ''
-              ? Number(b.usageLimit)
-              : null
-            : undefined,
+        starts_at: startsAt,
+        expires_at: expiresAt,
+        min_order_amount: minOrderAmount,
+        max_discount_amount: maxDiscountAmount,
+        usage_limit: usageLimit,
       });
       if (!updated) {
         throw new AppError(404, ErrorCode.RESOURCE_NOT_FOUND, 'Không tìm thấy voucher.');
