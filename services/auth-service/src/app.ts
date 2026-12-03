@@ -14,7 +14,9 @@ const { app, mountFinalHandlers } = createBaseExpressApp({
   serviceName: 'auth-service',
 });
 
-app.use(express.static(path.resolve(__dirname, '../public')));
+if (!env.isProduction) {
+  app.use(express.static(path.resolve(__dirname, '../public')));
+}
 
 app.use(`${env.API_PREFIX}/auth`, authRouter);
 app.use(`${env.API_PREFIX}/user-settings`, userSettingsRouter);

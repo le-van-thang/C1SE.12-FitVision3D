@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { adminController } from './admin.controller.js';
-import { requireAuth, requireRole } from '@fitvision3d/service-kit';
+import { requireAuth, requireRole } from '../../middlewares/authGuard.js';
 
 export const adminRouter = Router();
 

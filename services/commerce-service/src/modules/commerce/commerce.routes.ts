@@ -28,6 +28,8 @@ function optionalAuth(req: any, _res: any, next: any) {
 
 // Public Storefront Bootstrap & Brand Storefronts (Settings + Vouchers + Pre-seeded Products + Shop Ratings)
 commerceRouter.get('/bootstrap', commerceController.getBootstrap);
+commerceRouter.get('/vouchers', commerceController.listPublicVouchers);
+commerceRouter.post('/vouchers/validate', optionalAuth, commerceController.validateVoucher);
 commerceRouter.get('/stores', commerceController.listPublicStores);
 commerceRouter.get('/stores/:slug', commerceController.getPublicStorefront);
 

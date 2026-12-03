@@ -483,8 +483,6 @@ export const AdminCatalogSection: React.FC<CatalogProps> = ({
   const { t } = useI18n();
   const [search, setSearch] = useState('');
   const [catFilter, setCatFilter] = useState<string>('all');
-  const [editingPriceId, setEditingPriceId] = useState<string | null>(null);
-  const [priceDraft, setPriceDraft] = useState<string>('');
   const [catalogProducts, setCatalogProducts] = useState(MOCK_PRODUCTS);
 
   useEffect(() => {
@@ -529,19 +527,6 @@ export const AdminCatalogSection: React.FC<CatalogProps> = ({
     );
   };
 
-  const commitPriceEdit = async (prodId: string) => {
-    const parsed = Number(priceDraft.replace(/\D/g, ''));
-    if (!Number.isFinite(parsed) || parsed < 50_000) {
-      onToast('error', t('adminOpsW3.priceMinError'));
-      return;
-    }
-    const nextOverrides = { ...config.priceOverrides, [prodId]: parsed };
-    onSaveConfig({ ...config, priceOverrides: nextOverrides });
-    setEditingPriceId(null);
-    await commerceApi.moderateProduct(prodId, { salePrice: parsed });
-    onToast('success', t('adminOpsW3.toastPriceSaved'));
-  };
-
   return (
     <div className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-white border border-slate-200/90 shadow-xs">
@@ -584,7 +569,7 @@ export const AdminCatalogSection: React.FC<CatalogProps> = ({
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {filteredProducts.map((prod) => {
           const isHidden = config.hiddenProductIds.includes(prod.id);
-          const currentPrice = config.priceOverrides[prod.id] ?? prod.sale_price ?? prod.price;
+          const currentPrice = prod.sale_price ?? prod.price;
           const totalStock = prod.variants.reduce((sum, v) => sum + v.stock, 0);
 
           return (
@@ -622,45 +607,9 @@ export const AdminCatalogSection: React.FC<CatalogProps> = ({
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
-                  {editingPriceId === prod.id ? (
-                    <div className="flex items-center gap-1.5">
-                      <input
-                        type="number"
-                        value={priceDraft}
-                        onChange={(e) => setPriceDraft(e.target.value)}
-                        className="w-28 h-8 px-2 rounded-lg bg-white border border-blue-500 text-xs font-mono text-slate-900 focus:outline-none"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => commitPriceEdit(prod.id)}
-                        className="px-2.5 h-8 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold cursor-pointer border-0"
-                      >
-                        {t('adminOpsW3.saveBtn')}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setEditingPriceId(null)}
-                        className="px-2 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold cursor-pointer border-0"
-                      >
-                        {t('adminOpsW3.cancelBtn')}
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingPriceId(prod.id);
-                        setPriceDraft(String(currentPrice));
-                      }}
-                      className="text-left group cursor-pointer bg-transparent border-0 p-0"
-                      title={t('adminOpsW3.editPriceTooltip')}
-                    >
-                      <span className="font-mono text-sm font-black text-[#14161A] group-hover:text-blue-600 group-hover:underline">
-                        {currentPrice.toLocaleString('vi-VN')} ₫
-                      </span>
-                      <span className="text-[10px] font-semibold text-blue-600 ml-1.5">({t('adminOpsW3.editPriceLabel')})</span>
-                    </button>
-                  )}
+                  <span className="font-mono text-sm font-black text-[#14161A]">
+                    {currentPrice.toLocaleString('vi-VN')} ₫
+                  </span>
 
                   <button
                     type="button"
@@ -715,6 +664,10 @@ export const AdminCmsSection: React.FC<CmsProps> = ({
   const [newType, setNewType] = useState<'fixed' | 'percent'>('fixed');
   const [newValue, setNewValue] = useState('50000');
   const [newTitle, setNewTitle] = useState('');
+  const [newMinOrder, setNewMinOrder] = useState('');
+  const [newMaxDiscount, setNewMaxDiscount] = useState('');
+  const [newUsageLimit, setNewUsageLimit] = useState('');
+  const [newExpiresAt, setNewExpiresAt] = useState('');
 
   const handleSaveBanner = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -758,6 +711,20 @@ export const AdminCmsSection: React.FC<CmsProps> = ({
       onToast('error', t('adminOpsW3.voucherDuplicateError', { code: cleanCode }));
       return;
     }
+    const minOrderAmount = newMinOrder.trim() ? Math.max(0, Math.round(Number(newMinOrder))) : 0;
+    const maxDiscountAmount =
+      newType === 'percent' && newMaxDiscount.trim() && Number(newMaxDiscount) > 0
+        ? Math.round(Number(newMaxDiscount))
+        : null;
+    const usageLimit =
+      newUsageLimit.trim() && Number(newUsageLimit) > 0 ? Math.round(Number(newUsageLimit)) : null;
+    const expiresAtIso = newExpiresAt.trim() ? new Date(newExpiresAt).toISOString() : null;
+
+    if (expiresAtIso && new Date(expiresAtIso).getTime() <= Date.now()) {
+      onToast('error', t('adminOpsW3.voucherExpiryPastError'));
+      return;
+    }
+
     const created: PlatformVoucher = {
       code: cleanCode,
       discountType: newType,
@@ -775,11 +742,24 @@ export const AdminCmsSection: React.FC<CmsProps> = ({
       subEn: 'Platform-wide Admin campaign voucher',
       active: true,
       showOnStorefront: true,
+      expiresAt: expiresAtIso,
+      minOrderAmount,
+      maxDiscountAmount,
+      usageLimit,
+      usedCount: 0,
     };
+    const res = await commerceApi.createVoucher(created);
+    if (!res.success) {
+      onToast('error', res.error?.message || t('adminOpsW3.voucherInvalidError'));
+      return;
+    }
     onSaveConfig({ ...config, vouchers: [created, ...config.vouchers] });
-    await commerceApi.createVoucher(created);
     setNewCode('');
     setNewTitle('');
+    setNewMinOrder('');
+    setNewMaxDiscount('');
+    setNewUsageLimit('');
+    setNewExpiresAt('');
     onToast('success', t('adminOpsW3.toastVoucherCreated', { code: cleanCode }));
   };
 
@@ -908,34 +888,169 @@ export const AdminCmsSection: React.FC<CmsProps> = ({
           </h3>
         </div>
 
-        <form onSubmit={handleAddVoucher} className="p-4 rounded-xl bg-[#F7F7F5] border border-slate-200 space-y-2.5">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 block">
-            {t('adminOpsW3.issueNewVoucherLabel')}
-          </span>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <input
-              type="text"
-              value={newCode}
-              onChange={(e) => setNewCode(e.target.value)}
-              placeholder={t('adminOpsW3.voucherCodePlaceholder')}
-              className="h-9 px-3 rounded-lg bg-white border border-slate-200 text-xs font-mono uppercase text-slate-900 focus:border-blue-500 focus:outline-none"
-            />
-            <select
-              value={newType}
-              onChange={(e) => setNewType(e.target.value as 'fixed' | 'percent')}
-              className="h-9 px-2 rounded-lg bg-white border border-slate-200 text-xs text-slate-900 focus:border-blue-500 focus:outline-none"
-            >
-              <option value="fixed">{t('adminOpsW3.discountFixedOpt')}</option>
-              <option value="percent">{t('adminOpsW3.discountPercentOpt')}</option>
-            </select>
-            <input
-              type="number"
-              value={newValue}
-              onChange={(e) => setNewValue(e.target.value)}
-              placeholder="50000"
-              className="h-9 px-3 rounded-lg bg-white border border-slate-200 text-xs font-mono text-slate-900 focus:border-blue-500 focus:outline-none"
-            />
+        <form onSubmit={handleAddVoucher} className="p-4 rounded-xl bg-[#F7F7F5] border border-slate-200 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-700">
+              {t('adminOpsW3.issueNewVoucherLabel')}
+            </span>
+            <span className="text-[10.5px] text-slate-500">
+              {t('adminOpsW3.voucherOptionalHint')}
+            </span>
           </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div>
+              <label className="block text-[10.5px] font-bold text-slate-600 mb-1">
+                {t('adminOpsW3.voucherCodeFieldLabel')} <span className="text-rose-500">*</span>
+              </label>
+              <input
+                type="text"
+                value={newCode}
+                onChange={(e) => setNewCode(e.target.value)}
+                placeholder={t('adminOpsW3.voucherCodePlaceholder')}
+                className="w-full h-9 px-3 rounded-lg bg-white border border-slate-200 text-xs font-mono uppercase text-slate-900 focus:border-blue-500 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[10.5px] font-bold text-slate-600 mb-1">
+                {t('adminOpsW3.voucherTypeFieldLabel')}
+              </label>
+              <select
+                value={newType}
+                onChange={(e) => {
+                  const nextType = e.target.value as 'fixed' | 'percent';
+                  setNewType(nextType);
+                  if (nextType === 'percent' && Number(newValue) > 100) {
+                    setNewValue('10');
+                  } else if (nextType === 'fixed' && Number(newValue) <= 100) {
+                    setNewValue('50000');
+                  }
+                }}
+                className="w-full h-9 px-2 rounded-lg bg-white border border-slate-200 text-xs text-slate-900 focus:border-blue-500 focus:outline-none"
+              >
+                <option value="fixed">{t('adminOpsW3.discountFixedOpt')}</option>
+                <option value="percent">{t('adminOpsW3.discountPercentOpt')}</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-[10.5px] font-bold text-slate-600 mb-1">
+                {newType === 'percent'
+                  ? t('adminOpsW3.voucherPercentValueLabel')
+                  : t('adminOpsW3.voucherFixedValueLabel')}{' '}
+                <span className="text-rose-500">*</span>
+              </label>
+              <div className="relative">
+                <input
+                  type="number"
+                  min={1}
+                  max={newType === 'percent' ? 100 : undefined}
+                  value={newValue}
+                  onChange={(e) => setNewValue(e.target.value)}
+                  placeholder={newType === 'percent' ? '10' : '50000'}
+                  className="w-full h-9 pl-3 pr-8 rounded-lg bg-white border border-slate-200 text-xs font-mono text-slate-900 focus:border-blue-500 focus:outline-none"
+                />
+                <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-bold text-slate-400 pointer-events-none">
+                  {newType === 'percent' ? '%' : '₫'}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label className="block text-[10.5px] font-bold text-slate-600 mb-1">
+                {t('adminOpsW3.voucherMinOrderFieldLabel')}
+              </label>
+              <div className="relative">
+                <input
+                  type="number"
+                  min={0}
+                  value={newMinOrder}
+                  onChange={(e) => setNewMinOrder(e.target.value)}
+                  placeholder={t('adminOpsW3.voucherMinOrderPlaceholder')}
+                  className="w-full h-9 pl-3 pr-7 rounded-lg bg-white border border-slate-200 text-xs font-mono text-slate-900 focus:border-blue-500 focus:outline-none"
+                />
+                <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-bold text-slate-400 pointer-events-none">
+                  ₫
+                </span>
+              </div>
+            </div>
+
+            {newType === 'percent' && (
+              <div>
+                <label className="block text-[10.5px] font-bold text-slate-600 mb-1">
+                  {t('adminOpsW3.voucherMaxDiscountFieldLabel')}
+                </label>
+                <div className="relative">
+                  <input
+                    type="number"
+                    min={0}
+                    value={newMaxDiscount}
+                    onChange={(e) => setNewMaxDiscount(e.target.value)}
+                    placeholder={t('adminOpsW3.voucherMaxDiscountPlaceholder')}
+                    className="w-full h-9 pl-3 pr-7 rounded-lg bg-white border border-slate-200 text-xs font-mono text-slate-900 focus:border-blue-500 focus:outline-none"
+                  />
+                  <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-bold text-slate-400 pointer-events-none">
+                    ₫
+                  </span>
+                </div>
+              </div>
+            )}
+
+            <div>
+              <label className="block text-[10.5px] font-bold text-slate-600 mb-1">
+                {t('adminOpsW3.voucherUsageLimitFieldLabel')}
+              </label>
+              <input
+                type="number"
+                min={1}
+                value={newUsageLimit}
+                onChange={(e) => setNewUsageLimit(e.target.value)}
+                placeholder={t('adminOpsW3.voucherUsageLimitPlaceholder')}
+                className="w-full h-9 px-3 rounded-lg bg-white border border-slate-200 text-xs font-mono text-slate-900 focus:border-blue-500 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[10.5px] font-bold text-slate-600 mb-1">
+                {t('adminOpsW3.voucherExpiresAtLabel')}
+              </label>
+              <input
+                type="datetime-local"
+                value={newExpiresAt}
+                onChange={(e) => setNewExpiresAt(e.target.value)}
+                className="w-full h-9 px-2.5 rounded-lg bg-white border border-slate-200 text-xs text-slate-900 focus:border-blue-500 focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="rounded-lg bg-blue-50/70 border border-blue-200/80 px-3 py-2 text-[11px] text-blue-900 leading-relaxed">
+            <strong className="font-bold">{t('adminOpsW3.voucherPreviewPrefix')} </strong>
+            <span className="font-mono font-bold">{newCode.trim().toUpperCase() || 'SALE20'}</span>
+            {' — '}
+            {newType === 'percent'
+              ? t('adminOpsW3.voucherPreviewPercent', {
+                  val: Number(newValue) > 0 ? Number(newValue) : 0,
+                })
+              : t('adminOpsW3.voucherPreviewFixed', {
+                  val: (Number(newValue) > 0 ? Number(newValue) : 0).toLocaleString('vi-VN'),
+                })}
+            {newType === 'percent' && Number(newMaxDiscount) > 0
+              ? ` (${t('adminOpsW3.voucherMaxDiscountTag', { amount: Number(newMaxDiscount).toLocaleString('vi-VN') })})`
+              : ''}
+            {Number(newMinOrder) > 0
+              ? ` · ${t('adminOpsW3.voucherMinOrderTag', { amount: Number(newMinOrder).toLocaleString('vi-VN') })}`
+              : ''}
+            {Number(newUsageLimit) > 0
+              ? ` · ${t('adminOpsW3.voucherPreviewLimit', { limit: Number(newUsageLimit) })}`
+              : ''}
+            {newExpiresAt
+              ? ` · ${t('adminOpsW3.voucherExpiresTag', { date: new Date(newExpiresAt).toLocaleString(locale === 'en' ? 'en-US' : 'vi-VN') })}`
+              : ''}
+          </div>
+
           <div className="flex gap-2">
             <input
               type="text"
@@ -955,26 +1070,65 @@ export const AdminCmsSection: React.FC<CmsProps> = ({
         </form>
 
         <div className="space-y-2 max-h-[380px] overflow-y-auto pr-1">
-          {config.vouchers.map((v) => (
-            <div
-              key={v.code}
-              className={`p-3 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
-                v.active ? 'bg-[#F7F7F5] border-slate-200' : 'bg-rose-50/40 border-rose-200 opacity-70'
-              }`}
-            >
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className="font-mono font-black text-xs px-2 py-0.5 rounded bg-amber-50 border border-amber-300 text-[#9A6E24]">
-                    {v.code}
-                  </span>
-                  <span className="font-mono text-xs font-bold text-emerald-700">
-                    {v.discountType === 'percent'
-                      ? `-${v.discountValue}%`
-                      : `-${v.discountValue.toLocaleString('vi-VN')}₫`}
-                  </span>
+          {config.vouchers.map((v) => {
+            const isExpired = Boolean(v.expiresAt && new Date(v.expiresAt).getTime() < Date.now());
+            const isDepleted = Boolean(v.usageLimit && Number(v.usedCount || 0) >= v.usageLimit);
+            const expLabel = v.expiresAt
+              ? new Date(v.expiresAt).toLocaleString(locale === 'en' ? 'en-US' : 'vi-VN', {
+                  day: '2-digit',
+                  month: '2-digit',
+                  year: 'numeric',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })
+              : null;
+
+            return (
+              <div
+                key={v.code}
+                className={`p-3 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
+                  v.active && !isExpired && !isDepleted
+                    ? 'bg-[#F7F7F5] border-slate-200'
+                    : 'bg-rose-50/40 border-rose-200 opacity-75'
+                }`}
+              >
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-mono font-black text-xs px-2 py-0.5 rounded bg-amber-50 border border-amber-300 text-[#9A6E24]">
+                      {v.code}
+                    </span>
+                    <span className="font-mono text-xs font-bold text-emerald-700">
+                      {v.discountType === 'percent'
+                        ? `-${v.discountValue}%`
+                        : `-${v.discountValue.toLocaleString('vi-VN')}₫`}
+                    </span>
+                    {isExpired && (
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 border border-rose-200">
+                        {t('adminOpsW3.voucherExpiredBadge')}
+                      </span>
+                    )}
+                    {!isExpired && isDepleted && (
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-200">
+                        {t('adminOpsW3.voucherDepletedBadge')}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs font-semibold text-[#14161A] truncate mt-1">{locale === 'en' ? v.titleEn : v.titleVi}</p>
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 mt-1 text-[10px] text-slate-500 font-medium">
+                    {(v.minOrderAmount || 0) > 0 && (
+                      <span>{t('adminOpsW3.voucherMinOrderTag', { amount: Number(v.minOrderAmount).toLocaleString('vi-VN') })}</span>
+                    )}
+                    {v.maxDiscountAmount && v.maxDiscountAmount > 0 && (
+                      <span>{t('adminOpsW3.voucherMaxDiscountTag', { amount: v.maxDiscountAmount.toLocaleString('vi-VN') })}</span>
+                    )}
+                    {expLabel && <span>{t('adminOpsW3.voucherExpiresTag', { date: expLabel })}</span>}
+                    <span>
+                      {v.usageLimit
+                        ? t('adminOpsW3.voucherUsageLimitedTag', { used: v.usedCount || 0, limit: v.usageLimit })
+                        : t('adminOpsW3.voucherUsageUnlimitedTag', { used: v.usedCount || 0 })}
+                    </span>
+                  </div>
                 </div>
-                <p className="text-xs font-semibold text-[#14161A] truncate mt-1">{locale === 'en' ? v.titleEn : v.titleVi}</p>
-              </div>
 
               <div className="flex items-center gap-2 shrink-0">
                 <button
@@ -1009,7 +1163,8 @@ export const AdminCmsSection: React.FC<CmsProps> = ({
                 </button>
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       </div>
     </div>
