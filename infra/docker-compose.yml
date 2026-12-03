@@ -189,6 +189,10 @@ services:
       dockerfile: ${AI_WORKER_DOCKERFILE:-Dockerfile.cpu}
     container_name: fitvision3d-ai-worker
     restart: unless-stopped
+    environment:
+      TRYON_PROVIDER: ${TRYON_PROVIDER:-huggingface}
+      TRYON_COLAB_URL: ${TRYON_COLAB_URL:-}
+      HF_TOKEN: ${HF_TOKEN:-}
     ports:
       - "8000:8000"
     volumes:

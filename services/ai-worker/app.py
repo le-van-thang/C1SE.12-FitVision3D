@@ -15,6 +15,7 @@ if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 import time
+import base64
 import numpy as np
 import cv2
 import torch
@@ -177,6 +178,180 @@ async def extract_measurements(
         "garment_size_recommendations": garment_sizes,
         "execution_time_seconds": elapsed_sec
     }
+
+
+@app.post("/api/v1/try-on-2d")
+async def virtual_try_on_2d(
+    person_image: UploadFile = File(..., description="Ảnh người dùng toàn thân / bán thân"),
+    garment_image: Optional[UploadFile] = File(None, description="Ảnh sản phẩm (tùy chọn nếu truyền URL)"),
+    garment_image_url: Optional[str] = Form(None, description="URL hoặc data URL ảnh sản phẩm"),
+    garment_type: str = Form("upper", description="Loại trang phục: upper | lower | overall (hoặc top | bottom | full)"),
+):
+    """
+    Thử đồ AI 2D (CatVTON) với cơ chế Zero-Retention:
+    - Ưu tiên TRYON_COLAB_URL (Google Colab GPU T4) nếu được cấu hình.
+    - Mặc định gọi miễn phí qua Hugging Face Space (zhengchong/CatVTON) bằng gradio_client.
+    """
+    import tempfile
+    import requests as http_requests
+
+    t0 = time.time()
+    raw_type = (garment_type or "upper").strip().lower()
+    cloth_type_map = {
+        "top": "upper",
+        "upper": "upper",
+        "shirt": "upper",
+        "polo": "upper",
+        "blazer": "upper",
+        "bottom": "lower",
+        "lower": "lower",
+        "pants": "lower",
+        "full": "overall",
+        "overall": "overall",
+        "dress": "overall",
+    }
+    cloth_type = cloth_type_map.get(raw_type, "upper")
+
+    person_bytes = await person_image.read()
+    if not person_bytes:
+        raise HTTPException(status_code=400, detail="Thiếu dữ liệu ảnh người dùng.")
+
+    garment_bytes: Optional[bytes] = None
+    if garment_image is not None:
+        garment_bytes = await garment_image.read()
+
+    if not garment_bytes and garment_image_url:
+        g_url = garment_image_url.strip()
+        if g_url.startswith("data:image/") and "," in g_url:
+            try:
+                garment_bytes = base64.b64decode(g_url.split(",", 1)[1])
+            except Exception:
+                raise HTTPException(status_code=400, detail="Data URL ảnh sản phẩm không hợp lệ.")
+        elif g_url.startswith("http://") or g_url.startswith("https://"):
+            try:
+                resp = http_requests.get(g_url, timeout=15)
+                resp.raise_for_status()
+                garment_bytes = resp.content
+            except Exception as e:
+                raise HTTPException(status_code=400, detail=f"Không tải được ảnh sản phẩm từ URL: {str(e)}")
+
+    if not garment_bytes:
+        raise HTTPException(status_code=400, detail="Thiếu ảnh sản phẩm (garment_image hoặc garment_image_url).")
+
+    colab_url = os.environ.get("TRYON_COLAB_URL", "").strip().rstrip("/")
+    hf_token = os.environ.get("HF_TOKEN", "").strip() or None
+
+    with tempfile.TemporaryDirectory(prefix="fv3d_tryon_") as tmpdir:
+        person_path = os.path.join(tmpdir, "person.png")
+        garment_path = os.path.join(tmpdir, "garment.png")
+
+        p_arr = np.frombuffer(person_bytes, np.uint8)
+        p_img = cv2.imdecode(p_arr, cv2.IMREAD_COLOR)
+        g_arr = np.frombuffer(garment_bytes, np.uint8)
+        g_img = cv2.imdecode(g_arr, cv2.IMREAD_COLOR)
+        if p_img is None or g_img is None:
+            raise HTTPException(status_code=400, detail="Không thể giải mã ảnh đầu vào.")
+
+        cv2.imwrite(person_path, p_img)
+        cv2.imwrite(garment_path, g_img)
+
+        provider_used = "huggingface:zhengchong/CatVTON"
+        result_b64: Optional[str] = None
+
+        # 1. Nếu có TRYON_COLAB_URL (Google Colab FastAPI server)
+        if colab_url:
+            provider_used = "colab:CatVTON"
+            try:
+                with open(person_path, "rb") as fp, open(garment_path, "rb") as fg:
+                    r = http_requests.post(
+                        f"{colab_url}/api/v1/try-on-2d",
+                        files={
+                            "person_image": ("person.png", fp, "image/png"),
+                            "garment_image": ("garment.png", fg, "image/png"),
+                        },
+                        data={"garment_type": cloth_type},
+                        timeout=150,
+                    )
+                if r.ok:
+                    payload = r.json()
+                    if payload.get("result_data_url"):
+                        return {
+                            "status": "success",
+                            "result_data_url": payload["result_data_url"],
+                            "provider": provider_used,
+                            "cloth_type": cloth_type,
+                            "execution_time_ms": int((time.time() - t0) * 1000),
+                        }
+                raise HTTPException(status_code=502, detail=f"Colab Try-On trả về lỗi ({r.status_code}).")
+            except HTTPException:
+                raise
+            except Exception as e:
+                raise HTTPException(status_code=502, detail=f"Không kết nối được TRYON_COLAB_URL: {str(e)}")
+
+        # 2. Mặc định gọi Hugging Face Space (miễn phí ZeroGPU: ưu tiên Nymbo/Virtual-Try-On, dự phòng yisol/IDM-VTON)
+        try:
+            from gradio_client import Client, handle_file
+
+            garment_desc_map = {
+                "upper": "Upper body shirt, polo, or jacket",
+                "lower": "Lower body trousers or pants",
+                "overall": "Full body outfit or dress",
+            }
+            garment_des = garment_desc_map.get(cloth_type, "Fashion garment")
+
+            hf_errors: list[str] = []
+            out_path = None
+
+            for space_id in ("Nymbo/Virtual-Try-On", "yisol/IDM-VTON"):
+                try:
+                    provider_used = f"huggingface:{space_id}"
+                    client = Client(space_id, token=hf_token)
+                    res = client.predict(
+                        dict={"background": handle_file(person_path), "layers": [], "composite": None},
+                        garm_img=handle_file(garment_path),
+                        garment_des=garment_des,
+                        is_checked=True,
+                        is_checked_crop=False,
+                        denoise_steps=30,
+                        seed=42,
+                        api_name="/tryon",
+                    )
+                    out_path = res[0] if isinstance(res, (list, tuple)) else res
+                    if isinstance(out_path, dict):
+                        out_path = out_path.get("path") or out_path.get("url")
+                    if out_path and os.path.exists(str(out_path)):
+                        break
+                    out_path = None
+                except Exception as hf_err:
+                    err_msg = f"{space_id}: {str(hf_err)}"
+                    print(f"[TryOn-2D] {err_msg}")
+                    hf_errors.append(err_msg)
+
+            if not out_path or not os.path.exists(str(out_path)):
+                raise RuntimeError(" | ".join(hf_errors) or "Không nhận được file ảnh kết quả từ Hugging Face Space.")
+
+            try:
+                with open(str(out_path), "rb") as f:
+                    result_b64 = base64.b64encode(f.read()).decode("ascii")
+            finally:
+                if os.path.exists(str(out_path)):
+                    try:
+                        os.remove(str(out_path))
+                    except OSError:
+                        pass
+        except Exception as e:
+            raise HTTPException(
+                status_code=503,
+                detail=f"AI Try-On (Hugging Face Space) đang bận hoặc hết lượt miễn phí ({str(e)}). Hãy thử lại sau hoặc bật Google Colab T4 trong TRYON_COLAB_URL.",
+            )
+
+        return {
+            "status": "success",
+            "result_data_url": f"data:image/png;base64,{result_b64}",
+            "provider": provider_used,
+            "cloth_type": cloth_type,
+            "execution_time_ms": int((time.time() - t0) * 1000),
+        }
 
 
 if __name__ == "__main__":
