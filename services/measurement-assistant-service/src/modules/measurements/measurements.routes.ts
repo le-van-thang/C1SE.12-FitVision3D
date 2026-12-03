@@ -13,6 +13,7 @@ const measureScanRateLimiter = createAiRateLimiterMiddleware({
 
 // Asynchronous AI Measurement Queue endpoints (GEMINI Rule #8 — Zero-Retention in-RAM dispatch)
 measurementsRouter.post('/analyze', optionalAuth, measureScanRateLimiter, measurementsController.analyzeAsync);
+measurementsRouter.post('/try-on-2d', optionalAuth, measureScanRateLimiter, measurementsController.tryOn2D);
 measurementsRouter.get('/jobs/:jobId', optionalAuth, measurementsController.getAnalyzeJobStatus);
 measurementsRouter.get('/info', measurementsController.getAiWorkerInfo);
 

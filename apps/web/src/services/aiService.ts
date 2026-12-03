@@ -378,3 +378,73 @@ export async function runAiMeasurement(params: {
       : "Dịch vụ AI 3D tạm gián đoạn — đã tự động ước lượng theo công thức ISO 8559."
   );
 }
+
+export interface VirtualTryOn2DResponse {
+  resultDataUrl: string;
+  provider: string;
+  clothType: string;
+  executionTimeMs: number;
+}
+
+/**
+ * Calls Gateway -> Measurement Service -> AI Worker (CatVTON) to dress a shop garment
+ * onto the user's uploaded photo in 2D.
+ */
+export async function requestVirtualTryOn2D(params: {
+  personDataUrl: string;
+  garmentImageUrl: string;
+  garmentType: "top" | "bottom" | "full";
+}): Promise<VirtualTryOn2DResponse> {
+  const personBlob = await (await fetch(params.personDataUrl)).blob();
+  const fd = new FormData();
+  fd.append("person_image", personBlob, "person.png");
+
+  // Resolve relative public asset paths (e.g. /assets/...) to absolute browser origin if needed
+  let resolvedGarmentUrl = params.garmentImageUrl;
+  if (resolvedGarmentUrl.startsWith("/") && typeof window !== "undefined") {
+    resolvedGarmentUrl = `${window.location.origin}${resolvedGarmentUrl}`;
+  }
+
+  // If the garment image is a same-origin / data URL asset, send it directly as a Blob
+  // so the backend ai-worker container doesn't need to fetch localhost:80.
+  if (resolvedGarmentUrl.startsWith("data:image/") || resolvedGarmentUrl.startsWith(window.location.origin)) {
+    try {
+      const gRes = await fetch(resolvedGarmentUrl);
+      if (gRes.ok) {
+        const gBlob = await gRes.blob();
+        fd.append("garment_image", gBlob, "garment.png");
+      }
+    } catch {
+      fd.append("garment_image_url", resolvedGarmentUrl);
+    }
+  } else {
+    fd.append("garment_image_url", resolvedGarmentUrl);
+  }
+
+  fd.append("garment_type", params.garmentType);
+
+  const token = getAccessToken();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 180_000);
+
+  try {
+    const res = await fetch(`${GATEWAY_ORIGIN}/api/v1/measurements/try-on-2d`, {
+      method: "POST",
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      body: fd,
+      credentials: "include",
+      signal: controller.signal,
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok || !json?.success || !json?.data?.resultDataUrl) {
+      throw new Error(
+        json?.error?.message ||
+          json?.detail ||
+          `AI Try-On 2D chưa phản hồi (HTTP ${res.status}).`
+      );
+    }
+    return json.data as VirtualTryOn2DResponse;
+  } finally {
+    clearTimeout(timer);
+  }
+}
