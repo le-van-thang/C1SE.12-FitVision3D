@@ -265,6 +265,32 @@ export const authApi = {
     }
     return res;
   },
+
+  // 15. Cấu hình bảo mật Quản trị viên (2FA Admin & giới hạn đăng nhập sai)
+  async getAdminSecuritySettings() {
+    return request<{
+      admin2faEnabled: boolean;
+      maxFailedLoginAttempts: number;
+      lockoutDurationMinutes: number;
+      updatedAt: string | null;
+    }>('/admin/security-settings', { method: 'GET' });
+  },
+
+  async updateAdminSecuritySettings(payload: {
+    admin2faEnabled: boolean;
+    maxFailedLoginAttempts: number;
+    lockoutDurationMinutes: number;
+  }) {
+    return request<{
+      admin2faEnabled: boolean;
+      maxFailedLoginAttempts: number;
+      lockoutDurationMinutes: number;
+      updatedAt: string;
+    }>('/admin/security-settings', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
 };
 
 export interface UserProfileServerData {

@@ -225,13 +225,18 @@ export const authService = {
       );
     }
 
-    // Kiểm tra trạng thái khóa tạm thời do brute-force (10 lần)
+    // Đọc cấu hình bảo mật động (số lần thử sai tối đa, thời gian khóa, 2FA Admin)
+    const securitySettings = await authRepository.getSecuritySettings();
+    const maxAttempts = securitySettings.maxFailedLoginAttempts;
+    const lockoutMinutes = securitySettings.lockoutDurationMinutes;
+
+    // Kiểm tra trạng thái khóa tạm thời do brute-force
     const now = new Date();
     if (user.lockout_until && new Date(user.lockout_until) > now) {
       throw new AppError(
         423,
         ErrorCode.AUTH_ACCOUNT_LOCKED,
-        'Bạn đã thử sai quá nhiều lần. Tài khoản bị tạm khóa 15 phút để bảo vệ.'
+        `Bạn đã thử sai quá nhiều lần. Tài khoản bị tạm khóa ${lockoutMinutes} phút để bảo vệ.`
       );
     }
 
@@ -240,16 +245,16 @@ export const authService = {
     if (!isMatch) {
       const attempts = await authRepository.incrementFailedLogin(user.id);
 
-      if (attempts >= 10) {
-        await authRepository.lockUser(user.id, 15);
+      if (attempts >= maxAttempts) {
+        await authRepository.lockUser(user.id, lockoutMinutes);
         throw new AppError(
           423,
           ErrorCode.AUTH_ACCOUNT_LOCKED,
-          'Bạn đã thử sai 10 lần liên tiếp. Tài khoản đã bị khóa tạm thời trong 15 phút.'
+          `Bạn đã thử sai ${maxAttempts} lần liên tiếp. Tài khoản đã bị khóa tạm thời trong ${lockoutMinutes} phút.`
         );
       }
 
-      if (attempts >= 5) {
+      if (maxAttempts > 5 && attempts >= Math.ceil(maxAttempts / 2)) {
         throw new AppError(
           400,
           ErrorCode.AUTH_CAPTCHA_REQUIRED,
@@ -298,6 +303,31 @@ export const authService = {
         ErrorCode.AUTH_ACCOUNT_LOCKED,
         'Tài khoản đã bị khóa. Vui lòng liên hệ Quản trị viên để mở khóa.'
       );
+    }
+
+    // Nếu bật 2FA Email OTP cho tài khoản ADMIN
+    if (user.role === 'ADMIN' && securitySettings.admin2faEnabled) {
+      const cleanAdminOtp = (dto.adminOtp || '').trim();
+      if (!cleanAdminOtp) {
+        const otpCode = String(crypto.randomInt(100000, 1000000));
+        emailService.saveOtp(user.email, otpCode, 'ADMIN_2FA', 15 * 60 * 1000);
+        await emailService.sendAdminTwoFactorEmail(user.email, user.full_name, otpCode);
+        const isDevMock = process.env.NODE_ENV !== 'production' && !emailService.isSmtpConfigured();
+        return {
+          requiresAdmin2fa: true as const,
+          email: user.email,
+          message: 'Mã xác thực 2 lớp Admin (6 chữ số) đã được gửi về email quản trị của bạn.',
+          ...(isDevMock ? { devOtp: otpCode } : {}),
+        };
+      }
+      const otpValid = emailService.verifyOtp(user.email, cleanAdminOtp, 'ADMIN_2FA');
+      if (!otpValid) {
+        throw new AppError(
+          400,
+          ErrorCode.AUTH_OTP_INVALID,
+          'Mã xác thực 2 lớp Admin (OTP) không chính xác hoặc đã hết hạn.'
+        );
+      }
     }
 
     // Đăng nhập thành công: Reset số lần thử sai và cập nhật last_login_at
@@ -858,6 +888,48 @@ export const authService = {
     const revokedSessions = await authRepository.revokeAllUserTokens(userId);
     await authRepository.logAuditAction({ userId, actionType: 'USER_SELF_LOCK', ipAddress });
     return { revokedSessions, message: 'Tài khoản đã được khóa an toàn theo yêu cầu.' };
+  },
+
+  async getAdminSecuritySettings() {
+    return authRepository.getSecuritySettings();
+  },
+
+  async updateAdminSecuritySettings(
+    adminUserId: string,
+    payload: {
+      admin2faEnabled?: boolean;
+      maxFailedLoginAttempts?: number;
+      lockoutDurationMinutes?: number;
+    },
+    ipAddress?: string
+  ) {
+    const current = await authRepository.getSecuritySettings();
+    const maxFailed =
+      payload.maxFailedLoginAttempts !== undefined
+        ? Number(payload.maxFailedLoginAttempts)
+        : current.maxFailedLoginAttempts;
+    const lockoutMins =
+      payload.lockoutDurationMinutes !== undefined
+        ? Number(payload.lockoutDurationMinutes)
+        : current.lockoutDurationMinutes;
+    if (!Number.isFinite(maxFailed) || maxFailed < 3 || maxFailed > 20) {
+      throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Số lần đăng nhập sai tối đa phải từ 3 đến 20 lần.');
+    }
+    if (!Number.isFinite(lockoutMins) || lockoutMins < 5 || lockoutMins > 120) {
+      throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Thời gian tạm khóa phải từ 5 đến 120 phút.');
+    }
+    const updated = await authRepository.updateSecuritySettings({
+      admin2faEnabled:
+        payload.admin2faEnabled !== undefined ? Boolean(payload.admin2faEnabled) : current.admin2faEnabled,
+      maxFailedLoginAttempts: Math.round(maxFailed),
+      lockoutDurationMinutes: Math.round(lockoutMins),
+    });
+    await authRepository.logAuditAction({
+      userId: adminUserId,
+      actionType: `ADMIN_SECURITY_SETTINGS_UPDATED:2fa=${updated.admin2faEnabled}:max=${updated.maxFailedLoginAttempts}:lock=${updated.lockoutDurationMinutes}m`.slice(0, 120),
+      ipAddress,
+    });
+    return updated;
   },
 };
 

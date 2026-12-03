@@ -23,6 +23,7 @@ services:
       - ../database/migrations/20261129_microservice_schemas.sql:/docker-entrypoint-initdb.d/07_microservice_schemas.sql:ro
       - ../database/migrations/20261201_cleanup_tailor_and_add_missing_tables.sql:/docker-entrypoint-initdb.d/08_cleanup_tailor_and_missing_tables.sql:ro
       - ../database/migrations/20261202_voucher_validity_and_limits.sql:/docker-entrypoint-initdb.d/09_voucher_validity.sql:ro
+      - ../database/migrations/20261203_admin_system_settings.sql:/docker-entrypoint-initdb.d/10_admin_system_settings.sql:ro
       - ../database/seeders/20261102_000003_seed_admin_user.sql:/docker-entrypoint-initdb.d/99_seed_admin.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d ${DB_NAME:-fitvision3d}"]

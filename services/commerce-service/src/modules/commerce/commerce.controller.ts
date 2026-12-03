@@ -25,7 +25,20 @@ export const commerceController = {
   },
 
   async getPayPalConfig(_req: Request, res: Response) {
-    sendSuccess(res, paypalService.getPublicConfig());
+    const baseCfg = paypalService.getPublicConfig();
+    const settings = await commerceRepository.getSettings().catch(() => null);
+    sendSuccess(res, {
+      ...baseCfg,
+      vndRate: settings?.paypal_vnd_rate ? Number(settings.paypal_vnd_rate) : baseCfg.vndRate,
+      platformFeeRate:
+        settings?.paypal_platform_fee_rate !== undefined && settings?.paypal_platform_fee_rate !== null
+          ? Number(settings.paypal_platform_fee_rate)
+          : baseCfg.platformFeeRate,
+      holdDays:
+        settings?.paypal_hold_days !== undefined && settings?.paypal_hold_days !== null
+          ? Number(settings.paypal_hold_days)
+          : baseCfg.holdDays,
+    });
   },
 
   async createPayPalOrder(req: Request, res: Response, next: NextFunction) {
@@ -333,6 +346,39 @@ export const commerceController = {
         heroBadgeVi: String(b.heroBadgeVi || ''),
         heroTitleVi: String(b.heroTitleVi || ''),
         heroHighlightVi: String(b.heroHighlightVi || ''),
+      });
+      sendSuccess(res, saved);
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  async getSystemSettings(_req: Request, res: Response, next: NextFunction) {
+    try {
+      const settings = await commerceRepository.getSettings();
+      sendSuccess(res, settings);
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  async saveSystemSettings(req: Request, res: Response, next: NextFunction) {
+    try {
+      const b = req.body || {};
+      const saved = await commerceRepository.saveSystemSettings({
+        standardShippingFeeVnd: Number(b.standardShippingFeeVnd ?? 30000),
+        freeshipThresholdVnd: Number(b.freeshipThresholdVnd ?? 1000000),
+        returnWindowDays: Number(b.returnWindowDays ?? 14),
+        shopMaxProductsQuota: Number(b.shopMaxProductsQuota ?? 50),
+        tierSilverMinSpend: Number(b.tierSilverMinSpend ?? 2000000),
+        tierGoldMinSpend: Number(b.tierGoldMinSpend ?? 5000000),
+        tierVipMinSpend: Number(b.tierVipMinSpend ?? 15000000),
+        paypalVndRate: Number(b.paypalVndRate ?? 25400),
+        paypalPlatformFeeRate: Number(b.paypalPlatformFeeRate ?? 0.05),
+        paypalHoldDays: Number(b.paypalHoldDays ?? 0),
+        maintenanceMode: Boolean(b.maintenanceMode),
+        maintenanceMessageVi: String(b.maintenanceMessageVi ?? ''),
+        maintenanceMessageEn: String(b.maintenanceMessageEn ?? ''),
       });
       sendSuccess(res, saved);
     } catch (err) {

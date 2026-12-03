@@ -308,4 +308,40 @@ export const authController = {
       next(error);
     }
   },
+
+  /**
+   * GET /api/v1/auth/admin/security-settings
+   */
+  async getAdminSecuritySettings(_req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const settings = await authService.getAdminSecuritySettings();
+      sendSuccess(res, settings, 200);
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  /**
+   * PUT /api/v1/auth/admin/security-settings
+   */
+  async updateAdminSecuritySettings(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const adminUserId = req.user!.sub;
+      const b = req.body || {};
+      const updated = await authService.updateAdminSecuritySettings(
+        adminUserId,
+        {
+          admin2faEnabled: typeof b.admin2faEnabled === 'boolean' ? b.admin2faEnabled : undefined,
+          maxFailedLoginAttempts:
+            b.maxFailedLoginAttempts !== undefined ? Number(b.maxFailedLoginAttempts) : undefined,
+          lockoutDurationMinutes:
+            b.lockoutDurationMinutes !== undefined ? Number(b.lockoutDurationMinutes) : undefined,
+        },
+        req.ip
+      );
+      sendSuccess(res, updated, 200);
+    } catch (error) {
+      next(error);
+    }
+  },
 };
