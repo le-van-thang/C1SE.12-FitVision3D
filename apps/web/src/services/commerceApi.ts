@@ -52,6 +52,20 @@ export interface DbVoucher {
   sub_en: string;
   is_active: boolean;
   show_on_storefront: boolean;
+  starts_at?: string | null;
+  expires_at?: string | null;
+  min_order_amount?: number;
+  max_discount_amount?: number | null;
+  usage_limit?: number | null;
+  used_count?: number;
+}
+
+export interface VoucherValidationResult {
+  valid: boolean;
+  voucher: DbVoucher;
+  discountAmount: number;
+  remainingUses: number | null;
+  checkedAt: string;
 }
 
 export interface DbProduct extends FashionProduct {
@@ -398,6 +412,17 @@ export const commerceApi = {
       body: JSON.stringify(payload),
     });
   },
+
+  listVouchers() {
+    return commerceRequest<DbVoucher[]>('/vouchers');
+  },
+
+  validateVoucher(payload: { code: string; subtotalVnd: number; discountBaseSubtotalVnd?: number }) {
+    return commerceRequest<VoucherValidationResult>('/vouchers/validate', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
   createVoucher(payload: {
     code: string;
     discountType: 'fixed' | 'percent';
@@ -408,6 +433,11 @@ export const commerceApi = {
     subEn: string;
     active: boolean;
     showOnStorefront: boolean;
+    startsAt?: string | null;
+    expiresAt?: string | null;
+    minOrderAmount?: number;
+    maxDiscountAmount?: number | null;
+    usageLimit?: number | null;
   }) {
     return commerceRequest<DbVoucher>('/admin/vouchers', {
       method: 'POST',
@@ -415,7 +445,18 @@ export const commerceApi = {
     });
   },
 
-  updateVoucher(code: string, patch: { active?: boolean; showOnStorefront?: boolean }) {
+  updateVoucher(
+    code: string,
+    patch: {
+      active?: boolean;
+      showOnStorefront?: boolean;
+      startsAt?: string | null;
+      expiresAt?: string | null;
+      minOrderAmount?: number;
+      maxDiscountAmount?: number | null;
+      usageLimit?: number | null;
+    }
+  ) {
     return commerceRequest<DbVoucher>(`/admin/vouchers/${encodeURIComponent(code)}`, {
       method: 'PATCH',
       body: JSON.stringify(patch),
@@ -429,7 +470,7 @@ export const commerceApi = {
     );
   },
 
-  moderateProduct(id: string, patch: { isHidden?: boolean; salePrice?: number | null }) {
+  moderateProduct(id: string, patch: { isHidden: boolean }) {
     return commerceRequest<DbProduct>(`/admin/products/${encodeURIComponent(id)}`, {
       method: 'PATCH',
       body: JSON.stringify(patch),

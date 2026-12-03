@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { measurementsController } from './measurements.controller.js';
-import { optionalAuth, requireAuth } from '@fitvision3d/service-kit';
+import { optionalAuth, requireAuth } from '../../middlewares/authGuard.js';
 import { createAiRateLimiterMiddleware } from '../../middlewares/aiRateLimiter.js';
 
 export const measurementsRouter = Router();

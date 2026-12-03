@@ -245,12 +245,29 @@ export const orderRepository = {
 
     if (cleanCoupon) {
       const voucherRes = await client.query(
-        `SELECT code, discount_type, discount_value, is_active FROM vouchers WHERE UPPER(code) = UPPER($1) LIMIT 1`,
+        `SELECT code, discount_type, discount_value, is_active,
+                starts_at, expires_at,
+                COALESCE(min_order_amount, 0) AS min_order_amount,
+                max_discount_amount, usage_limit, COALESCE(used_count, 0) AS used_count
+         FROM vouchers
+         WHERE UPPER(code) = UPPER($1)
+         LIMIT 1
+         FOR UPDATE`,
         [cleanCoupon]
       );
       const voucher = voucherRes.rows[0];
       if (!voucher || !voucher.is_active) {
         throw new AppError(400, ErrorCode.VALIDATION_FAILED, `Mã giảm giá "${cleanCoupon}" không hợp lệ hoặc đã hết hạn.`);
+      }
+      const nowMs = Date.now();
+      if (voucher.starts_at && new Date(voucher.starts_at).getTime() > nowMs) {
+        throw new AppError(400, ErrorCode.VALIDATION_FAILED, `Mã giảm giá "${cleanCoupon}" chưa đến thời gian áp dụng.`);
+      }
+      if (voucher.expires_at && new Date(voucher.expires_at).getTime() < nowMs) {
+        throw new AppError(400, ErrorCode.VALIDATION_FAILED, `Mã giảm giá "${cleanCoupon}" đã hết hạn sử dụng.`);
+      }
+      if (voucher.usage_limit !== null && Number(voucher.used_count || 0) >= Number(voucher.usage_limit)) {
+        throw new AppError(400, ErrorCode.VALIDATION_FAILED, `Mã giảm giá "${cleanCoupon}" đã hết lượt sử dụng.`);
       }
       if (OFFER_COST_MAP[cleanCoupon] && !wallet.unlockedCodes.includes(cleanCoupon)) {
         throw new AppError(400, ErrorCode.VALIDATION_FAILED, `Mã ${cleanCoupon} cần đổi bằng FitPoints trong mục Hội Viên trước khi sử dụng.`);
@@ -259,13 +276,26 @@ export const orderRepository = {
         throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Mã FITSILVER5 chỉ áp dụng từ hạng Hội Viên Bạc trở lên.');
       }
       const thresholdSubtotal = order.group_subtotal ?? computedSubtotal;
-      if (cleanCoupon === 'FITVISION50' && thresholdSubtotal < 600_000) {
-        throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Mã FITVISION50 yêu cầu đơn hàng tối thiểu 600.000₫.');
+      const effectiveMinOrder = Math.max(
+        Number(voucher.min_order_amount || 0),
+        cleanCoupon === 'FITVISION50' ? 600_000 : 0
+      );
+      if (effectiveMinOrder > 0 && thresholdSubtotal < effectiveMinOrder) {
+        throw new AppError(
+          400,
+          ErrorCode.VALIDATION_FAILED,
+          `Mã ${cleanCoupon} yêu cầu đơn hàng tối thiểu ${effectiveMinOrder.toLocaleString('vi-VN')}₫.`
+        );
       }
       computedDiscount = calculateCouponDiscount(
         computedSubtotal,
         voucher.discount_type,
-        Number(voucher.discount_value || 0)
+        Number(voucher.discount_value || 0),
+        voucher.max_discount_amount
+      );
+      await client.query(
+        `UPDATE vouchers SET used_count = COALESCE(used_count, 0) + 1, updated_at = NOW() WHERE code = $1`,
+        [voucher.code]
       );
     }
 
@@ -699,6 +729,14 @@ export const orderRepository = {
               [dbProd.id, JSON.stringify(variants)]
             );
           }
+        }
+        if (existing.coupon_code) {
+          await client.query(
+            `UPDATE vouchers
+             SET used_count = GREATEST(0, COALESCE(used_count, 0) - 1), updated_at = NOW()
+             WHERE UPPER(code) = UPPER($1)`,
+            [String(existing.coupon_code)]
+          );
         }
       }
 

@@ -197,14 +197,22 @@ export function computeSubOrderShippingFee(
 export function calculateCouponDiscount(
   subtotalVnd: number,
   discountType: string,
-  discountValue: number
+  discountValue: number,
+  maxDiscountAmount?: number | null
 ): number {
   const safeSub = Math.max(0, Math.round(Number(subtotalVnd) || 0));
   const safeVal = Math.max(0, Number(discountValue) || 0);
+  let rawDiscount: number;
   if (discountType === 'percent') {
-    return Math.min(safeSub, Math.round((safeSub * Math.min(100, safeVal)) / 100));
+    rawDiscount = Math.min(safeSub, Math.round((safeSub * Math.min(100, safeVal)) / 100));
+  } else {
+    rawDiscount = Math.min(safeSub, Math.round(safeVal));
   }
-  return Math.min(safeSub, Math.round(safeVal));
+  const safeMax =
+    maxDiscountAmount !== undefined && maxDiscountAmount !== null && Number(maxDiscountAmount) > 0
+      ? Math.round(Number(maxDiscountAmount))
+      : null;
+  return safeMax !== null ? Math.min(rawDiscount, safeMax) : rawDiscount;
 }
 
 export function extractPayPalErrorReason(errors: any): string | null {

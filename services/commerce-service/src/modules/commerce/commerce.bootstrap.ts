@@ -320,8 +320,6 @@ export async function ensureCommerceTablesAndSeed(): Promise<void> {
 
   bootstrapPromise = (async () => {
     try {
-      await query(`ALTER TABLE shops ALTER COLUMN business_license_no TYPE TEXT;`).catch(() => undefined);
-
       await query(`
         CREATE TABLE IF NOT EXISTS platform_settings (
           id VARCHAR(40) PRIMARY KEY DEFAULT 'default',
@@ -358,8 +356,24 @@ export async function ensureCommerceTablesAndSeed(): Promise<void> {
           sub_en TEXT NOT NULL DEFAULT '',
           is_active BOOLEAN NOT NULL DEFAULT TRUE,
           show_on_storefront BOOLEAN NOT NULL DEFAULT TRUE,
-          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+          starts_at TIMESTAMPTZ NULL,
+          expires_at TIMESTAMPTZ NULL,
+          min_order_amount INTEGER NOT NULL DEFAULT 0,
+          max_discount_amount INTEGER NULL,
+          usage_limit INTEGER NULL,
+          used_count INTEGER NOT NULL DEFAULT 0,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
+
+        ALTER TABLE vouchers ADD COLUMN IF NOT EXISTS starts_at TIMESTAMPTZ NULL;
+        ALTER TABLE vouchers ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ NULL;
+        ALTER TABLE vouchers ADD COLUMN IF NOT EXISTS min_order_amount INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE vouchers ADD COLUMN IF NOT EXISTS max_discount_amount INTEGER NULL;
+        ALTER TABLE vouchers ADD COLUMN IF NOT EXISTS usage_limit INTEGER NULL;
+        ALTER TABLE vouchers ADD COLUMN IF NOT EXISTS used_count INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE vouchers ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+        UPDATE vouchers SET min_order_amount = 600000 WHERE UPPER(code) = 'FITVISION50' AND min_order_amount = 0;
 
         CREATE TABLE IF NOT EXISTS products (
           id VARCHAR(50) PRIMARY KEY,
@@ -456,7 +470,8 @@ export async function ensureCommerceTablesAndSeed(): Promise<void> {
         ALTER TABLE shops ADD COLUMN IF NOT EXISTS reviewed_by UUID;
         ALTER TABLE shops ALTER COLUMN logo_url TYPE TEXT;
         ALTER TABLE shops ADD COLUMN IF NOT EXISTS reviewed_at TIMESTAMPTZ;
-        ALTER TABLE shops ADD COLUMN IF NOT EXISTS prep_time_days VARCHAR(60) NOT NULL DEFAULT '1–2 ngày làm việc';
+        ALTER TABLE shops ADD COLUMN IF NOT EXISTS prep_time_days VARCHAR(60) NOT NULL DEFAULT '1_2_DAYS';
+        ALTER TABLE shops ALTER COLUMN prep_time_days SET DEFAULT '1_2_DAYS';
         ALTER TABLE shops ADD COLUMN IF NOT EXISTS pickup_address VARCHAR(255);
         ALTER TABLE shops ADD COLUMN IF NOT EXISTS return_address VARCHAR(255);
         ALTER TABLE shops ADD COLUMN IF NOT EXISTS return_same_as_pickup BOOLEAN NOT NULL DEFAULT TRUE;

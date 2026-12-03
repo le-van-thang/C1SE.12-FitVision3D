@@ -11,7 +11,7 @@ services:
       POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
       POSTGRES_DB: ${DB_NAME:-fitvision3d}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:${DB_HOST_PORT:-5432}:5432"
     volumes:
       - pgdata_fitvision3d:/var/lib/postgresql/data
       - ../database/migrations/20261105_complete_schema.sql:/docker-entrypoint-initdb.d/01_init_schema.sql:ro
@@ -22,6 +22,7 @@ services:
       - ../database/migrations/20261129_pr30_shop_settings.sql:/docker-entrypoint-initdb.d/06_pr30_shop_settings.sql:ro
       - ../database/migrations/20261129_microservice_schemas.sql:/docker-entrypoint-initdb.d/07_microservice_schemas.sql:ro
       - ../database/migrations/20261201_cleanup_tailor_and_add_missing_tables.sql:/docker-entrypoint-initdb.d/08_cleanup_tailor_and_missing_tables.sql:ro
+      - ../database/migrations/20261202_voucher_validity_and_limits.sql:/docker-entrypoint-initdb.d/09_voucher_validity.sql:ro
       - ../database/migrations/20261203_admin_system_settings.sql:/docker-entrypoint-initdb.d/10_admin_system_settings.sql:ro
       - ../database/seeders/20261102_000003_seed_admin_user.sql:/docker-entrypoint-initdb.d/99_seed_admin.sql:ro
     healthcheck:
