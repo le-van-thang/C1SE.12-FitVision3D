@@ -7,7 +7,7 @@
 // ============================================================
 
 import { recommendGarmentSizes, GarmentSizeOutput } from '@/utils/garmentSizeCalculator';
-import { anthropometryCalculator } from '@/features/anthropometry/calculator';
+import { anthropometryCalculator, computeLimbGirthsFromHeight } from '@/features/anthropometry/calculator';
 import { loadPlatformConfig, syncPlatformConfigFromBackend } from './platformConfig';
 import { GATEWAY_ORIGIN, getAccessToken } from './apiClient';
 
@@ -88,36 +88,12 @@ function normalizeAiWorkerPayload(
   const dai_chan = Number(rawMeas.dai_chan_inseam || rawMeas.dai_chan_inseam_cm || 76.0);
   const can_nang = Number(rawMeas.can_nang_uoc_tinh_kg || weight_kg);
 
-  const isMaleLive = gender !== "female";
-  const liveBmi = can_nang / Math.pow(chieu_cao / 100, 2);
-  const liveBmiFactor = Math.sqrt(Math.max(liveBmi / 22.0, 0.75));
-  const liveBoneFactor = 0.5 + 0.5 * liveBmiFactor;
-
-  const vong_bap_tay = Number(
-    rawMeas.vong_bap_tay ||
-      rawMeas.vong_bap_tay_cm ||
-      Math.round(chieu_cao * (isMaleLive ? 0.165 : 0.15) * liveBmiFactor * 10) / 10
-  );
-  const vong_co_tay = Number(
-    rawMeas.vong_co_tay ||
-      rawMeas.vong_co_tay_cm ||
-      Math.round(chieu_cao * (isMaleLive ? 0.095 : 0.088) * liveBoneFactor * 10) / 10
-  );
-  const vong_dui = Number(
-    rawMeas.vong_dui ||
-      rawMeas.vong_dui_cm ||
-      Math.round(chieu_cao * (isMaleLive ? 0.31 : 0.32) * liveBmiFactor * 10) / 10
-  );
-  const vong_bap_chan = Number(
-    rawMeas.vong_bap_chan ||
-      rawMeas.vong_bap_chan_cm ||
-      Math.round(chieu_cao * (isMaleLive ? 0.205 : 0.2) * liveBmiFactor * 10) / 10
-  );
-  const vong_co_chan = Number(
-    rawMeas.vong_co_chan ||
-      rawMeas.vong_co_chan_cm ||
-      Math.round(chieu_cao * (isMaleLive ? 0.122 : 0.116) * liveBoneFactor * 10) / 10
-  );
+  const limbDefaults = computeLimbGirthsFromHeight(chieu_cao, can_nang, gender);
+  const vong_bap_tay = Number(rawMeas.vong_bap_tay || rawMeas.vong_bap_tay_cm || limbDefaults.bicepGirth);
+  const vong_co_tay = Number(rawMeas.vong_co_tay || rawMeas.vong_co_tay_cm || limbDefaults.wristGirth);
+  const vong_dui = Number(rawMeas.vong_dui || rawMeas.vong_dui_cm || limbDefaults.thighGirth);
+  const vong_bap_chan = Number(rawMeas.vong_bap_chan || rawMeas.vong_bap_chan_cm || limbDefaults.calfGirth);
+  const vong_co_chan = Number(rawMeas.vong_co_chan || rawMeas.vong_co_chan_cm || limbDefaults.ankleGirth);
 
   let garmentRecs = data.garment_size_recommendations;
   if (!garmentRecs || !garmentRecs.topwear) {

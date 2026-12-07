@@ -33,6 +33,33 @@ export function calculateVolumePenalty(
 }
 
 /**
+ * Shared ISO 8559-1 limb & neck circumference regression helper
+ * based on height, weight (BMI), and anatomical gender ratios.
+ */
+export function computeLimbGirthsFromHeight(
+  heightCm: number,
+  weightKg: number,
+  gender: Gender
+) {
+  const isMale = gender !== 'female';
+  const calcBmi = weightKg / Math.pow(heightCm / 100, 2);
+  const bmiFactor = Math.sqrt(Math.max(calcBmi / 22.0, 0.75));
+  const boneBmiFactor = 0.5 + 0.5 * bmiFactor;
+  const round1 = (v: number) => Math.round(v * 10) / 10;
+
+  return {
+    bmiFactor,
+    boneBmiFactor,
+    neckGirth: round1((isMale ? 38.0 : 33.5) * boneBmiFactor),
+    bicepGirth: isMale ? round1(heightCm * 0.165 * bmiFactor) : round1(heightCm * 0.15 * bmiFactor),
+    wristGirth: isMale ? round1(heightCm * 0.095 * boneBmiFactor) : round1(heightCm * 0.088 * boneBmiFactor),
+    thighGirth: isMale ? round1(heightCm * 0.31 * bmiFactor) : round1(heightCm * 0.32 * bmiFactor),
+    calfGirth: isMale ? round1(heightCm * 0.205 * bmiFactor) : round1(heightCm * 0.2 * bmiFactor),
+    ankleGirth: isMale ? round1(heightCm * 0.122 * boneBmiFactor) : round1(heightCm * 0.116 * boneBmiFactor),
+  };
+}
+
+/**
  * ISO 8559 Anthropometric Dimensions Calculator
  * Implements the 4-step pipeline: Metric Calibration, Cranial Anchoring, Ramanujan Slicing, Volume Penalty
  */
@@ -189,9 +216,8 @@ export class AnthropometryCalculator {
     const gender = params.gender || 'neutral';
     const isMale = gender !== 'female';
 
-    const calcBmi = w / Math.pow(h / 100, 2);
-    const bmiFactor = Math.sqrt(Math.max(calcBmi / 22.0, 0.75));
-    const boneBmiFactor = 0.5 + 0.5 * bmiFactor;
+    const limbs = computeLimbGirthsFromHeight(h, w, gender);
+    const { bmiFactor } = limbs;
 
     const round1 = (v: number) => Math.round(v * 10) / 10;
     const chest = isMale ? round1(h * 0.54 * bmiFactor) : round1(h * 0.52 * bmiFactor);
@@ -200,11 +226,6 @@ export class AnthropometryCalculator {
     const shoulders = round1(h * (isMale ? 0.255 : 0.235));
     const inseam = round1(h * 0.46);
     const arm = round1(h * 0.35);
-    const bicep = isMale ? round1(h * 0.165 * bmiFactor) : round1(h * 0.150 * bmiFactor);
-    const wrist = isMale ? round1(h * 0.095 * boneBmiFactor) : round1(h * 0.088 * boneBmiFactor);
-    const thigh = isMale ? round1(h * 0.310 * bmiFactor) : round1(h * 0.320 * bmiFactor);
-    const calf = isMale ? round1(h * 0.205 * bmiFactor) : round1(h * 0.200 * bmiFactor);
-    const ankle = isMale ? round1(h * 0.122 * boneBmiFactor) : round1(h * 0.116 * boneBmiFactor);
 
     return {
       unit: 'cm',
@@ -215,12 +236,12 @@ export class AnthropometryCalculator {
       shoulderBreadth: shoulders,
       armLength: arm,
       insideLegLength: inseam,
-      neckGirth: round1((isMale ? 38.0 : 33.5) * boneBmiFactor),
-      bicepGirth: bicep,
-      wristGirth: wrist,
-      thighGirth: thigh,
-      calfGirth: calf,
-      ankleGirth: ankle,
+      neckGirth: limbs.neckGirth,
+      bicepGirth: limbs.bicepGirth,
+      wristGirth: limbs.wristGirth,
+      thighGirth: limbs.thighGirth,
+      calfGirth: limbs.calfGirth,
+      ankleGirth: limbs.ankleGirth,
       confidenceScore: 0.85,
       calibrationScaleRatio: 1,
       createdAt: new Date().toISOString(),
