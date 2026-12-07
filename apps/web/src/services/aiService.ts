@@ -73,6 +73,29 @@ function buildMeasureFormData(params: {
   return formData;
 }
 
+function buildGarmentRecommendationBundle(params: {
+  gender: "male" | "female" | "neutral";
+  height_cm: number;
+  weight_kg: number;
+  chest_cm: number;
+  waist_cm: number;
+  hips_cm: number;
+  shoulder_cm: number;
+  inseam_cm: number;
+}): AiMeasurementResponse["garment_size_recommendations"] {
+  const enriched = recommendGarmentSizes(params);
+  return {
+    topwear_shirt_size: enriched.topwear.recommended_label,
+    bottomwear_trouser_size: enriched.bottomwear.tag,
+    waist_inches: enriched.bottomwear.waist_inches,
+    inseam_inches: enriched.bottomwear.inseam_inches,
+    body_shape_classification: enriched.body_shape_classification,
+    ease_allowance_recommendation: enriched.ease_allowance_recommendation,
+    topwear: enriched.topwear,
+    bottomwear: enriched.bottomwear,
+  };
+}
+
 function normalizeAiWorkerPayload(
   data: any,
   input: { height_cm: number; weight_kg: number; gender: "male" | "female" | "neutral" }
@@ -97,7 +120,7 @@ function normalizeAiWorkerPayload(
 
   let garmentRecs = data.garment_size_recommendations;
   if (!garmentRecs || !garmentRecs.topwear) {
-    const enriched = recommendGarmentSizes({
+    garmentRecs = buildGarmentRecommendationBundle({
       gender,
       height_cm: chieu_cao,
       weight_kg: can_nang,
@@ -107,16 +130,6 @@ function normalizeAiWorkerPayload(
       shoulder_cm: rong_vai,
       inseam_cm: dai_chan,
     });
-    garmentRecs = {
-      topwear_shirt_size: enriched.topwear.recommended_label,
-      bottomwear_trouser_size: enriched.bottomwear.tag,
-      waist_inches: enriched.bottomwear.waist_inches,
-      inseam_inches: enriched.bottomwear.inseam_inches,
-      body_shape_classification: enriched.body_shape_classification,
-      ease_allowance_recommendation: enriched.ease_allowance_recommendation,
-      topwear: enriched.topwear,
-      bottomwear: enriched.bottomwear,
-    };
   }
 
   return {
@@ -154,7 +167,7 @@ function buildFormulaFallbackMeasurement(
   reason: string
 ): AiMeasurementResponse {
   const est = anthropometryCalculator.estimateFromBiometrics(params);
-  const enriched = recommendGarmentSizes({
+  const garmentRecs = buildGarmentRecommendationBundle({
     gender: params.gender,
     height_cm: est.height,
     weight_kg: params.weight_kg,
@@ -189,16 +202,7 @@ function buildFormulaFallbackMeasurement(
       dai_chan_inseam_cm: est.insideLegLength,
       can_nang_kg: params.weight_kg,
     },
-    garment_size_recommendations: {
-      topwear_shirt_size: enriched.topwear.recommended_label,
-      bottomwear_trouser_size: enriched.bottomwear.tag,
-      waist_inches: enriched.bottomwear.waist_inches,
-      inseam_inches: enriched.bottomwear.inseam_inches,
-      body_shape_classification: enriched.body_shape_classification,
-      ease_allowance_recommendation: enriched.ease_allowance_recommendation,
-      topwear: enriched.topwear,
-      bottomwear: enriched.bottomwear,
-    },
+    garment_size_recommendations: garmentRecs,
     execution_time_seconds: 0.05,
   };
 }
