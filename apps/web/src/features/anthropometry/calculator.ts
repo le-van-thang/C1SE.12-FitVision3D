@@ -39,7 +39,7 @@ export function calculateVolumePenalty(
 export function computeLimbGirthsFromHeight(
   heightCm: number,
   weightKg: number,
-  gender: Gender
+  gender: Gender | 'neutral'
 ) {
   const isMale = gender !== 'female';
   const calcBmi = weightKg / Math.pow(heightCm / 100, 2);
