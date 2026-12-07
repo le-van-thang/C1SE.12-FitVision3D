@@ -310,7 +310,7 @@ export const authService = {
       const cleanAdminOtp = (dto.adminOtp || '').trim();
       if (!cleanAdminOtp) {
         const otpCode = String(crypto.randomInt(100000, 1000000));
-        emailService.saveOtp(user.email, otpCode, 'ADMIN_2FA', 15 * 60 * 1000);
+        await emailService.saveOtp(user.email, otpCode, 'ADMIN_2FA', 15 * 60 * 1000);
         await emailService.sendAdminTwoFactorEmail(user.email, user.full_name, otpCode);
         const isDevMock = process.env.NODE_ENV !== 'production' && !emailService.isSmtpConfigured();
         return {
@@ -320,7 +320,7 @@ export const authService = {
           ...(isDevMock ? { devOtp: otpCode } : {}),
         };
       }
-      const otpValid = emailService.verifyOtp(user.email, cleanAdminOtp, 'ADMIN_2FA');
+      const otpValid = await emailService.verifyOtp(user.email, cleanAdminOtp, 'ADMIN_2FA');
       if (!otpValid) {
         throw new AppError(
           400,
@@ -926,7 +926,7 @@ export const authService = {
     });
     await authRepository.logAuditAction({
       userId: adminUserId,
-      actionType: `ADMIN_SECURITY_SETTINGS_UPDATED:2fa=${updated.admin2faEnabled}:max=${updated.maxFailedLoginAttempts}:lock=${updated.lockoutDurationMinutes}m`.slice(0, 120),
+      actionType: 'ADMIN_SECURITY_SETTINGS_UPDATED',
       ipAddress,
     });
     return updated;
