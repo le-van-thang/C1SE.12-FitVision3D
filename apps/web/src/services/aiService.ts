@@ -284,6 +284,53 @@ function isAiInfraOverloadOrTimeout(err: unknown): boolean {
   );
 }
 
+async function resolveActivePlatformConfig() {
+  const synced = await Promise.race([
+    syncPlatformConfigFromBackend(false).catch(() => null),
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), 2000)),
+  ]);
+  return synced?.config ?? loadPlatformConfig();
+}
+
+async function tryDirectLocalAiEndpoints(params: {
+  frontFile: File | Blob;
+  height_cm: number;
+  weight_kg: number;
+  gender: "male" | "female" | "neutral";
+}): Promise<{ result: AiMeasurementResponse | null; lastError: unknown }> {
+  let lastError: unknown = null;
+  for (const endpoint of LOCAL_DIRECT_AI_ENDPOINTS) {
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 30000);
+
+      const res = await fetch(endpoint, {
+        method: "POST",
+        body: buildMeasureFormData(params),
+        signal: controller.signal,
+      });
+      clearTimeout(timeoutId);
+
+      if (res.ok) {
+        const data = await res.json();
+        return { result: normalizeAiWorkerPayload(data, params), lastError: null };
+      }
+      const errText = await res.text().catch(() => `HTTP ${res.status}`);
+      const clientErr = new Error(`Dữ liệu ảnh hoặc thông số chưa hợp lệ (${res.status}): ${errText}`);
+      if (res.status >= 400 && res.status < 500 && res.status !== 404 && res.status !== 408 && res.status !== 429) {
+        throw clientErr;
+      }
+      lastError = clientErr;
+    } catch (err) {
+      if (err instanceof Error && err.message.startsWith("Dữ liệu ảnh hoặc thông số chưa hợp lệ")) {
+        throw err;
+      }
+      lastError = err;
+    }
+  }
+  return { result: null, lastError };
+}
+
 /**
  * Dispatches body scan to the Gateway Async Measurement Queue (SMPLer-X / ISO 8559).
  * Transparently falls back to the verified ISO 8559-1 & SMPL-X priors anthropometric regression formula
@@ -295,11 +342,7 @@ export async function runAiMeasurement(params: {
   weight_kg: number;
   gender: "male" | "female" | "neutral";
 }): Promise<AiMeasurementResponse> {
-  const synced = await Promise.race([
-    syncPlatformConfigFromBackend(false).catch(() => null),
-    new Promise<null>((resolve) => setTimeout(() => resolve(null), 2000)),
-  ]);
-  const activeConfig = synced?.config ?? loadPlatformConfig();
+  const activeConfig = await resolveActivePlatformConfig();
 
   if (!activeConfig.aiMeasurementEnabled) {
     return buildFormulaFallbackMeasurement(
@@ -333,36 +376,9 @@ export async function runAiMeasurement(params: {
   }
 
   if (gatewayUnreachable && isLocalBrowser) {
-    for (const endpoint of LOCAL_DIRECT_AI_ENDPOINTS) {
-      try {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 30000);
-
-        const res = await fetch(endpoint, {
-          method: "POST",
-          body: buildMeasureFormData(params),
-          signal: controller.signal,
-        });
-        clearTimeout(timeoutId);
-
-        if (res.ok) {
-          const data = await res.json();
-          return normalizeAiWorkerPayload(data, params);
-        } else {
-          const errText = await res.text().catch(() => `HTTP ${res.status}`);
-          const clientErr = new Error(`Dữ liệu ảnh hoặc thông số chưa hợp lệ (${res.status}): ${errText}`);
-          if (res.status >= 400 && res.status < 500 && res.status !== 404 && res.status !== 408 && res.status !== 429) {
-            throw clientErr;
-          }
-          lastError = clientErr;
-        }
-      } catch (err) {
-        if (err instanceof Error && err.message.startsWith("Dữ liệu ảnh hoặc thông số chưa hợp lệ")) {
-          throw err;
-        }
-        lastError = err;
-      }
-    }
+    const localAttempt = await tryDirectLocalAiEndpoints(params);
+    if (localAttempt.result) return localAttempt.result;
+    if (localAttempt.lastError) lastError = localAttempt.lastError;
   }
 
   return buildFormulaFallbackMeasurement(
