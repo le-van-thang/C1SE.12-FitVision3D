@@ -332,6 +332,20 @@ export async function ensureCommerceTablesAndSeed(): Promise<void> {
           updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
 
+        ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS standard_shipping_fee_vnd INTEGER NOT NULL DEFAULT 30000;
+        ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS freeship_threshold_vnd INTEGER NOT NULL DEFAULT 1000000;
+        ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS return_window_days INTEGER NOT NULL DEFAULT 14;
+        ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS shop_max_products_quota INTEGER NOT NULL DEFAULT 50;
+        ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS tier_silver_min_spend BIGINT NOT NULL DEFAULT 2000000;
+        ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS tier_gold_min_spend BIGINT NOT NULL DEFAULT 5000000;
+        ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS tier_vip_min_spend BIGINT NOT NULL DEFAULT 15000000;
+        ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS paypal_vnd_rate INTEGER NOT NULL DEFAULT 25400;
+        ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS paypal_platform_fee_rate NUMERIC(5,4) NOT NULL DEFAULT 0.0500;
+        ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS paypal_hold_days INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS maintenance_mode BOOLEAN NOT NULL DEFAULT FALSE;
+        ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS maintenance_message_vi TEXT NOT NULL DEFAULT 'Hệ thống FitVision 3D đang nâng cấp định kỳ để phục vụ bạn tốt hơn. Vui lòng quay lại sau ít phút!';
+        ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS maintenance_message_en TEXT NOT NULL DEFAULT 'FitVision 3D is undergoing scheduled maintenance. Please check back in a few minutes!';
+
         CREATE TABLE IF NOT EXISTS vouchers (
           code VARCHAR(40) PRIMARY KEY,
           discount_type VARCHAR(20) NOT NULL,

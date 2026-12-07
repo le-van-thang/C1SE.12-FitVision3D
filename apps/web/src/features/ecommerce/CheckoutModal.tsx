@@ -272,7 +272,10 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       0
     ) ?? 0;
 
-  // Match backend per-sub-order shipping rule (FREESHIP >= 1,000,000₫ per sub-order, Gold/VIP, or FREESHIP3D on sub-order #0)
+  // Match backend per-sub-order dynamic shipping rule from platform_settings
+  const platformPolicy = loadPlatformConfig();
+  const dynamicFreeshipThreshold = Number(platformPolicy.freeshipThresholdVnd ?? 1_000_000);
+  const dynamicStandardShipFee = Number(platformPolicy.standardShippingFeeVnd ?? 30_000);
   const isVipTier = memberTierId === 'gold' || memberTierId === 'vip';
   const shippingFee =
     items.length === 0
@@ -283,10 +286,10 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
             0
           );
           const groupFreeShip =
-            groupSubtotal >= 1_000_000 ||
+            groupSubtotal >= dynamicFreeshipThreshold ||
             isVipTier ||
             (idx === 0 && normalizedAppliedCoupon === 'FREESHIP3D');
-          return totalShip + (groupFreeShip ? 0 : 30_000);
+          return totalShip + (groupFreeShip ? 0 : dynamicStandardShipFee);
         }, 0);
   const totalAmount = Math.max(0, subtotal - appliedDiscount + shippingFee);
 

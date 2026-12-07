@@ -36,6 +36,7 @@ import {
   Copy,
   Wallet,
   Send,
+  Settings,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { AuthModal } from '@/components/auth/AuthModal';
@@ -55,6 +56,7 @@ import {
   AdminCatalogSection,
   AdminCmsSection,
 } from '@/components/admin/AdminOperationsTabs';
+import { AdminSettingsTab } from '@/components/admin/AdminSettingsTab';
 import {
   adminApi,
   AdminStoreItem,
@@ -70,6 +72,7 @@ export type AdminMainTab =
   | 'PAYOUTS'
   | 'CATALOG'
   | 'CMS'
+  | 'SETTINGS'
   | 'STORES'
   | 'USERS'
   | 'AUDIT';
@@ -605,6 +608,13 @@ export const AdminPortal: React.FC = () => {
           badge: 'Live',
           badgeTone: 'emerald',
         },
+        {
+          id: 'SETTINGS',
+          label: t('adminPortalW3.navSettings'),
+          icon: <Settings size={16} />,
+          badge: platformConfig.maintenanceMode ? t('adminPortalW3.maintenanceBadge') : undefined,
+          badgeTone: 'amber',
+        },
       ],
     },
   ];
@@ -629,6 +639,10 @@ export const AdminPortal: React.FC = () => {
     CMS: {
       title: t('adminPortalW3.secCmsTitle'),
       subtitle: t('adminPortalW3.secCmsSub'),
+    },
+    SETTINGS: {
+      title: t('adminPortalW3.secSettingsTitle'),
+      subtitle: t('adminPortalW3.secSettingsSub'),
     },
     STORES: {
       title: t('adminPortalW3.secStoresTitle'),
@@ -1216,6 +1230,18 @@ export const AdminPortal: React.FC = () => {
               config={platformConfig}
               onSaveConfig={handleSavePlatformConfig}
               onToast={showToast}
+            />
+          )}
+
+          {/* ========================================================================= */}
+          {/* TAB 7: SYSTEM SETTINGS (COMMERCE RULES, PAYMENT, SECURITY, MAINTENANCE) */}
+          {/* ========================================================================= */}
+          {mainTab === 'SETTINGS' && (
+            <AdminSettingsTab
+              config={platformConfig}
+              onSaveConfig={handleSavePlatformConfig}
+              onToast={showToast}
+              onSignedOutAll={handleAdminSignOut}
             />
           )}
 

@@ -62,6 +62,10 @@ authRouter.get('/admin-dashboard', requireAuth, requireRole('ADMIN'), (req, res)
   });
 });
 
+// 7b. Cấu hình bảo mật Quản trị viên (2FA Admin, giới hạn đăng nhập sai)
+authRouter.get('/admin/security-settings', requireAuth, requireRole('ADMIN'), authController.getAdminSecuritySettings);
+authRouter.put('/admin/security-settings', requireAuth, requireRole('ADMIN'), authController.updateAdminSecuritySettings);
+
 // 8. Endpoint Demo kiểm tra phân quyền SHOP_OWNER
 authRouter.get('/shop-studio', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), (req, res) => {
   sendSuccess(res, {

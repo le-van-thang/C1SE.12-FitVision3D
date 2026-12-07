@@ -62,8 +62,10 @@ commerceRouter.get('/membership', requireAuth, commerceController.getMembership)
 commerceRouter.post('/membership/check-in', requireAuth, membershipRateLimiter, commerceController.checkInMembership);
 commerceRouter.post('/membership/redeem', requireAuth, membershipRateLimiter, commerceController.redeemMembershipVoucher);
 
-// Admin CMS, Catalog & Escrow Payout Endpoints
+// Admin CMS, Catalog, System Settings & Escrow Payout Endpoints
 commerceRouter.put('/admin/settings', requireAuth, requireRole('ADMIN'), commerceController.saveSettings);
+commerceRouter.get('/admin/system-settings', requireAuth, requireRole('ADMIN'), commerceController.getSystemSettings);
+commerceRouter.put('/admin/system-settings', requireAuth, requireRole('ADMIN'), commerceController.saveSystemSettings);
 commerceRouter.post('/admin/vouchers', requireAuth, requireRole('ADMIN'), commerceController.createVoucher);
 commerceRouter.patch('/admin/vouchers/:code', requireAuth, requireRole('ADMIN'), commerceController.updateVoucher);
 commerceRouter.delete('/admin/vouchers/:code', requireAuth, requireRole('ADMIN'), commerceController.deleteVoucher);

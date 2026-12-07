@@ -12,6 +12,7 @@ import { ShopPortal } from "./pages/ShopPortal";
 import { ShopStorefrontPage } from "./pages/ShopStorefrontPage";
 import { UserSettingsPage } from "./pages/UserSettingsPage";
 import { GlobalToastHost } from "./components/common/GlobalToastHost";
+import { MaintenanceGate } from "./components/common/MaintenanceGate";
 import { MerchantOnboardingModal } from "./components/store/MerchantOnboardingModal";
 import "./index.css";
 
@@ -79,6 +80,7 @@ export const App: React.FC = () => (
       <AuthProvider>
         <OrderProvider>
           <GlobalToastHost />
+          <MaintenanceGate />
           <MerchantOnboardingModal />
           <Routes>
             <Route path="/" element={<HomeRoute />} />
