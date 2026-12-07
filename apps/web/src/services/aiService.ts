@@ -7,6 +7,7 @@
 // ============================================================
 
 import { recommendGarmentSizes, GarmentSizeOutput } from '@/utils/garmentSizeCalculator';
+import { anthropometryCalculator } from '@/features/anthropometry/calculator';
 import { loadPlatformConfig, syncPlatformConfigFromBackend } from './platformConfig';
 import { GATEWAY_ORIGIN, getAccessToken } from './apiClient';
 
@@ -176,54 +177,16 @@ function buildFormulaFallbackMeasurement(
   params: { height_cm: number; weight_kg: number; gender: "male" | "female" | "neutral" },
   reason: string
 ): AiMeasurementResponse {
-  // Original ISO 8559-1:2017 & SMPL-X priors anthropometric regression model (verified on main/QuanHoang)
-  let h = params.height_cm || 172.0;
-  if (h > 0 && h < 3.0) h = Math.round(h * 100.0 * 10) / 10;
-  const w = params.weight_kg || 70.0;
-  const gender = params.gender || "neutral";
-  const isMale = gender !== "female";
-
-  const calcBmi = w / Math.pow(h / 100, 2);
-  const bmiFactor = Math.sqrt(Math.max(calcBmi / 22.0, 0.75));
-  const boneBmiFactor = 0.5 + 0.5 * bmiFactor;
-
-  const chest = isMale
-    ? Math.round((h * 0.54 * bmiFactor) * 10) / 10
-    : Math.round((h * 0.52 * bmiFactor) * 10) / 10;
-  const waist = isMale
-    ? Math.round((h * 0.45 * bmiFactor) * 10) / 10
-    : Math.round((h * 0.40 * bmiFactor) * 10) / 10;
-  const hips = isMale
-    ? Math.round((h * 0.55 * bmiFactor) * 10) / 10
-    : Math.round((h * 0.57 * bmiFactor) * 10) / 10;
-  const shoulders = Math.round((h * (isMale ? 0.255 : 0.235)) * 10) / 10;
-  const inseam = Math.round((h * 0.46) * 10) / 10;
-  const arm = Math.round((h * 0.35) * 10) / 10;
-  const bicep = isMale
-    ? Math.round((h * 0.165 * bmiFactor) * 10) / 10
-    : Math.round((h * 0.150 * bmiFactor) * 10) / 10;
-  const wrist = isMale
-    ? Math.round((h * 0.095 * boneBmiFactor) * 10) / 10
-    : Math.round((h * 0.088 * boneBmiFactor) * 10) / 10;
-  const thigh = isMale
-    ? Math.round((h * 0.310 * bmiFactor) * 10) / 10
-    : Math.round((h * 0.320 * bmiFactor) * 10) / 10;
-  const calf = isMale
-    ? Math.round((h * 0.205 * bmiFactor) * 10) / 10
-    : Math.round((h * 0.200 * bmiFactor) * 10) / 10;
-  const ankle = isMale
-    ? Math.round((h * 0.122 * boneBmiFactor) * 10) / 10
-    : Math.round((h * 0.116 * boneBmiFactor) * 10) / 10;
-
+  const est = anthropometryCalculator.estimateFromBiometrics(params);
   const enriched = recommendGarmentSizes({
-    gender,
-    height_cm: h,
-    weight_kg: w,
-    chest_cm: chest,
-    waist_cm: waist,
-    hips_cm: hips,
-    shoulder_cm: shoulders,
-    inseam_cm: inseam,
+    gender: params.gender,
+    height_cm: est.height,
+    weight_kg: params.weight_kg,
+    chest_cm: est.chestGirth,
+    waist_cm: est.waistGirth,
+    hips_cm: est.hipGirth,
+    shoulder_cm: est.shoulderBreadth,
+    inseam_cm: est.insideLegLength,
   });
 
   return {
@@ -231,24 +194,24 @@ function buildFormulaFallbackMeasurement(
     is_live_backend: false,
     fallback_reason: reason,
     subject_metadata: {
-      gender,
-      input_height_cm: h,
-      input_weight_kg: w,
+      gender: params.gender,
+      input_height_cm: est.height,
+      input_weight_kg: params.weight_kg,
     },
     iso_8559_measurements: {
-      chieu_cao_cm: h,
-      vong_nguc_cm: chest,
-      vong_eo_cm: waist,
-      vong_mong_cm: hips,
-      rong_vai_cm: shoulders,
-      dai_tay_cm: arm,
-      vong_bap_tay_cm: bicep,
-      vong_co_tay_cm: wrist,
-      vong_dui_cm: thigh,
-      vong_bap_chan_cm: calf,
-      vong_co_chan_cm: ankle,
-      dai_chan_inseam_cm: inseam,
-      can_nang_kg: w,
+      chieu_cao_cm: est.height,
+      vong_nguc_cm: est.chestGirth,
+      vong_eo_cm: est.waistGirth,
+      vong_mong_cm: est.hipGirth,
+      rong_vai_cm: est.shoulderBreadth,
+      dai_tay_cm: est.armLength,
+      vong_bap_tay_cm: est.bicepGirth,
+      vong_co_tay_cm: est.wristGirth,
+      vong_dui_cm: est.thighGirth,
+      vong_bap_chan_cm: est.calfGirth,
+      vong_co_chan_cm: est.ankleGirth,
+      dai_chan_inseam_cm: est.insideLegLength,
+      can_nang_kg: params.weight_kg,
     },
     garment_size_recommendations: {
       topwear_shirt_size: enriched.topwear.recommended_label,

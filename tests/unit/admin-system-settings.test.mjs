@@ -82,13 +82,14 @@ describe('Admin System Settings — Dynamic Policies, PayPal Escrow, 2FA Securit
 
   it('TC-ADMIN-SET-06: AI toggle uses verified ISO 8559-1 regression formula, syncs config pre-measure, and blocks AI at backend', () => {
     const aiService = read('apps/web/src/services/aiService.ts');
+    const calc = read('apps/web/src/features/anthropometry/calculator.ts');
     const measCtrl = read('services/measurement-assistant-service/src/modules/measurements/measurements.controller.ts');
     const internalRoutes = read('services/commerce-service/src/modules/commerce/commerce.internal.routes.ts');
 
     assert.match(aiService, /syncPlatformConfigFromBackend/);
     assert.match(aiService, /!activeConfig\.aiMeasurementEnabled/);
-    assert.match(aiService, /h \* 0\.54 \* bmiFactor/);
-    assert.doesNotMatch(aiService, /estimateFromBiometrics/);
+    assert.match(aiService, /anthropometryCalculator\.estimateFromBiometrics\(/);
+    assert.match(calc, /h \* 0\.54 \* bmiFactor/);
     assert.match(internalRoutes, /\/system-settings/);
     assert.match(measCtrl, /\/internal\/commerce\/system-settings/);
     assert.match(measCtrl, /ai_measurement_enabled === false/);
