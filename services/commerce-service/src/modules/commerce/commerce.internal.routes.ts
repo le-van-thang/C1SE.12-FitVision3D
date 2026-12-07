@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import { requireInternalServiceKey, sendSuccess } from '@fitvision3d/service-kit';
 import { query } from '../../config/database.js';
 import { commerceRepository } from './commerce.repository.js';
+import { settingsCatalogRepository } from './repositories/settingsCatalog.repository.js';
 import { adminRepository } from '../admin/admin.repository.js';
 import { ensureCommerceTablesAndSeed } from './commerce.bootstrap.js';
 
@@ -135,6 +136,16 @@ commerceInternalRouter.get('/ai-context/shop', async (req, res, next) => {
     }
     const dashboard = await commerceRepository.getShopDashboard(ownerId);
     sendSuccess(res, dashboard);
+  } catch (err) {
+    next(err);
+  }
+});
+
+commerceInternalRouter.get('/system-settings', async (_req, res, next) => {
+  try {
+    await ensureCommerceTablesAndSeed();
+    const settings = await settingsCatalogRepository.getSettings();
+    sendSuccess(res, settings);
   } catch (err) {
     next(err);
   }

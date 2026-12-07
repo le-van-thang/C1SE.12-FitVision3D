@@ -143,6 +143,31 @@ export const measurementsController = {
         throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Yêu cầu gửi ảnh định dạng multipart/form-data.');
       }
 
+      // Kiểm tra cấu hình Admin: nếu tắt Model AI 3D (SMPLer-X), chặn đẩy job xuống ai-worker
+      if (env.COMMERCE_SERVICE_URL && env.INTERNAL_SERVICE_API_KEY) {
+        try {
+          const ctrl = new AbortController();
+          const t = setTimeout(() => ctrl.abort(), 1500);
+          const cfgRes = await fetch(`${env.COMMERCE_SERVICE_URL}/internal/commerce/system-settings`, {
+            headers: { 'x-internal-service-key': env.INTERNAL_SERVICE_API_KEY },
+            signal: ctrl.signal,
+          });
+          clearTimeout(t);
+          if (cfgRes.ok) {
+            const cfgJson = (await cfgRes.json()) as { data?: { ai_measurement_enabled?: boolean } };
+            if (cfgJson?.data?.ai_measurement_enabled === false) {
+              throw new AppError(
+                503,
+                ErrorCode.INTERNAL_SERVER_ERROR,
+                'Model AI 3D (SMPLer-X) đang được Quản trị viên tắt — vui lòng sử dụng công thức ISO 8559-1.'
+              );
+            }
+          }
+        } catch (err) {
+          if (err instanceof AppError) throw err;
+        }
+      }
+
       const rawBody = await readMultipartBuffer(req);
       if (rawBody.length === 0) {
         throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Payload hình ảnh trống.');
