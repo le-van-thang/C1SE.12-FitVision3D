@@ -8,6 +8,7 @@
 
 import { recommendGarmentSizes, GarmentSizeOutput } from '@/utils/garmentSizeCalculator';
 import { anthropometryCalculator } from '@/features/anthropometry/calculator';
+import { loadPlatformConfig } from './platformConfig';
 import { GATEWAY_ORIGIN, getAccessToken } from './apiClient';
 
 export interface AiMeasurementResponse {
@@ -314,6 +315,13 @@ export async function runAiMeasurement(params: {
   weight_kg: number;
   gender: "male" | "female" | "neutral";
 }): Promise<AiMeasurementResponse> {
+  if (!loadPlatformConfig().aiMeasurementEnabled) {
+    return buildFormulaFallbackMeasurement(
+      params,
+      "Quản trị viên đã tắt Model AI 3D — đang đo trực tiếp bằng Thuật toán ISO 8559."
+    );
+  }
+
   let lastError: unknown = null;
   const isLocalBrowser =
     typeof window !== "undefined" &&

@@ -36,6 +36,7 @@ export const settingsCatalogRepository = {
               COALESCE(maintenance_mode, FALSE) AS maintenance_mode,
               COALESCE(maintenance_message_vi, 'Hệ thống FitVision 3D đang nâng cấp định kỳ để phục vụ bạn tốt hơn. Vui lòng quay lại sau ít phút!') AS maintenance_message_vi,
               COALESCE(maintenance_message_en, 'FitVision 3D is undergoing scheduled maintenance. Please check back in a few minutes!') AS maintenance_message_en,
+              COALESCE(ai_measurement_enabled, TRUE) AS ai_measurement_enabled,
               updated_at
        FROM platform_settings WHERE id = 'default' LIMIT 1`
     );
@@ -56,6 +57,7 @@ export const settingsCatalogRepository = {
     maintenanceMode: boolean;
     maintenanceMessageVi: string;
     maintenanceMessageEn: string;
+    aiMeasurementEnabled?: boolean;
   }) {
     await ensureCommerceTablesAndSeed();
     const fee = Math.round(Number(input.standardShippingFeeVnd));
@@ -120,6 +122,7 @@ export const settingsCatalogRepository = {
          maintenance_mode = $11,
          maintenance_message_vi = $12,
          maintenance_message_en = $13,
+         ai_measurement_enabled = $14,
          updated_at = NOW()
        WHERE id = 'default'
        RETURNING *`,
@@ -137,6 +140,7 @@ export const settingsCatalogRepository = {
         Boolean(input.maintenanceMode),
         msgVi,
         msgEn,
+        input.aiMeasurementEnabled !== undefined ? Boolean(input.aiMeasurementEnabled) : true,
       ]
     );
     return rows[0];

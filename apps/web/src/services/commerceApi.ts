@@ -38,6 +38,7 @@ export interface DbPlatformSettings {
   paypal_platform_fee_rate?: number;
   paypal_hold_days?: number;
   maintenance_mode?: boolean;
+  ai_measurement_enabled?: boolean;
   maintenance_message_vi?: string;
   maintenance_message_en?: string;
 }
@@ -406,6 +407,7 @@ export const commerceApi = {
     maintenanceMode: boolean;
     maintenanceMessageVi: string;
     maintenanceMessageEn: string;
+    aiMeasurementEnabled?: boolean;
   }) {
     return commerceRequest<DbPlatformSettings>('/admin/system-settings', {
       method: 'PUT',

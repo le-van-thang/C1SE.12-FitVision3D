@@ -379,6 +379,7 @@ export const commerceController = {
         maintenanceMode: Boolean(b.maintenanceMode),
         maintenanceMessageVi: String(b.maintenanceMessageVi ?? ''),
         maintenanceMessageEn: String(b.maintenanceMessageEn ?? ''),
+        aiMeasurementEnabled: b.aiMeasurementEnabled !== undefined ? Boolean(b.aiMeasurementEnabled) : true,
       });
       sendSuccess(res, saved);
     } catch (err) {

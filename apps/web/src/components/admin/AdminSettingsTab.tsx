@@ -52,6 +52,9 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
 
   // 4. Maintenance Mode
   const [maintenanceMode, setMaintenanceMode] = useState(Boolean(config.maintenanceMode));
+  const [aiMeasurementEnabled, setAiMeasurementEnabled] = useState(
+    config.aiMeasurementEnabled !== undefined ? Boolean(config.aiMeasurementEnabled) : true
+  );
   const [maintenanceMessageVi, setMaintenanceMessageVi] = useState(config.maintenanceMessageVi || '');
   const [maintenanceMessageEn, setMaintenanceMessageEn] = useState(config.maintenanceMessageEn || '');
 
@@ -83,6 +86,9 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
     setPaypalPlatformFeePercent(String(Math.round((config.paypalPlatformFeeRate ?? 0.05) * 10000) / 100));
     setPaypalHoldDays(String(config.paypalHoldDays));
     setMaintenanceMode(Boolean(config.maintenanceMode));
+    setAiMeasurementEnabled(
+      config.aiMeasurementEnabled !== undefined ? Boolean(config.aiMeasurementEnabled) : true
+    );
     setMaintenanceMessageVi(config.maintenanceMessageVi || '');
     setMaintenanceMessageEn(config.maintenanceMessageEn || '');
   }, [config]);
@@ -127,6 +133,7 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
         paypalPlatformFeeRate: Number(paypalPlatformFeePercent) / 100,
         paypalHoldDays: Number(paypalHoldDays),
         maintenanceMode,
+        aiMeasurementEnabled,
         maintenanceMessageVi: maintenanceMessageVi.trim(),
         maintenanceMessageEn: maintenanceMessageEn.trim(),
       };
@@ -441,6 +448,31 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
                   P1
                 </span>
               </div>
+
+              <label
+                className={`flex items-center justify-between p-3 rounded-xl border cursor-pointer transition ${
+                  aiMeasurementEnabled
+                    ? 'bg-emerald-50 border-emerald-200'
+                    : 'bg-amber-50 border-amber-300'
+                }`}
+              >
+                <div>
+                  <span className="text-xs font-bold text-slate-900 block">
+                    {t('adminSettings.aiMeasurementToggleLabel')}
+                  </span>
+                  <span className="text-[11px] text-slate-600">
+                    {aiMeasurementEnabled
+                      ? t('adminSettings.aiMeasurementToggleOnSub')
+                      : t('adminSettings.aiMeasurementToggleOffSub')}
+                  </span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={aiMeasurementEnabled}
+                  onChange={(e) => setAiMeasurementEnabled(e.target.checked)}
+                  className="w-4 h-4 accent-emerald-600 cursor-pointer shrink-0 ml-3"
+                />
+              </label>
 
               <label
                 className={`flex items-center justify-between p-3 rounded-xl border cursor-pointer transition ${
