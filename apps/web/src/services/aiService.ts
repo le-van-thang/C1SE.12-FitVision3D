@@ -7,7 +7,8 @@
 // ============================================================
 
 import { recommendGarmentSizes, GarmentSizeOutput } from '@/utils/garmentSizeCalculator';
-import { anthropometryCalculator } from '@/features/anthropometry/calculator';
+import { anthropometryCalculator, computeLimbGirthsFromHeight } from '@/features/anthropometry/calculator';
+import { loadPlatformConfig, syncPlatformConfigFromBackend } from './platformConfig';
 import { GATEWAY_ORIGIN, getAccessToken } from './apiClient';
 
 export interface AiMeasurementResponse {
@@ -72,6 +73,29 @@ function buildMeasureFormData(params: {
   return formData;
 }
 
+function buildGarmentRecommendationBundle(params: {
+  gender: "male" | "female" | "neutral";
+  height_cm: number;
+  weight_kg: number;
+  chest_cm: number;
+  waist_cm: number;
+  hips_cm: number;
+  shoulder_cm: number;
+  inseam_cm: number;
+}): AiMeasurementResponse["garment_size_recommendations"] {
+  const enriched = recommendGarmentSizes(params);
+  return {
+    topwear_shirt_size: enriched.topwear.recommended_label,
+    bottomwear_trouser_size: enriched.bottomwear.tag,
+    waist_inches: enriched.bottomwear.waist_inches,
+    inseam_inches: enriched.bottomwear.inseam_inches,
+    body_shape_classification: enriched.body_shape_classification,
+    ease_allowance_recommendation: enriched.ease_allowance_recommendation,
+    topwear: enriched.topwear,
+    bottomwear: enriched.bottomwear,
+  };
+}
+
 function normalizeAiWorkerPayload(
   data: any,
   input: { height_cm: number; weight_kg: number; gender: "male" | "female" | "neutral" }
@@ -87,40 +111,16 @@ function normalizeAiWorkerPayload(
   const dai_chan = Number(rawMeas.dai_chan_inseam || rawMeas.dai_chan_inseam_cm || 76.0);
   const can_nang = Number(rawMeas.can_nang_uoc_tinh_kg || weight_kg);
 
-  const isMaleLive = gender !== "female";
-  const liveBmi = can_nang / Math.pow(chieu_cao / 100, 2);
-  const liveBmiFactor = Math.sqrt(Math.max(liveBmi / 22.0, 0.75));
-  const liveBoneFactor = 0.5 + 0.5 * liveBmiFactor;
-
-  const vong_bap_tay = Number(
-    rawMeas.vong_bap_tay ||
-      rawMeas.vong_bap_tay_cm ||
-      Math.round(chieu_cao * (isMaleLive ? 0.165 : 0.15) * liveBmiFactor * 10) / 10
-  );
-  const vong_co_tay = Number(
-    rawMeas.vong_co_tay ||
-      rawMeas.vong_co_tay_cm ||
-      Math.round(chieu_cao * (isMaleLive ? 0.095 : 0.088) * liveBoneFactor * 10) / 10
-  );
-  const vong_dui = Number(
-    rawMeas.vong_dui ||
-      rawMeas.vong_dui_cm ||
-      Math.round(chieu_cao * (isMaleLive ? 0.31 : 0.32) * liveBmiFactor * 10) / 10
-  );
-  const vong_bap_chan = Number(
-    rawMeas.vong_bap_chan ||
-      rawMeas.vong_bap_chan_cm ||
-      Math.round(chieu_cao * (isMaleLive ? 0.205 : 0.2) * liveBmiFactor * 10) / 10
-  );
-  const vong_co_chan = Number(
-    rawMeas.vong_co_chan ||
-      rawMeas.vong_co_chan_cm ||
-      Math.round(chieu_cao * (isMaleLive ? 0.122 : 0.116) * liveBoneFactor * 10) / 10
-  );
+  const limbDefaults = computeLimbGirthsFromHeight(chieu_cao, can_nang, gender);
+  const vong_bap_tay = Number(rawMeas.vong_bap_tay || rawMeas.vong_bap_tay_cm || limbDefaults.bicepGirth);
+  const vong_co_tay = Number(rawMeas.vong_co_tay || rawMeas.vong_co_tay_cm || limbDefaults.wristGirth);
+  const vong_dui = Number(rawMeas.vong_dui || rawMeas.vong_dui_cm || limbDefaults.thighGirth);
+  const vong_bap_chan = Number(rawMeas.vong_bap_chan || rawMeas.vong_bap_chan_cm || limbDefaults.calfGirth);
+  const vong_co_chan = Number(rawMeas.vong_co_chan || rawMeas.vong_co_chan_cm || limbDefaults.ankleGirth);
 
   let garmentRecs = data.garment_size_recommendations;
   if (!garmentRecs || !garmentRecs.topwear) {
-    const enriched = recommendGarmentSizes({
+    garmentRecs = buildGarmentRecommendationBundle({
       gender,
       height_cm: chieu_cao,
       weight_kg: can_nang,
@@ -130,16 +130,6 @@ function normalizeAiWorkerPayload(
       shoulder_cm: rong_vai,
       inseam_cm: dai_chan,
     });
-    garmentRecs = {
-      topwear_shirt_size: enriched.topwear.recommended_label,
-      bottomwear_trouser_size: enriched.bottomwear.tag,
-      waist_inches: enriched.bottomwear.waist_inches,
-      inseam_inches: enriched.bottomwear.inseam_inches,
-      body_shape_classification: enriched.body_shape_classification,
-      ease_allowance_recommendation: enriched.ease_allowance_recommendation,
-      topwear: enriched.topwear,
-      bottomwear: enriched.bottomwear,
-    };
   }
 
   return {
@@ -177,7 +167,7 @@ function buildFormulaFallbackMeasurement(
   reason: string
 ): AiMeasurementResponse {
   const est = anthropometryCalculator.estimateFromBiometrics(params);
-  const enriched = recommendGarmentSizes({
+  const garmentRecs = buildGarmentRecommendationBundle({
     gender: params.gender,
     height_cm: est.height,
     weight_kg: params.weight_kg,
@@ -194,7 +184,7 @@ function buildFormulaFallbackMeasurement(
     fallback_reason: reason,
     subject_metadata: {
       gender: params.gender,
-      input_height_cm: params.height_cm,
+      input_height_cm: est.height,
       input_weight_kg: params.weight_kg,
     },
     iso_8559_measurements: {
@@ -212,16 +202,7 @@ function buildFormulaFallbackMeasurement(
       dai_chan_inseam_cm: est.insideLegLength,
       can_nang_kg: params.weight_kg,
     },
-    garment_size_recommendations: {
-      topwear_shirt_size: enriched.topwear.recommended_label,
-      bottomwear_trouser_size: enriched.bottomwear.tag,
-      waist_inches: enriched.bottomwear.waist_inches,
-      inseam_inches: enriched.bottomwear.inseam_inches,
-      body_shape_classification: enriched.body_shape_classification,
-      ease_allowance_recommendation: enriched.ease_allowance_recommendation,
-      topwear: enriched.topwear,
-      bottomwear: enriched.bottomwear,
-    },
+    garment_size_recommendations: garmentRecs,
     execution_time_seconds: 0.05,
   };
 }
@@ -303,9 +284,56 @@ function isAiInfraOverloadOrTimeout(err: unknown): boolean {
   );
 }
 
+async function resolveActivePlatformConfig() {
+  const synced = await Promise.race([
+    syncPlatformConfigFromBackend(false).catch(() => null),
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), 2000)),
+  ]);
+  return synced?.config ?? loadPlatformConfig();
+}
+
+async function tryDirectLocalAiEndpoints(params: {
+  frontFile: File | Blob;
+  height_cm: number;
+  weight_kg: number;
+  gender: "male" | "female" | "neutral";
+}): Promise<{ result: AiMeasurementResponse | null; lastError: unknown }> {
+  let lastError: unknown = null;
+  for (const endpoint of LOCAL_DIRECT_AI_ENDPOINTS) {
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 30000);
+
+      const res = await fetch(endpoint, {
+        method: "POST",
+        body: buildMeasureFormData(params),
+        signal: controller.signal,
+      });
+      clearTimeout(timeoutId);
+
+      if (res.ok) {
+        const data = await res.json();
+        return { result: normalizeAiWorkerPayload(data, params), lastError: null };
+      }
+      const errText = await res.text().catch(() => `HTTP ${res.status}`);
+      const clientErr = new Error(`Dữ liệu ảnh hoặc thông số chưa hợp lệ (${res.status}): ${errText}`);
+      if (res.status >= 400 && res.status < 500 && res.status !== 404 && res.status !== 408 && res.status !== 429) {
+        throw clientErr;
+      }
+      lastError = clientErr;
+    } catch (err) {
+      if (err instanceof Error && err.message.startsWith("Dữ liệu ảnh hoặc thông số chưa hợp lệ")) {
+        throw err;
+      }
+      lastError = err;
+    }
+  }
+  return { result: null, lastError };
+}
+
 /**
  * Dispatches body scan to the Gateway Async Measurement Queue (SMPLer-X / ISO 8559).
- * Transparently falls back to `anthropometryCalculator.estimateFromBiometrics`
+ * Transparently falls back to the verified ISO 8559-1 & SMPL-X priors anthropometric regression formula
  * after 60s timeout or when the AI Worker is overloaded/unavailable (never on 400/429).
  */
 export async function runAiMeasurement(params: {
@@ -314,6 +342,15 @@ export async function runAiMeasurement(params: {
   weight_kg: number;
   gender: "male" | "female" | "neutral";
 }): Promise<AiMeasurementResponse> {
+  const activeConfig = await resolveActivePlatformConfig();
+
+  if (!activeConfig.aiMeasurementEnabled) {
+    return buildFormulaFallbackMeasurement(
+      params,
+      "Quản trị viên đã tắt Model AI 3D (SMPLer-X) — đang đo bằng Thuật toán ISO 8559-1."
+    );
+  }
+
   let lastError: unknown = null;
   const isLocalBrowser =
     typeof window !== "undefined" &&
@@ -339,36 +376,9 @@ export async function runAiMeasurement(params: {
   }
 
   if (gatewayUnreachable && isLocalBrowser) {
-    for (const endpoint of LOCAL_DIRECT_AI_ENDPOINTS) {
-      try {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 30000);
-
-        const res = await fetch(endpoint, {
-          method: "POST",
-          body: buildMeasureFormData(params),
-          signal: controller.signal,
-        });
-        clearTimeout(timeoutId);
-
-        if (res.ok) {
-          const data = await res.json();
-          return normalizeAiWorkerPayload(data, params);
-        } else {
-          const errText = await res.text().catch(() => `HTTP ${res.status}`);
-          const clientErr = new Error(`Dữ liệu ảnh hoặc thông số chưa hợp lệ (${res.status}): ${errText}`);
-          if (res.status >= 400 && res.status < 500 && res.status !== 404 && res.status !== 408 && res.status !== 429) {
-            throw clientErr;
-          }
-          lastError = clientErr;
-        }
-      } catch (err) {
-        if (err instanceof Error && err.message.startsWith("Dữ liệu ảnh hoặc thông số chưa hợp lệ")) {
-          throw err;
-        }
-        lastError = err;
-      }
-    }
+    const localAttempt = await tryDirectLocalAiEndpoints(params);
+    if (localAttempt.result) return localAttempt.result;
+    if (localAttempt.lastError) lastError = localAttempt.lastError;
   }
 
   return buildFormulaFallbackMeasurement(

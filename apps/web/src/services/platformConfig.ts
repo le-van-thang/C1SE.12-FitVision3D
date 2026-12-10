@@ -41,6 +41,7 @@ export interface PlatformConfig {
   maintenanceMode: boolean;
   maintenanceMessageVi: string;
   maintenanceMessageEn: string;
+  aiMeasurementEnabled: boolean;
 }
 
 const STORAGE_KEY = 'fv3d_platform_config_v1';
@@ -79,6 +80,7 @@ export const DEFAULT_PLATFORM_CONFIG: PlatformConfig = {
     'Hệ thống FitVision 3D đang nâng cấp định kỳ để phục vụ bạn tốt hơn. Vui lòng quay lại sau ít phút!',
   maintenanceMessageEn:
     'FitVision 3D is undergoing scheduled maintenance. Please check back in a few minutes!',
+  aiMeasurementEnabled: true,
   vouchers: [
     {
       code: 'FITVISION50',
@@ -308,6 +310,10 @@ export async function syncPlatformConfigFromBackend(
       settings?.maintenance_mode !== undefined
         ? Boolean(settings.maintenance_mode)
         : DEFAULT_PLATFORM_CONFIG.maintenanceMode,
+    aiMeasurementEnabled:
+      settings?.ai_measurement_enabled !== undefined
+        ? Boolean(settings.ai_measurement_enabled)
+        : DEFAULT_PLATFORM_CONFIG.aiMeasurementEnabled,
     maintenanceMessageVi: settings?.maintenance_message_vi || DEFAULT_PLATFORM_CONFIG.maintenanceMessageVi,
     maintenanceMessageEn: settings?.maintenance_message_en || DEFAULT_PLATFORM_CONFIG.maintenanceMessageEn,
   };

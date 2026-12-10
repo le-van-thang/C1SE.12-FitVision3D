@@ -33,6 +33,33 @@ export function calculateVolumePenalty(
 }
 
 /**
+ * Shared ISO 8559-1 limb & neck circumference regression helper
+ * based on height, weight (BMI), and anatomical gender ratios.
+ */
+export function computeLimbGirthsFromHeight(
+  heightCm: number,
+  weightKg: number,
+  gender: Gender | 'neutral'
+) {
+  const isMale = gender !== 'female';
+  const calcBmi = weightKg / Math.pow(heightCm / 100, 2);
+  const bmiFactor = Math.sqrt(Math.max(calcBmi / 22.0, 0.75));
+  const boneBmiFactor = 0.5 + 0.5 * bmiFactor;
+  const round1 = (v: number) => Math.round(v * 10) / 10;
+
+  return {
+    bmiFactor,
+    boneBmiFactor,
+    neckGirth: round1((isMale ? 38.0 : 33.5) * boneBmiFactor),
+    bicepGirth: isMale ? round1(heightCm * 0.165 * bmiFactor) : round1(heightCm * 0.15 * bmiFactor),
+    wristGirth: isMale ? round1(heightCm * 0.095 * boneBmiFactor) : round1(heightCm * 0.088 * boneBmiFactor),
+    thighGirth: isMale ? round1(heightCm * 0.31 * bmiFactor) : round1(heightCm * 0.32 * bmiFactor),
+    calfGirth: isMale ? round1(heightCm * 0.205 * bmiFactor) : round1(heightCm * 0.2 * bmiFactor),
+    ankleGirth: isMale ? round1(heightCm * 0.122 * boneBmiFactor) : round1(heightCm * 0.116 * boneBmiFactor),
+  };
+}
+
+/**
  * ISO 8559 Anthropometric Dimensions Calculator
  * Implements the 4-step pipeline: Metric Calibration, Cranial Anchoring, Ramanujan Slicing, Volume Penalty
  */
@@ -171,58 +198,50 @@ export class AnthropometryCalculator {
   }
 
   /**
-   * Direct ISO 8559 analytical fallback when the 3D SMPLer-X AI worker is overloaded,
-   * timed out (>60s), or offline. Combines Ramanujan ellipse approximations with
-   * BMI-calibrated skeletal proportions and soft-tissue volume factors.
+   * Verified ISO 8559-1:2017 & SMPL-X priors anthropometric regression fallback
+   * (restored from main/QuanHoang without artificial volume-penalty shrinkage).
    */
   public estimateFromBiometrics(params: {
     height_cm: number;
     weight_kg: number;
     gender: 'male' | 'female' | 'neutral';
   }): BodyMeasurements {
-    const h = Math.max(100, Math.min(250, Number(params.height_cm) || 170));
-    const w = Math.max(30, Math.min(250, Number(params.weight_kg) || 65));
+    let rawH = Number(params.height_cm);
+    if (Number.isFinite(rawH) && rawH > 0 && rawH < 3.0) {
+      rawH = rawH * 100.0;
+    }
+    const h = Math.max(100, Math.min(250, Number.isFinite(rawH) && rawH !== 0 ? rawH : 172.0));
+    const rawW = Number(params.weight_kg);
+    const w = Math.max(30, Math.min(250, Number.isFinite(rawW) && rawW !== 0 ? rawW : 70.0));
     const gender = params.gender || 'neutral';
-    const isFemale = gender === 'female';
-    const isMale = gender === 'male';
+    const isMale = gender !== 'female';
 
-    const heightM = h / 100;
-    const bmiVal = w / (heightM * heightM);
-    const bmiFactor = Math.sqrt(Math.max(bmiVal / 22.0, 0.72));
-    const boneFactor = 0.5 + 0.5 * bmiFactor;
-
-    const shoulderWidthCm = Math.round(h * (isFemale ? 0.228 : isMale ? 0.252 : 0.24) * boneFactor * 10) / 10;
-    const chestSemiA = (shoulderWidthCm * (isFemale ? 0.78 : 0.81)) / 2;
-    const chestSemiB = chestSemiA * (isFemale ? 0.74 : 0.72) * bmiFactor;
-    const chestRaw = calculateRamanujanPerimeter(chestSemiA, chestSemiB);
-
-    const waistSemiA = chestSemiA * (isFemale ? 0.76 : 0.84) * Math.pow(bmiFactor, 1.15);
-    const waistSemiB = chestSemiB * (isFemale ? 0.74 : 0.84) * Math.pow(bmiFactor, 1.15);
-    const waistRaw = calculateRamanujanPerimeter(waistSemiA, waistSemiB);
-
-    const hipSemiA = (shoulderWidthCm * (isFemale ? 0.91 : 0.82)) / 2 * bmiFactor;
-    const hipSemiB = hipSemiA * (isFemale ? 0.77 : 0.73);
-    const hipRaw = calculateRamanujanPerimeter(hipSemiA, hipSemiB);
-
-    const estimatedVolumeCm3 = Math.PI * chestSemiA * chestSemiB * (h * 0.4) * 1.55;
-    const kPenalty = calculateVolumePenalty(w, estimatedVolumeCm3);
+    const limbs = computeLimbGirthsFromHeight(h, w, gender);
+    const { bmiFactor } = limbs;
 
     const round1 = (v: number) => Math.round(v * 10) / 10;
+    const chest = isMale ? round1(h * 0.54 * bmiFactor) : round1(h * 0.52 * bmiFactor);
+    const waist = isMale ? round1(h * 0.45 * bmiFactor) : round1(h * 0.40 * bmiFactor);
+    const hips = isMale ? round1(h * 0.55 * bmiFactor) : round1(h * 0.57 * bmiFactor);
+    const shoulders = round1(h * (isMale ? 0.255 : 0.235));
+    const inseam = round1(h * 0.46);
+    const arm = round1(h * 0.35);
+
     return {
       unit: 'cm',
       height: round1(h),
-      chestGirth: round1(chestRaw * kPenalty),
-      waistGirth: round1(waistRaw * kPenalty),
-      hipGirth: round1(hipRaw * kPenalty),
-      shoulderBreadth: shoulderWidthCm,
-      armLength: round1(h * (isFemale ? 0.335 : 0.348)),
-      insideLegLength: round1(h * (isFemale ? 0.455 : 0.46)),
-      neckGirth: round1((isFemale ? 33.5 : 38.0) * boneFactor),
-      bicepGirth: round1(h * (isFemale ? 0.15 : 0.165) * bmiFactor),
-      wristGirth: round1(h * (isFemale ? 0.088 : 0.095) * boneFactor),
-      thighGirth: round1(h * (isFemale ? 0.32 : 0.31) * bmiFactor),
-      calfGirth: round1(h * (isFemale ? 0.2 : 0.205) * bmiFactor),
-      ankleGirth: round1(h * (isFemale ? 0.116 : 0.122) * boneFactor),
+      chestGirth: chest,
+      waistGirth: waist,
+      hipGirth: hips,
+      shoulderBreadth: shoulders,
+      armLength: arm,
+      insideLegLength: inseam,
+      neckGirth: limbs.neckGirth,
+      bicepGirth: limbs.bicepGirth,
+      wristGirth: limbs.wristGirth,
+      thighGirth: limbs.thighGirth,
+      calfGirth: limbs.calfGirth,
+      ankleGirth: limbs.ankleGirth,
       confidenceScore: 0.85,
       calibrationScaleRatio: 1,
       createdAt: new Date().toISOString(),

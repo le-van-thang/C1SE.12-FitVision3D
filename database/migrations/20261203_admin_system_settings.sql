@@ -21,6 +21,7 @@ ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS paypal_hold_days INTEGER 
 ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS maintenance_mode BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS maintenance_message_vi TEXT NOT NULL DEFAULT 'Hệ thống FitVision 3D đang nâng cấp định kỳ để phục vụ bạn tốt hơn. Vui lòng quay lại sau ít phút!';
 ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS maintenance_message_en TEXT NOT NULL DEFAULT 'FitVision 3D is undergoing scheduled maintenance. Please check back in a few minutes!';
+ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS ai_measurement_enabled BOOLEAN NOT NULL DEFAULT TRUE;
 
 -- 2. Auth schema: isolated admin security & lockout policy table (no cross-schema joins)
 SET search_path TO auth, public;
