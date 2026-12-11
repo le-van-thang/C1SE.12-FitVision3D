@@ -10,7 +10,11 @@ import {
   convertVndToUsd,
 } from '../payout.helpers.js';
 import {
-  ALLOWED_ORDER_TRANSITIONS,
+  assertVoucherApprovedAndActive,
+  resolveVoucherTargetGroupIndex,
+} from '../voucher.helpers.js';
+import { assertEscrowOrderTransition } from '../orderLifecycle.helpers.js';
+import {
   MembershipTierId,
   OFFER_COST_MAP,
   expireStaleUnpaidPayPalOrders,
@@ -29,6 +33,7 @@ export const orderRepository = {
                 payment_group_id, paypal_order_id, paypal_capture_id,
                 exchange_rate_vnd, paid_amount_usd::float, paypal_fee_usd::float,
                 platform_fee_rate::float, completed_at, payout_status,
+                shipping_carrier, tracking_code, shipped_at, buyer_confirmed_at,
                 estimated_delivery, created_at, updated_at`;
 
     if (actor.role === 'ADMIN') {
@@ -248,7 +253,8 @@ export const orderRepository = {
         `SELECT code, discount_type, discount_value, is_active,
                 starts_at, expires_at,
                 COALESCE(min_order_amount, 0) AS min_order_amount,
-                max_discount_amount, usage_limit, COALESCE(used_count, 0) AS used_count
+                max_discount_amount, usage_limit, COALESCE(used_count, 0) AS used_count,
+                shop_id, shop_name, COALESCE(approval_status, 'APPROVED') AS approval_status
          FROM vouchers
          WHERE UPPER(code) = UPPER($1)
          LIMIT 1
@@ -256,8 +262,20 @@ export const orderRepository = {
         [cleanCoupon]
       );
       const voucher = voucherRes.rows[0];
-      if (!voucher || !voucher.is_active) {
-        throw new AppError(400, ErrorCode.VALIDATION_FAILED, `Mã giảm giá "${cleanCoupon}" không hợp lệ hoặc đã hết hạn.`);
+      assertVoucherApprovedAndActive(voucher, cleanCoupon);
+      if (voucher.shop_id) {
+        const matchesShop =
+          (resolvedShopId && String(resolvedShopId) === String(voucher.shop_id)) ||
+          (voucher.shop_name &&
+            String(resolvedStoreName || '').trim().toLowerCase() ===
+              String(voucher.shop_name).trim().toLowerCase());
+        if (!matchesShop) {
+          throw new AppError(
+            400,
+            ErrorCode.VALIDATION_FAILED,
+            `Mã ${cleanCoupon} chỉ áp dụng cho sản phẩm của gian hàng "${voucher.shop_name || 'phát hành'}".`
+          );
+        }
       }
       const nowMs = Date.now();
       if (voucher.starts_at && new Date(voucher.starts_at).getTime() > nowMs) {
@@ -275,7 +293,7 @@ export const orderRepository = {
       if (cleanCoupon === 'FITSILVER5' && wallet.tierId === 'member') {
         throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Mã FITSILVER5 chỉ áp dụng từ hạng Hội Viên Bạc trở lên.');
       }
-      const thresholdSubtotal = order.group_subtotal ?? computedSubtotal;
+      const thresholdSubtotal = voucher.shop_id ? computedSubtotal : (order.group_subtotal ?? computedSubtotal);
       const effectiveMinOrder = Math.max(
         Number(voucher.min_order_amount || 0),
         cleanCoupon === 'FITVISION50' ? 600_000 : 0
@@ -428,7 +446,7 @@ export const orderRepository = {
     const prodMetaById = new Map(prodMetaRows.map((p) => [p.id, p]));
 
     let groupTotalSubtotal = 0;
-    const groupedMap = new Map<string, { storeName: string; items: any[] }>();
+    const groupedMap = new Map<string, { shopId: string | null; storeName: string; items: any[] }>();
     for (const item of input.items) {
       const pid = item?.product_id || item?.product?.id;
       const qty = Math.max(1, Math.floor(Number(item?.quantity) || 1));
@@ -448,6 +466,7 @@ export const orderRepository = {
         existingGroup.items.push(item);
       } else {
         groupedMap.set(shopKey, {
+          shopId: resolvedShopId || null,
           storeName: resolvedBrand || 'FitVision Store',
           items: [item],
         });
@@ -455,6 +474,25 @@ export const orderRepository = {
     }
 
     const groups = Array.from(groupedMap.values());
+    let couponTargetGroupIdx = 0;
+    if (input.couponCode && String(input.couponCode).trim()) {
+      const cleanCode = String(input.couponCode).trim().toUpperCase();
+      const vRows = await query<{
+        code: string;
+        is_active: boolean;
+        shop_id: string | null;
+        shop_name: string | null;
+        approval_status: string;
+      }>(
+        `SELECT code, is_active, shop_id, shop_name, COALESCE(approval_status, 'APPROVED') AS approval_status
+         FROM vouchers
+         WHERE UPPER(code) = UPPER($1)
+         LIMIT 1`,
+        [cleanCode]
+      );
+      assertVoucherApprovedAndActive(vRows[0], cleanCode);
+      couponTargetGroupIdx = resolveVoucherTargetGroupIndex(groups, vRows[0]);
+    }
     const paymentGroupId = `FV3DPAY-${Date.now().toString().slice(-6)}${Math.floor(10 + Math.random() * 89)}`;
     const ppSettingsRows = await query<{ paypal_vnd_rate: number; paypal_platform_fee_rate: number }>(
       `SELECT COALESCE(paypal_vnd_rate, $1) AS paypal_vnd_rate,
@@ -487,7 +525,7 @@ export const orderRepository = {
           customer_name: input.customerName,
           recipient: input.recipient,
           items: g.items,
-          coupon_code: i === 0 ? input.couponCode : undefined,
+          coupon_code: i === couponTargetGroupIdx ? input.couponCode : undefined,
           store_name: g.storeName,
           estimated_delivery: estDelivery,
           measurement_snapshot: input.measurementSnapshot ?? null,
@@ -553,7 +591,8 @@ export const orderRepository = {
   async updateOrderStatus(
     orderId: string,
     nextStatus: string,
-    actor: { sub: string; role: string }
+    actor: { sub: string; role: string },
+    proof?: { shippingCarrier?: string; trackingCode?: string }
   ) {
     await ensureCommerceTablesAndSeed();
 
@@ -575,12 +614,6 @@ export const orderRepository = {
       if (actor.role === 'USER') {
         if (existing.customer_id !== actor.sub) {
           throw new AppError(403, ErrorCode.FORBIDDEN_INSUFFICIENT_PERMISSIONS, 'Bạn không có quyền thao tác đơn hàng này.');
-        }
-        if (nextStatus !== 'cancelled') {
-          throw new AppError(403, ErrorCode.FORBIDDEN_INSUFFICIENT_PERMISSIONS, 'Khách hàng chỉ có thể hủy đơn hàng đang chờ xác nhận.');
-        }
-        if (!['pending', 'confirmed'].includes(existing.status)) {
-          throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Đơn hàng đang cắt may hoặc giao hàng, không thể hủy.');
         }
       } else if (actor.role === 'SHOP_OWNER') {
         const shopRows = await preClient.query<{ id: string; shop_name: string }>(
@@ -606,27 +639,14 @@ export const orderRepository = {
         );
       }
 
-      if (
-        existing.payment_status !== 'paid' &&
-        ['confirmed', 'shipping', 'completed'].includes(nextStatus)
-      ) {
-        throw new AppError(
-          400,
-          ErrorCode.VALIDATION_FAILED,
-          'Đơn hàng chưa hoàn tất thanh toán PayPal nên chưa thể xác nhận hoặc giao hàng.'
-        );
-      }
-
-      if (existing.status !== nextStatus) {
-        const allowed = ALLOWED_ORDER_TRANSITIONS[existing.status] || [];
-        if (!allowed.includes(nextStatus)) {
-          throw new AppError(
-            400,
-            ErrorCode.VALIDATION_FAILED,
-            `Không thể chuyển trạng thái đơn từ "${existing.status}" sang "${nextStatus}".`
-          );
-        }
-      }
+      assertEscrowOrderTransition({
+        role: actor.role,
+        currentStatus: existing.status,
+        nextStatus,
+        paymentStatus: existing.payment_status,
+        trackingCode: proof?.trackingCode,
+        existingTrackingCode: existing.tracking_code,
+      });
 
       const needsPayPalRefund =
         nextStatus === 'cancelled' &&
@@ -741,6 +761,10 @@ export const orderRepository = {
       }
 
       const isPayPalRefundedOnCancel = Boolean(pendingRefundMeta);
+      const cleanCarrier = proof?.shippingCarrier ? String(proof.shippingCarrier).trim().slice(0, 80) : null;
+      const cleanTracking = proof?.trackingCode ? String(proof.trackingCode).trim().slice(0, 100) : null;
+      const isBuyerConfirming = actor.role === 'USER' && nextStatus === 'completed';
+
       const updRes = await client.query(
         `UPDATE orders
          SET status = $2::varchar,
@@ -750,11 +774,15 @@ export const orderRepository = {
                WHEN $2::varchar = 'completed' AND payment_status = 'paid' AND COALESCE(payout_status, 'PENDING_DELIVERY') = 'PENDING_DELIVERY' THEN 'READY_FOR_PAYOUT'
                ELSE payout_status
              END,
+             shipping_carrier = COALESCE($4::varchar, shipping_carrier),
+             tracking_code = COALESCE($5::varchar, tracking_code),
+             shipped_at = CASE WHEN $2::varchar = 'shipping' AND shipped_at IS NULL THEN NOW() ELSE shipped_at END,
+             buyer_confirmed_at = CASE WHEN $6 AND buyer_confirmed_at IS NULL THEN NOW() ELSE buyer_confirmed_at END,
              completed_at = CASE WHEN $2::varchar = 'completed' AND completed_at IS NULL THEN NOW() ELSE completed_at END,
              updated_at = NOW()
          WHERE id = $1
          RETURNING *`,
-        [orderId, nextStatus, isPayPalRefundedOnCancel]
+        [orderId, nextStatus, isPayPalRefundedOnCancel, cleanCarrier, cleanTracking, isBuyerConfirming]
       );
 
       await client.query('COMMIT');

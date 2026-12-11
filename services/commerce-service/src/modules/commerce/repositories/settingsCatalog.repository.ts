@@ -14,6 +14,12 @@ import {
   resolveShopSizeSpec,
 } from './commerce.shared.js';
 import { calculateCouponDiscount } from '../payout.helpers.js';
+import {
+  assertVoucherApprovedAndActive,
+  computeScopedVoucherSubtotal,
+  type VoucherApprovalStatus,
+  type VoucherCartItemInput,
+} from '../voucher.helpers.js';
 import { membershipRepository } from './membership.repository.js';
 import { shopRepository } from './shop.repository.js';
 
@@ -184,8 +190,18 @@ export const settingsCatalogRepository = {
     return rows[0];
   },
 
-  async listVouchers() {
+  async listVouchers(options?: { onlyApproved?: boolean; shopId?: string }) {
     await ensureCommerceTablesAndSeed();
+    const where: string[] = [];
+    const params: any[] = [];
+    if (options?.onlyApproved) {
+      where.push(`COALESCE(approval_status, 'APPROVED') = 'APPROVED'`);
+    }
+    if (options?.shopId) {
+      params.push(options.shopId);
+      where.push(`shop_id = $${params.length}::uuid`);
+    }
+    const whereSql = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
     return query(
       `SELECT code, discount_type, discount_value, title_vi, title_en,
               sub_vi, sub_en, is_active, show_on_storefront,
@@ -194,9 +210,19 @@ export const settingsCatalogRepository = {
               max_discount_amount,
               usage_limit,
               COALESCE(used_count, 0) AS used_count,
+              shop_id,
+              shop_name,
+              COALESCE(approval_status, 'APPROVED') AS approval_status,
+              rejection_reason,
+              reviewed_by,
+              reviewed_at,
               created_at, updated_at
        FROM vouchers
-       ORDER BY created_at DESC`
+       ${whereSql}
+       ORDER BY
+         CASE WHEN COALESCE(approval_status, 'APPROVED') = 'PENDING' THEN 0 ELSE 1 END ASC,
+         created_at DESC`,
+      params
     );
   },
 
@@ -215,6 +241,9 @@ export const settingsCatalogRepository = {
     minOrderAmount?: number;
     maxDiscountAmount?: number | null;
     usageLimit?: number | null;
+    shopId?: string | null;
+    shopName?: string | null;
+    approvalStatus?: VoucherApprovalStatus;
   }) {
     await ensureCommerceTablesAndSeed();
     const cleanCode = v.code.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 40);
@@ -248,13 +277,15 @@ export const settingsCatalogRepository = {
       v.usageLimit !== undefined && v.usageLimit !== null && Number(v.usageLimit) > 0
         ? Math.round(Number(v.usageLimit))
         : null;
+    const approvalStatus: VoucherApprovalStatus = v.approvalStatus || 'APPROVED';
 
     const rows = await query(
       `INSERT INTO vouchers (
          code, discount_type, discount_value, title_vi, title_en,
          sub_vi, sub_en, is_active, show_on_storefront,
-         starts_at, expires_at, min_order_amount, max_discount_amount, usage_limit, used_count, updated_at
-       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 0, NOW())
+         starts_at, expires_at, min_order_amount, max_discount_amount, usage_limit, used_count,
+         shop_id, shop_name, approval_status, updated_at
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 0, $15::uuid, $16, $17::varchar, NOW())
        RETURNING *`,
       [
         cleanCode,
@@ -264,16 +295,170 @@ export const settingsCatalogRepository = {
         v.titleEn,
         v.subVi,
         v.subEn,
-        v.active,
-        v.showOnStorefront,
+        approvalStatus === 'APPROVED' ? v.active : false,
+        approvalStatus === 'APPROVED' ? v.showOnStorefront : false,
         startsAt ? startsAt.toISOString() : null,
         expiresAt ? expiresAt.toISOString() : null,
         minOrderAmount,
         maxDiscountAmount,
         usageLimit,
+        v.shopId || null,
+        v.shopName || null,
+        approvalStatus,
       ]
     );
     return rows[0];
+  },
+
+  async listShopVouchers(ownerId: string) {
+    await ensureCommerceTablesAndSeed();
+    const shopRows = await query<{ id: string; shop_name: string; status: string }>(
+      'SELECT id, shop_name, status FROM shops WHERE owner_id = $1::uuid LIMIT 1',
+      [ownerId]
+    );
+    const shop = shopRows[0];
+    if (!shop) return [];
+    return settingsCatalogRepository.listVouchers({ shopId: String(shop.id) });
+  },
+
+  async createShopVoucher(
+    ownerId: string,
+    v: {
+      code: string;
+      discountType: 'fixed' | 'percent';
+      discountValue: number;
+      titleVi: string;
+      titleEn: string;
+      subVi: string;
+      subEn: string;
+      startsAt?: string | null;
+      expiresAt?: string | null;
+      minOrderAmount?: number;
+      maxDiscountAmount?: number | null;
+      usageLimit?: number | null;
+    }
+  ) {
+    await ensureCommerceTablesAndSeed();
+    const shopRows = await query<{ id: string; shop_name: string; status: string }>(
+      'SELECT id, shop_name, status FROM shops WHERE owner_id = $1::uuid LIMIT 1',
+      [ownerId]
+    );
+    const shop = shopRows[0];
+    if (!shop || shop.status !== 'APPROVED') {
+      throw new AppError(403, ErrorCode.FORBIDDEN_INSUFFICIENT_PERMISSIONS, 'Gian hàng chưa được phê duyệt để tạo mã giảm giá.');
+    }
+    return settingsCatalogRepository.createVoucher({
+      ...v,
+      active: false,
+      showOnStorefront: false,
+      shopId: String(shop.id),
+      shopName: String(shop.shop_name),
+      approvalStatus: 'PENDING',
+    });
+  },
+
+  async updateShopVoucher(
+    ownerId: string,
+    code: string,
+    patch: { is_active?: boolean; show_on_storefront?: boolean }
+  ) {
+    await ensureCommerceTablesAndSeed();
+    const shopRows = await query<{ id: string; shop_name: string; status: string }>(
+      'SELECT id, shop_name, status FROM shops WHERE owner_id = $1::uuid LIMIT 1',
+      [ownerId]
+    );
+    const shop = shopRows[0];
+    if (!shop || shop.status !== 'APPROVED') {
+      throw new AppError(403, ErrorCode.FORBIDDEN_INSUFFICIENT_PERMISSIONS, 'Gian hàng chưa được phê duyệt.');
+    }
+    const existing = await query<{ code: string; approval_status: string; shop_id: string | null }>(
+      `SELECT code, COALESCE(approval_status, 'APPROVED') AS approval_status, shop_id
+       FROM vouchers
+       WHERE UPPER(code) = UPPER($1) AND shop_id = $2::uuid
+       LIMIT 1`,
+      [code, shop.id]
+    );
+    if (existing.length === 0) {
+      throw new AppError(404, ErrorCode.RESOURCE_NOT_FOUND, 'Không tìm thấy mã giảm giá thuộc gian hàng của bạn.');
+    }
+    if (existing[0].approval_status !== 'APPROVED') {
+      throw new AppError(
+        400,
+        ErrorCode.VALIDATION_FAILED,
+        'Voucher chưa được Quản trị viên duyệt nên chưa thể bật/tắt hiển thị.'
+      );
+    }
+    const rows = await query(
+      `UPDATE vouchers SET
+         is_active = COALESCE($3, is_active),
+         show_on_storefront = COALESCE($4, show_on_storefront),
+         updated_at = NOW()
+       WHERE UPPER(code) = UPPER($1) AND shop_id = $2::uuid
+       RETURNING *`,
+      [code, shop.id, patch.is_active ?? null, patch.show_on_storefront ?? null]
+    );
+    return rows[0] || null;
+  },
+
+  async deleteShopVoucher(ownerId: string, code: string) {
+    await ensureCommerceTablesAndSeed();
+    const shopRows = await query<{ id: string; shop_name: string; status: string }>(
+      'SELECT id, shop_name, status FROM shops WHERE owner_id = $1::uuid LIMIT 1',
+      [ownerId]
+    );
+    const shop = shopRows[0];
+    if (!shop) {
+      throw new AppError(403, ErrorCode.FORBIDDEN_INSUFFICIENT_PERMISSIONS, 'Không tìm thấy gian hàng của bạn.');
+    }
+    const res = await query(
+      `DELETE FROM vouchers WHERE UPPER(code) = UPPER($1) AND shop_id = $2::uuid RETURNING code`,
+      [code, shop.id]
+    );
+    if (res.length === 0) {
+      throw new AppError(404, ErrorCode.RESOURCE_NOT_FOUND, 'Không tìm thấy mã giảm giá thuộc gian hàng của bạn.');
+    }
+  },
+
+  async approveVoucher(code: string, adminUserId?: string) {
+    await ensureCommerceTablesAndSeed();
+    const reviewer = adminUserId && /^[0-9a-f-]{36}$/i.test(adminUserId) ? adminUserId : null;
+    const rows = await query(
+      `UPDATE vouchers SET
+         approval_status = 'APPROVED',
+         is_active = TRUE,
+         show_on_storefront = TRUE,
+         rejection_reason = NULL,
+         reviewed_by = $2::uuid,
+         reviewed_at = NOW(),
+         updated_at = NOW()
+       WHERE UPPER(code) = UPPER($1)
+       RETURNING *`,
+      [code, reviewer]
+    );
+    return rows[0] || null;
+  },
+
+  async rejectVoucher(code: string, reason: string, adminUserId?: string) {
+    await ensureCommerceTablesAndSeed();
+    const cleanReason = String(reason || '').trim();
+    if (cleanReason.length < 3) {
+      throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Vui lòng nhập lý do từ chối voucher (tối thiểu 3 ký tự).');
+    }
+    const reviewer = adminUserId && /^[0-9a-f-]{36}$/i.test(adminUserId) ? adminUserId : null;
+    const rows = await query(
+      `UPDATE vouchers SET
+         approval_status = 'REJECTED',
+         is_active = FALSE,
+         show_on_storefront = FALSE,
+         rejection_reason = $2,
+         reviewed_by = $3::uuid,
+         reviewed_at = NOW(),
+         updated_at = NOW()
+       WHERE UPPER(code) = UPPER($1)
+       RETURNING *`,
+      [code, cleanReason, reviewer]
+    );
+    return rows[0] || null;
   },
 
   async updateVoucher(
@@ -352,6 +537,7 @@ export const settingsCatalogRepository = {
     subtotalVnd: number;
     discountBaseSubtotalVnd?: number;
     userId?: string | null;
+    items?: VoucherCartItemInput[];
   }) {
     await ensureCommerceTablesAndSeed();
     const cleanCode = String(params.code || '').trim().toUpperCase();
@@ -374,20 +560,22 @@ export const settingsCatalogRepository = {
       max_discount_amount: number | null;
       usage_limit: number | null;
       used_count: number;
+      shop_id: string | null;
+      shop_name: string | null;
+      approval_status: string;
     }>(
       `SELECT code, discount_type, discount_value, title_vi, title_en, sub_vi, sub_en,
               is_active, show_on_storefront, starts_at, expires_at,
               COALESCE(min_order_amount, 0) AS min_order_amount,
-              max_discount_amount, usage_limit, COALESCE(used_count, 0) AS used_count
+              max_discount_amount, usage_limit, COALESCE(used_count, 0) AS used_count,
+              shop_id, shop_name, COALESCE(approval_status, 'APPROVED') AS approval_status
        FROM vouchers
        WHERE UPPER(code) = UPPER($1)
        LIMIT 1`,
       [cleanCode]
     );
     const voucher = rows[0];
-    if (!voucher || !voucher.is_active) {
-      throw new AppError(400, ErrorCode.VALIDATION_FAILED, `Mã giảm giá "${cleanCode}" không tồn tại hoặc đã bị tắt.`);
-    }
+    assertVoucherApprovedAndActive(voucher, cleanCode);
 
     const now = Date.now();
     if (voucher.starts_at && new Date(voucher.starts_at).getTime() > now) {
@@ -400,16 +588,22 @@ export const settingsCatalogRepository = {
       throw new AppError(400, ErrorCode.VALIDATION_FAILED, `Mã giảm giá "${cleanCode}" đã hết lượt sử dụng.`);
     }
 
-    const subtotalVnd = Math.max(0, Math.round(Number(params.subtotalVnd) || 0));
+    const { eligibleSubtotalVnd, isShopScoped } = computeScopedVoucherSubtotal(
+      voucher,
+      params.items,
+      params.subtotalVnd
+    );
+
     const minOrder = Math.max(
       Number(voucher.min_order_amount || 0),
       cleanCode === 'FITVISION50' ? 600_000 : 0
     );
-    if (minOrder > 0 && subtotalVnd < minOrder) {
+    if (minOrder > 0 && eligibleSubtotalVnd < minOrder) {
+      const scopeHint = isShopScoped && voucher.shop_name ? ` thuộc gian hàng "${voucher.shop_name}"` : '';
       throw new AppError(
         400,
         ErrorCode.VALIDATION_FAILED,
-        `Mã ${cleanCode} yêu cầu đơn hàng tối thiểu ${minOrder.toLocaleString('vi-VN')}₫.`
+        `Mã ${cleanCode} yêu cầu giá trị sản phẩm${scopeHint} tối thiểu ${minOrder.toLocaleString('vi-VN')}₫.`
       );
     }
 
@@ -436,10 +630,11 @@ export const settingsCatalogRepository = {
       }
     }
 
-    const discountBase =
-      params.discountBaseSubtotalVnd !== undefined
+    const discountBase = isShopScoped
+      ? eligibleSubtotalVnd
+      : params.discountBaseSubtotalVnd !== undefined
         ? Math.max(0, Math.round(Number(params.discountBaseSubtotalVnd) || 0))
-        : subtotalVnd;
+        : eligibleSubtotalVnd;
     const discountAmount = calculateCouponDiscount(
       discountBase,
       voucher.discount_type,
@@ -451,6 +646,9 @@ export const settingsCatalogRepository = {
       valid: true,
       voucher,
       discountAmount,
+      eligibleSubtotalVnd,
+      shopId: voucher.shop_id || null,
+      shopName: voucher.shop_name || null,
       remainingUses:
         voucher.usage_limit !== null ? Math.max(0, Number(voucher.usage_limit) - Number(voucher.used_count || 0)) : null,
       checkedAt: new Date().toISOString(),

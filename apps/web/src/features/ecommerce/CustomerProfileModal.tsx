@@ -63,13 +63,14 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
     getUserProfileDetails,
     defaultAddress,
   } = useAuth();
-  const { getUserOrders, cancelOrder } = useOrders();
+  const { getUserOrders, cancelOrder, confirmDelivery } = useOrders();
 
   const [activeTab, setActiveTab] = useState<'profile' | 'membership' | 'measurements' | 'orders' | 'merchant'>(initialTab);
   const [easePref, setEasePref] = useState<'slim' | 'standard' | 'loose'>('standard');
   const [orderFilter, setOrderFilter] = useState<string>('all');
   const [selectedOrderDetails, setSelectedOrderDetails] = useState<string | null>(null);
   const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
+  const [confirmDeliveryId, setConfirmDeliveryId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -917,9 +918,46 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                                   {t('profileW1.unpaidExpiryNotice')}
                                 </span>
                               )}
+                              {order.tracking_code && (
+                                <span className="block text-[10.5px] font-mono text-indigo-700 font-semibold mt-0.5">
+                                  {order.shipping_carrier ? `${order.shipping_carrier} · ` : ''}
+                                  Mã vận đơn: {order.tracking_code}
+                                </span>
+                              )}
                             </div>
 
-                            <div className="flex gap-2">
+                            <div className="flex gap-2 flex-wrap">
+                              {order.status === 'shipping' && (
+                                confirmDeliveryId === order.id ? (
+                                  <div className="flex items-center gap-1">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        void confirmDelivery(order.id);
+                                        setConfirmDeliveryId(null);
+                                      }}
+                                      className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer"
+                                    >
+                                      Xác nhận đã nhận
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmDeliveryId(null)}
+                                      className="px-2 py-1 rounded-lg bg-stone-100 text-stone-700 text-[11px] font-bold cursor-pointer"
+                                    >
+                                      Chưa
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeliveryId(order.id)}
+                                    className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer shadow-2xs transition"
+                                  >
+                                    ✓ Đã nhận được hàng
+                                  </button>
+                                )
+                              )}
                               {(order.status === 'pending' || order.status === 'confirmed') && (
                                 confirmCancelId === order.id ? (
                                   <div className="flex items-center gap-1">

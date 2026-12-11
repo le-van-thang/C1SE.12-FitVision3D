@@ -166,6 +166,7 @@ export const payoutRepository = {
         holdingNetVnd: number;
         paidOutNetVnd: number;
         platformCommissionVnd: number;
+        paypalFeeVnd: number;
       }
     >();
 
@@ -183,6 +184,7 @@ export const payoutRepository = {
         holdingNetVnd: 0,
         paidOutNetVnd: 0,
         platformCommissionVnd: 0,
+        paypalFeeVnd: 0,
       });
     }
 
@@ -190,6 +192,7 @@ export const payoutRepository = {
     let totalProcessingVnd = 0;
     let totalReadyDisburseVnd = 0;
     let totalPlatformCommissionVnd = 0;
+    let totalPayPalFeeVnd = 0;
     let totalPaidOutVnd = 0;
 
     for (const ord of orders) {
@@ -208,7 +211,9 @@ export const payoutRepository = {
       const elig = evaluateOrderPayoutEligibility(ord, matchedShop, adminPpPolicy.holdDays);
 
       bucket.platformCommissionVnd += bd.platformFeeVnd;
+      bucket.paypalFeeVnd += bd.paypalFeeVnd;
       totalPlatformCommissionVnd += bd.platformFeeVnd;
+      totalPayPalFeeVnd += bd.paypalFeeVnd;
 
       if (ord.payout_status === 'PAID_OUT') {
         bucket.paidOutOrders.push({ ...bd, orderStatus: ord.status });
@@ -236,12 +241,13 @@ export const payoutRepository = {
     }
 
     return {
-      policy: paypalService.getPublicConfig(),
+      policy: paypalService.getPublicConfig(adminPpPolicy),
       summary: {
         totalEscrowHoldVnd,
         totalProcessingVnd,
         totalReadyDisburseVnd,
         totalPlatformCommissionVnd,
+        totalPayPalFeeVnd,
         totalPaidOutVnd,
       },
       shops: Array.from(shopBuckets.values()),
@@ -340,10 +346,10 @@ export const payoutRepository = {
              gross_vnd, paypal_fee_vnd, platform_fee_vnd, net_payout_vnd, net_payout_usd,
              sender_item_id, paypal_payout_batch_id, paypal_payout_item_id, status, note, raw_response, created_by, paid_at
            ) VALUES (
-             $1, $2, $3, $4, $5::jsonb,
+             $1::uuid, $2::uuid, $3, $4, $5::jsonb,
              $6, $7,
              $8, $9, $10, $11, $12,
-             $1, NULL, NULL, 'PROCESSING'::varchar, $13, $14::jsonb, $15, NULL
+             $13::varchar, NULL, NULL, 'PROCESSING'::varchar, $14, $15::jsonb, $16::uuid, NULL
            )
            RETURNING *`,
           [
@@ -359,6 +365,7 @@ export const payoutRepository = {
             entry.platformFeeVnd,
             b.readyNetVnd,
             entry.usdAmount,
+            entry.item.senderItemId,
             entry.item.note,
             JSON.stringify({ senderBatchId, phase: 'LOCKED_PROCESSING' }),
             adminUserId !== 'system' ? adminUserId : null,

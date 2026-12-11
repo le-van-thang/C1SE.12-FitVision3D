@@ -72,6 +72,7 @@ import { StoreStatusModal } from '@/components/store/StoreStatusModal';
 import { UserProfileDropdown } from '@/components/common/UserProfileDropdown';
 import { LanguageSwitcher } from '@/components/common/LanguageSwitcher';
 import { useI18n } from '@/i18n';
+import { getVoucherRuntimeMeta } from '@/utils/voucherDisplay';
 
 // ── SHOPEE-STYLE PRODUCT CAMPAIGN BANNER SLIDES ──
 interface HeroProductSlide {
@@ -1554,10 +1555,17 @@ export const FashionStoreHome: React.FC = () => {
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             {platformConfig.vouchers
-              .filter((v) => v.active && v.showOnStorefront)
+              .filter(
+                (v) =>
+                  v.showOnStorefront &&
+                  v.approvalStatus !== 'PENDING' &&
+                  v.approvalStatus !== 'REJECTED' &&
+                  getVoucherRuntimeMeta(v, locale).isUsableNow
+              )
               .slice(0, 6)
               .map((v) => {
                 const isCopied = copiedVoucherCode === v.code;
+                const vMeta = getVoucherRuntimeMeta(v, locale);
                 return (
                   <div
                     key={v.code}
@@ -1565,17 +1573,27 @@ export const FashionStoreHome: React.FC = () => {
                     className="bg-white rounded-xl border border-amber-200/90 hover:border-[#C8963E] p-3 flex items-center justify-between gap-3 shadow-2xs transition-all cursor-pointer group"
                   >
                     <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="font-mono text-xs font-black text-slate-950 tracking-wider">
                           {v.code}
                         </span>
                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                        {v.shopName ? (
+                          <span className="text-[9.5px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-[#9A6E24] border border-amber-200 truncate max-w-[120px]">
+                            {locale === 'en' ? `Shop: ${v.shopName}` : `Riêng: ${v.shopName}`}
+                          </span>
+                        ) : (
+                          <span className="text-[9.5px] font-bold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">
+                            {locale === 'en' ? 'Platform' : 'Toàn sàn'}
+                          </span>
+                        )}
                       </div>
                       <p className="text-xs font-bold text-slate-900 truncate mt-0.5">
                         {locale === 'en' ? v.titleEn : v.titleVi}
                       </p>
                       <p className="text-[10px] text-slate-500 truncate">
                         {locale === 'en' ? v.subEn : v.subVi}
+                        {vMeta.expiresLabel ? ` · HSD: ${vMeta.expiresLabel}` : ''}
                       </p>
                     </div>
                     <button

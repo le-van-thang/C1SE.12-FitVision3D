@@ -316,11 +316,21 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
     const discountBase = shopGroupList.length > 0 ? firstShopSubtotal : subtotal;
 
-    // Validate in real time against PostgreSQL (active status, expiry window, min order, max discount, usage limit, membership)
+    // Validate in real time against PostgreSQL (active status, approval, shop scope, expiry window, min order, max discount, usage limit, membership)
     const serverRes = await commerceApi.validateVoucher({
       code,
       subtotalVnd: subtotal,
       discountBaseSubtotalVnd: discountBase,
+      items: items.map((ci) => {
+        const unitPrice = ci.product.sale_price && ci.product.sale_price > 0 ? ci.product.sale_price : ci.product.price;
+        return {
+          shop_id: (ci.product as any).shop_id || null,
+          brand_name: ci.product.brand_name || null,
+          quantity: ci.quantity,
+          unit_price: unitPrice,
+          line_total: unitPrice * ci.quantity,
+        };
+      }),
     });
 
     if (serverRes.success && serverRes.data?.valid) {

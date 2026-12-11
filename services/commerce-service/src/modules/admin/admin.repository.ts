@@ -1,8 +1,8 @@
 import { query } from '../../config/database.js';
 import crypto from 'crypto';
 import { authInternalClient, measurementInternalClient } from '../../services/internalClients.js';
-import { AppError } from '@fitvision3d/service-kit';
-import { ErrorCode } from '@fitvision3d/service-kit';
+import { assertAdminCanProvisionShop } from './admin.rbac.js';
+import { AppError, ErrorCode } from '@fitvision3d/service-kit';
 
 export interface AdminShopEntity {
   id: string;
@@ -435,6 +435,7 @@ export const adminRepository = {
     }
 
     const mode = payload.mode === 'PROMOTE_CURRENT' ? 'PROMOTE_CURRENT' : 'SEPARATE_ACCOUNT';
+    assertAdminCanProvisionShop(targetUser, mode, adminUserId);
     const autoApprove = payload.autoApprove !== false;
     const cleanShopName = String(payload.shopName || `${targetUser.full_name} Atelier`).trim();
     const cleanPhone = String(payload.phoneNumber || targetUser.phone || '0909000111').trim().slice(0, 15);
