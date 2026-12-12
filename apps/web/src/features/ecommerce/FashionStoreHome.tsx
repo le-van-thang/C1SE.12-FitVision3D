@@ -2686,9 +2686,17 @@ export const FashionStoreHome: React.FC = () => {
                             onClick={() => handleOpenAnalysis(product)}
                             className="inline-flex items-center gap-1 flex-wrap text-[11px] text-slate-600 hover:text-blue-600 bg-transparent border-0 p-0 cursor-pointer"
                           >
-                            <Star size={11} className="fill-amber-400 text-amber-400" />
-                            <span className="font-bold text-slate-800">{(product.rating || 5).toFixed(1)}</span>
-                            <span className="text-slate-400">({t('storefrontW1.reviewsCount', { count: product.reviews_count || 0 })})</span>
+                            {(product.reviews_count || 0) > 0 ? (
+                              <>
+                                <Star size={11} className="fill-amber-400 text-amber-400" />
+                                <span className="font-bold text-slate-800">{Number(product.rating || 0).toFixed(1)}</span>
+                                <span className="text-slate-400">({t('storefrontW1.reviewsCount', { count: product.reviews_count })})</span>
+                              </>
+                            ) : (
+                              <span className="text-slate-400">
+                                {locale === 'en' ? 'No reviews yet' : 'Chưa có đánh giá'}
+                              </span>
+                            )}
                             {(product.sold_count || 0) > 0 && (
                               <span className="text-slate-500 font-medium">
                                 · {t('storefrontW1.soldCountLabel', { count: product.sold_count })}

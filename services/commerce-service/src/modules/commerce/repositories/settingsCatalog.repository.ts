@@ -665,12 +665,21 @@ export const settingsCatalogRepository = {
     const whereClause = includeHidden ? '' : 'WHERE p.is_hidden = FALSE';
     return query(
       `SELECT p.id, p.brand_name, p.shop_id, COALESCE(p.is_mall, FALSE) AS is_mall, p.name, p.name_en, p.slug, p.category, p.gender_target,
-              p.price, p.sale_price, p.rating::float, p.reviews_count,
+              p.price, p.sale_price,
+              COALESCE(rev.avg_rating, 0)::float AS rating,
+              COALESCE(rev.reviews_count, 0)::int AS reviews_count,
               COALESCE(sales.sold_count, 0)::int AS sold_count,
               p.fabric_material, p.fabric_material_en,
               p.stretch_type, p.image_url, p.secondary_image_url, p.video_url, p.description, p.description_en,
               p.is_bestseller, p.is_hidden, p.variants, p.created_at, p.updated_at
        FROM products p
+       LEFT JOIN (
+         SELECT product_id,
+                ROUND(AVG(rating)::numeric, 2)::float AS avg_rating,
+                COUNT(*)::int AS reviews_count
+         FROM product_reviews
+         GROUP BY product_id
+       ) rev ON rev.product_id = p.id
        LEFT JOIN (
          SELECT el->'product'->>'id' AS product_id,
                 SUM(GREATEST(1, COALESCE((el->>'quantity')::int, 1))) AS sold_count
@@ -831,7 +840,7 @@ export const settingsCatalogRepository = {
        ) VALUES (
          $1, $2, $3, $4, $5, $5, $6, $7, $8,
          $9, $10, 0.0, 0, $11, $11,
-         $12, $13, $14, $15, $16, $16, TRUE, FALSE, $17::jsonb
+         $12, $13, $14, $15, $16, $16, FALSE, FALSE, $17::jsonb
        ) RETURNING *, rating::float`,
       [
         id,
