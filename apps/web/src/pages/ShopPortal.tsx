@@ -2732,17 +2732,17 @@ export const ShopPortal: React.FC = () => {
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
+                    <div className="grid grid-cols-1 xl:grid-cols-12 gap-2.5">
                       <input
                         type="email"
                         required
                         value={profilePaypalEmail}
                         onChange={(e) => setProfilePaypalEmail(e.target.value)}
                         placeholder={t('shopPayPalW2.emailPlaceholderLong')}
-                        className="md:col-span-5 px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-mono outline-none focus:border-blue-600"
+                        className="xl:col-span-5 min-w-0 px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-mono outline-none focus:border-blue-600"
                       />
                       {isGoogleShopOwner ? (
-                        <div className="md:col-span-5 flex items-center gap-2">
+                        <div className="xl:col-span-4 flex items-center gap-2 min-w-0">
                           <input
                             type="text"
                             inputMode="numeric"
@@ -2751,13 +2751,13 @@ export const ShopPortal: React.FC = () => {
                             value={paypalOtpCode}
                             onChange={(e) => setPaypalOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                             placeholder={t('shopPayPalW2.otpPlaceholderShort')}
-                            className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-mono outline-none focus:border-blue-600"
+                            className="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-mono outline-none focus:border-blue-600"
                           />
                           <button
                             type="button"
                             disabled={isSendingPaypalOtp}
                             onClick={() => void handleRequestPayPalOtp()}
-                            className="px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-900 text-xs font-bold whitespace-nowrap cursor-pointer disabled:opacity-60"
+                            className="shrink-0 px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-900 text-xs font-bold whitespace-nowrap cursor-pointer disabled:opacity-60"
                           >
                             {isSendingPaypalOtp ? t('shopPayPalW2.sendingOtp') : t('shopPayPalW2.sendOtpBtn')}
                           </button>
@@ -2769,15 +2769,15 @@ export const ShopPortal: React.FC = () => {
                           value={paypalCurrentPassword}
                           onChange={(e) => setPaypalCurrentPassword(e.target.value)}
                           placeholder={t('shopPayPalW2.passwordPlaceholderShort')}
-                          className="md:col-span-5 px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs outline-none focus:border-blue-600"
+                          className="xl:col-span-4 min-w-0 px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs outline-none focus:border-blue-600"
                         />
                       )}
                       <button
                         type="submit"
                         disabled={isSavingPaypalEmail}
-                        className="md:col-span-2 px-4 py-2.5 rounded-xl bg-[#003087] hover:bg-[#002366] text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+                        className="xl:col-span-3 px-4 py-2.5 rounded-xl bg-[#003087] hover:bg-[#002366] text-white text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-60"
                       >
-                        <Save size={14} /> {isSavingPaypalEmail ? t('shopPayPalW2.savingBtn') : t('shopPayPalW2.saveBtn')}
+                        <Save size={14} className="shrink-0" /> {isSavingPaypalEmail ? t('shopPayPalW2.savingBtn') : t('shopPayPalW2.saveBtn')}
                       </button>
                     </div>
                     {isGoogleShopOwner && paypalOtpHint && (
@@ -2865,7 +2865,7 @@ export const ShopPortal: React.FC = () => {
                       <span className="text-[11px] text-slate-500">{t('shopPayPalW2.ledgerSubtitle')}</span>
                     </div>
                     <div className="overflow-x-auto">
-                      <table className="w-full text-left text-xs">
+                      <table className="w-full min-w-[780px] text-left text-xs">
                         <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] font-bold border-b border-slate-200">
                           <tr>
                             <th className="py-3 px-4">{t('shopPayPalW2.colOrderProduct')}</th>
@@ -2898,35 +2898,35 @@ export const ShopPortal: React.FC = () => {
                                     })}
                                   </div>
                                 </td>
-                                <td className="py-3 px-4 font-mono font-bold text-slate-900">
+                                <td className="py-3 px-4 font-mono font-bold text-slate-900 whitespace-nowrap">
                                   {formatCurrency(item.grossVnd)}
                                   <div className="text-[10px] text-slate-500">${item.grossUsd.toFixed(2)}</div>
                                 </td>
-                                <td className="py-3 px-4 font-mono text-rose-700">
+                                <td className="py-3 px-4 font-mono text-rose-700 whitespace-nowrap">
                                   -{formatCurrency(item.platformFeeVnd)}
                                 </td>
-                                <td className="py-3 px-4 font-mono text-rose-600">
+                                <td className="py-3 px-4 font-mono text-rose-600 whitespace-nowrap">
                                   -{formatCurrency(item.paypalFeeVnd)}
                                 </td>
-                                <td className="py-3 px-4 font-mono font-black text-emerald-700">
+                                <td className="py-3 px-4 font-mono font-black text-emerald-700 whitespace-nowrap">
                                   {formatCurrency(item.netPayoutVnd)}
                                   <div className="text-[10px] text-emerald-600">${item.netPayoutUsd.toFixed(2)}</div>
                                 </td>
-                                <td className="py-3 px-4">
+                                <td className="py-3 px-4 whitespace-nowrap">
                                   {item.payoutStatus === 'PAID_OUT' ? (
-                                    <span className="px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[10px] font-bold">
+                                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[10px] font-bold whitespace-nowrap">
                                       {t('shopPayPalW2.statusPaidOut')}
                                     </span>
                                   ) : item.payoutStatus === 'PROCESSING' ? (
-                                    <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
+                                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold whitespace-nowrap">
                                       ⏳ {t('shopPayPalW2.statusProcessing', 'Đang xử lý PayPal')}
                                     </span>
                                   ) : item.eligibleForPayout ? (
-                                    <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold whitespace-nowrap">
                                       {t('shopPayPalW2.statusEligible')}
                                     </span>
                                   ) : (
-                                    <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold">
+                                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold whitespace-nowrap">
                                       {item.ineligibleReason || t('shopPayPalW2.statusIneligible')}
                                     </span>
                                   )}
