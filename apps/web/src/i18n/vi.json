@@ -3565,9 +3565,9 @@
     },
     "bank": {
       "title": "Ngân Hàng Nhận Hoàn Tiền",
-      "subtitle": "Tài khoản ngân hàng dùng để nhận tiền hoàn trả khi đơn hàng đã thanh toán VietQR bị hủy",
-      "policyTitle": "Quy định hoàn tiền VietQR tự động",
-      "policyDesc": "Để đối soát tự động chính xác, tên chủ tài khoản ngân hàng phải trùng khớp với họ tên người đặt hàng. Tiền hoàn sẽ được chuyển trong vòng 1–2 ngày làm việc sau khi đơn hủy được duyệt.",
+      "subtitle": "Tài khoản ngân hàng nội địa dùng để nhận tiền hoàn trả (VNĐ) khi đơn hàng đã thanh toán bị hủy hoặc hoàn hàng được duyệt",
+      "policyTitle": "Quy định đối soát hoàn tiền về tài khoản ngân hàng",
+      "policyDesc": "Để hệ thống đối soát chính xác, tên chủ tài khoản ngân hàng phải trùng khớp với họ tên trên tài khoản đặt hàng. Tiền hoàn sẽ được xử lý trong vòng 1–2 ngày làm việc sau khi yêu cầu hủy hoặc hoàn hàng được duyệt.",
       "linkedBadge": "ĐÃ LIÊN KẾT",
       "accountNumberLabel": "Số tài khoản",
       "holderNameLabel": "Chủ tài khoản",

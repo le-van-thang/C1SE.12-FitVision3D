@@ -326,4 +326,29 @@ describe('Strict 3-Party Escrow Order Lifecycle, Dual-Proof Completion & Return/
     // Customer shows refunded payment badge
     assert.match(profileSrc, /order\.payment_status === 'refunded' \|\| order\.return_status === 'REFUNDED'/);
   });
+
+  it('TC-ESCROW-08: buyer confirm/return uses ownership check (no role lockout), order items persist & hydrate image_url, and settings bank drops VietQR copy', () => {
+    const routesSrc = read('services/commerce-service/src/modules/commerce/commerce.routes.ts');
+    const orderRepoSrc = read('services/commerce-service/src/modules/commerce/repositories/order.repository.ts');
+    const shopRepoSrc = read('services/commerce-service/src/modules/commerce/repositories/shop.repository.ts');
+    const viJson = read('apps/web/src/i18n/vi.json');
+    const enJson = read('apps/web/src/i18n/en.json');
+
+    // Ownership-checked buyer actions work for any authenticated buyer (not locked out by requireRole('USER'))
+    assert.match(routesSrc, /commerceRouter\.post\('\/orders\/:id\/confirm-delivery',\s*requireAuth,\s*commerceController\.confirmOrderDelivery\)/);
+    assert.match(routesSrc, /commerceRouter\.post\('\/orders\/:id\/request-return',\s*requireAuth,\s*commerceController\.requestOrderReturn\)/);
+    assert.match(orderRepoSrc, /if \(existing\.customer_id !== userId\)/);
+
+    // Order items persist image_url on insert and hydrate missing image_url from products on read
+    assert.match(orderRepoSrc, /export async function hydrateOrderItemsImages/);
+    assert.match(orderRepoSrc, /SELECT id, name, image_url, price, sale_price/);
+    assert.match(orderRepoSrc, /image_url: dbProd\.image_url \|\| item\?\.product\?\.image_url \|\| ''/);
+    assert.match(shopRepoSrc, /hydrateOrderItemsImages\(orders\)/);
+
+    // Settings refund bank section no longer references VietQR
+    assert.doesNotMatch(viJson, /"policyTitle":\s*"Quy định hoàn tiền VietQR/);
+    assert.doesNotMatch(enJson, /"policyTitle":\s*"Automatic VietQR refund/);
+    assert.match(viJson, /"policyTitle":\s*"Quy định đối soát hoàn tiền về tài khoản ngân hàng"/);
+    assert.match(enJson, /"policyTitle":\s*"Bank refund reconciliation policy"/);
+  });
 });

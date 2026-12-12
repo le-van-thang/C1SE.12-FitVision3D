@@ -8,6 +8,7 @@ import {
   resolveShopSizeSpec,
   sanitizeAndValidateSizeSpecs,
 } from './commerce.shared.js';
+import { hydrateOrderItemsImages } from './order.repository.js';
 
 export const shopRepository = {
   async ensureShopForUser(userId: string) {
@@ -539,12 +540,14 @@ export const shopRepository = {
       ),
     ]);
 
+    const hydratedOrders = await hydrateOrderItemsImages(orders);
+
     return {
       shop,
       authProvider,
       reputation,
       products,
-      orders,
+      orders: hydratedOrders,
       reviews,
     };
   },

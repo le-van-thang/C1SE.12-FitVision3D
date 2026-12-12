@@ -853,11 +853,17 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                           <div className="space-y-2">
                             {order.items.map((it) => (
                               <div key={it.id} className="flex items-center justify-between gap-2.5 text-xs">
-                                <img
-                                  src={it.product.image_url}
-                                  alt={it.product.name}
-                                  className="w-9 h-11 object-cover rounded-lg border border-stone-200 flex-shrink-0"
-                                />
+                                {it.product.image_url ? (
+                                  <img
+                                    src={it.product.image_url}
+                                    alt={it.product.name}
+                                    className="w-9 h-11 object-cover rounded-lg border border-stone-200 flex-shrink-0"
+                                  />
+                                ) : (
+                                  <div className="w-9 h-11 rounded-lg border border-stone-200 bg-stone-100 flex items-center justify-center text-stone-400 flex-shrink-0">
+                                    <Package size={15} />
+                                  </div>
+                                )}
                                 <div className="flex-1 min-w-0">
                                   <h5 className="font-bold text-stone-900 truncate">
                                     {locale === 'en' && it.product.name_en ? it.product.name_en : it.product.name}

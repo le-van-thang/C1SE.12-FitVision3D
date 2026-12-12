@@ -3565,9 +3565,9 @@
     },
     "bank": {
       "title": "Refund Bank Account",
-      "subtitle": "Bank account used to receive refunds if a paid VietQR order is cancelled",
-      "policyTitle": "Automatic VietQR refund policy",
-      "policyDesc": "For accurate reconciliation, the bank account holder name must match the customer name on the order. Refunds are processed within 1–2 business days after cancellation approval.",
+      "subtitle": "Domestic bank account used to receive VND refunds when a paid order is cancelled or a return is approved",
+      "policyTitle": "Bank refund reconciliation policy",
+      "policyDesc": "For accurate reconciliation, the bank account holder name must match the customer name on the order. Refunds are processed within 1–2 business days after cancellation or return approval.",
       "linkedBadge": "LINKED",
       "accountNumberLabel": "Account number",
       "holderNameLabel": "Account holder",

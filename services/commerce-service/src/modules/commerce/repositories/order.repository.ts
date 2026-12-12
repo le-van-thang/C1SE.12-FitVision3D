@@ -29,6 +29,54 @@ import {
 import { membershipRepository } from './membership.repository.js';
 import { authInternalClient } from '../../../services/internalClients.js';
 
+export async function hydrateOrderItemsImages(orders: any[]): Promise<any[]> {
+  if (!Array.isArray(orders) || orders.length === 0) return orders;
+  const missingProductIds = new Set<string>();
+  for (const ord of orders) {
+    const items = Array.isArray(ord?.items) ? ord.items : [];
+    for (const it of items) {
+      const pid = it?.product?.id || it?.product_id;
+      if (pid && !it?.product?.image_url) {
+        missingProductIds.add(String(pid));
+      }
+    }
+  }
+  if (missingProductIds.size === 0) return orders;
+
+  const prodRows = await query<{ id: string; image_url: string }>(
+    'SELECT id, image_url FROM products WHERE id = ANY($1::varchar[])',
+    [Array.from(missingProductIds)]
+  );
+  const imageMap = new Map<string, string>();
+  for (const row of prodRows) {
+    if (row.image_url) imageMap.set(String(row.id), row.image_url);
+  }
+  if (imageMap.size === 0) return orders;
+
+  return orders.map((ord) => {
+    if (!Array.isArray(ord?.items)) return ord;
+    let changed = false;
+    const nextItems = ord.items.map((it: any) => {
+      const pid = it?.product?.id || it?.product_id;
+      if (pid && !it?.product?.image_url) {
+        const hydrated = imageMap.get(String(pid));
+        if (hydrated) {
+          changed = true;
+          return {
+            ...it,
+            product: {
+              ...(it.product || {}),
+              image_url: hydrated,
+            },
+          };
+        }
+      }
+      return it;
+    });
+    return changed ? { ...ord, items: nextItems } : ord;
+  });
+}
+
 export const orderRepository = {
   async listOrdersForActor(actor: { sub: string; role: string }) {
     await ensureCommerceTablesAndSeed();
@@ -44,12 +92,14 @@ export const orderRepository = {
                 return_reason, return_requested_at, return_resolved_at,
                 estimated_delivery, created_at, updated_at`;
 
+    let rows: any[];
     if (actor.role === 'ADMIN') {
-      return query(
+      rows = await query(
         `SELECT ${orderCols}
          FROM orders
          ORDER BY created_at DESC`
       );
+      return hydrateOrderItemsImages(rows);
     }
 
     if (actor.role === 'SHOP_OWNER') {
@@ -59,16 +109,17 @@ export const orderRepository = {
       );
       const shop = shopRows[0];
       if (!shop) {
-        return query(
+        rows = await query(
           `SELECT ${orderCols}
            FROM orders
            WHERE customer_id = $1
            ORDER BY created_at DESC`,
           [actor.sub]
         );
+        return hydrateOrderItemsImages(rows);
       }
 
-      return query(
+      rows = await query(
         `SELECT ${orderCols}
          FROM orders
          WHERE shop_id = $1
@@ -80,15 +131,17 @@ export const orderRepository = {
          ORDER BY created_at DESC`,
         [shop.id, shop.shop_name]
       );
+      return hydrateOrderItemsImages(rows);
     }
 
-    return query(
+    rows = await query(
       `SELECT ${orderCols}
        FROM orders
        WHERE customer_id = $1
        ORDER BY created_at DESC`,
       [actor.sub]
     );
+    return hydrateOrderItemsImages(rows);
   },
 
   async insertValidatedSubOrder(
@@ -131,7 +184,7 @@ export const orderRepository = {
       }
 
       const prodRes = await client.query(
-        `SELECT id, name, price, sale_price, variants, is_hidden, shop_id, brand_name
+        `SELECT id, name, image_url, price, sale_price, variants, is_hidden, shop_id, brand_name
          FROM products
          WHERE id = $1
          FOR UPDATE`,
@@ -244,6 +297,7 @@ export const orderRepository = {
           ...(item?.product || {}),
           id: dbProd.id,
           name: dbProd.name,
+          image_url: dbProd.image_url || item?.product?.image_url || '',
           brand_name: dbProd.brand_name,
           shop_id: dbProd.shop_id ?? item?.product?.shop_id ?? resolvedShopId ?? null,
           price: Number(dbProd.price),
@@ -822,7 +876,11 @@ export const orderRepository = {
       throw new AppError(404, ErrorCode.RESOURCE_NOT_FOUND, 'Không tìm thấy đơn hàng.');
     }
     if (existing.customer_id !== userId) {
-      throw new AppError(403, ErrorCode.FORBIDDEN_INSUFFICIENT_PERMISSIONS, 'Bạn không có quyền xác nhận đơn hàng này.');
+      throw new AppError(
+        403,
+        ErrorCode.FORBIDDEN_INSUFFICIENT_PERMISSIONS,
+        'Bạn không có quyền xác nhận đơn hàng này. Vui lòng đăng nhập đúng tài khoản đã đặt đơn.'
+      );
     }
     assertBuyerCanConfirmDelivery(existing);
     const upd = await query<any>(
@@ -844,7 +902,11 @@ export const orderRepository = {
       throw new AppError(404, ErrorCode.RESOURCE_NOT_FOUND, 'Không tìm thấy đơn hàng.');
     }
     if (existing.customer_id !== userId) {
-      throw new AppError(403, ErrorCode.FORBIDDEN_INSUFFICIENT_PERMISSIONS, 'Bạn không có quyền thao tác đơn hàng này.');
+      throw new AppError(
+        403,
+        ErrorCode.FORBIDDEN_INSUFFICIENT_PERMISSIONS,
+        'Bạn không có quyền gửi yêu cầu hoàn hàng cho đơn này. Vui lòng đăng nhập đúng tài khoản đã đặt đơn.'
+      );
     }
     assertBuyerCanRequestReturn(existing, reason);
     const upd = await query<any>(

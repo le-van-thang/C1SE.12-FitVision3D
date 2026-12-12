@@ -55,8 +55,8 @@ commerceRouter.patch(
   shopWriteRateLimiter,
   commerceController.updateOrderStatus
 );
-commerceRouter.post('/orders/:id/confirm-delivery', requireAuth, requireRole('USER'), commerceController.confirmOrderDelivery);
-commerceRouter.post('/orders/:id/request-return', requireAuth, requireRole('USER'), commerceController.requestOrderReturn);
+commerceRouter.post('/orders/:id/confirm-delivery', requireAuth, commerceController.confirmOrderDelivery);
+commerceRouter.post('/orders/:id/request-return', requireAuth, commerceController.requestOrderReturn);
 commerceRouter.post('/orders/:id/review-return', requireAuth, requireRole('SHOP_OWNER'), requireApprovedShop, commerceController.reviewOrderReturn);
 commerceRouter.post('/orders/:id/admin-refund', requireAuth, requireRole('ADMIN'), commerceController.adminRefundOrder);
 commerceRouter.patch('/orders/:id/pay', requireAuth, requireRole('ADMIN'), commerceController.markOrderPaid);
