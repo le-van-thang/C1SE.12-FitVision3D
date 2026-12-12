@@ -378,5 +378,13 @@ describe('Strict 3-Party Escrow Order Lifecycle, Dual-Proof Completion & Return/
     assert.match(fitDrawerSrc, /sv\.spec\.chest_cm/);
     assert.match(fitDrawerSrc, /sv\.spec\.waist_cm/);
     assert.match(fitDrawerSrc, /sv\.spec\.length_cm/);
+
+    // i18n copy across vi.json and en.json reflects all 6 sizes (no stale 4-size S/M/L/XL copy)
+    const viJson = read('apps/web/src/i18n/vi.json');
+    const enJson = read('apps/web/src/i18n/en.json');
+    assert.doesNotMatch(viJson, /\(S \/ M \/ L \/ XL\)|\(S, M, L, XL\)/);
+    assert.doesNotMatch(enJson, /\(S \/ M \/ L \/ XL\)|\(S, M, L, XL\)/);
+    assert.match(viJson, /XS \/ S \/ M \/ L \/ XL \/ XXL/);
+    assert.match(enJson, /XS \/ S \/ M \/ L \/ XL \/ XXL/);
   });
 });
