@@ -38,6 +38,12 @@ import {
 } from 'lucide-react';
 import { MOCK_PRODUCTS, INITIAL_USER_BODY } from './mockProducts';
 import { calculateProductFit } from './fitCalculator';
+import {
+  matchesHighlightFilter,
+  sortStorefrontProducts,
+  type ProductHighlightFilter,
+  type ProductSortKey,
+} from './productFilterHelpers';
 import { showGlobalToast } from '@/components/common/GlobalToastHost';
 import { recommendGarmentSizes } from '@/utils/garmentSizeCalculator';
 import {
@@ -226,9 +232,10 @@ export const FashionStoreHome: React.FC = () => {
   const [isFilterOpen, setIsFilterOpen] = useState<boolean>(false);
   const [priceRange, setPriceRange] = useState<string>('all'); // 'all' | 'under-600' | '600-1000' | 'above-1000'
   const [fabricFilter, setFabricFilter] = useState<string>('all'); // 'all' | 'cotton' | 'silk' | 'wool' | 'linen'
-  const [sizeFilter, setSizeFilter] = useState<string>('all'); // 'all' | 'XS' | 'S' | 'M' | 'L' | 'XL'
+  const [sizeFilter, setSizeFilter] = useState<string>('all'); // 'all' | 'XS' | 'S' | 'M' | 'L' | 'XL' | 'XXL'
   const [colorFilter, setColorFilter] = useState<string>('all'); // 'all' | color_hex
-  const [sortBy, setSortBy] = useState<string>('default'); // 'default' | 'fit-desc' | 'price-asc' | 'price-desc'
+  const [highlightFilter, setHighlightFilter] = useState<ProductHighlightFilter>('all');
+  const [sortBy, setSortBy] = useState<ProductSortKey | string>('default');
   const [activeMegaMenu, setActiveMegaMenu] = useState<string | null>(null);
   const [copiedVoucherCode, setCopiedVoucherCode] = useState<string | null>(null);
   const [previewColorMap, setPreviewColorMap] = useState<Record<string, { colorHex: string; imageUrl?: string }>>({});
@@ -288,9 +295,10 @@ export const FashionStoreHome: React.FC = () => {
     if (fabricFilter !== 'all') count++;
     if (sizeFilter !== 'all') count++;
     if (colorFilter !== 'all') count++;
+    if (highlightFilter !== 'all') count++;
     if (sortBy !== 'default') count++;
     return count;
-  }, [filterByMyFitOnly, mallOnly, priceRange, fabricFilter, sizeFilter, colorFilter, sortBy]);
+  }, [filterByMyFitOnly, mallOnly, priceRange, fabricFilter, sizeFilter, colorFilter, highlightFilter, sortBy]);
 
   const handleResetAllFilters = () => {
     setActiveCategory('all');
@@ -301,6 +309,7 @@ export const FashionStoreHome: React.FC = () => {
     setFabricFilter('all');
     setSizeFilter('all');
     setColorFilter('all');
+    setHighlightFilter('all');
     setSortBy('default');
   };
 
@@ -538,25 +547,25 @@ export const FashionStoreHome: React.FC = () => {
       else if (fabricFilter === 'wool') matchFabric = fabricText.includes('wool') || fabricText.includes('len');
       else if (fabricFilter === 'linen') matchFabric = fabricText.includes('linen') || fabricText.includes('lanh');
 
-      // Size, Color & Mall filter
+      // Size, Color, Mall & Highlight filter
       const matchSize = sizeFilter === 'all' || item.variants.some((v) => v.size_label === sizeFilter);
       const matchColor = colorFilter === 'all' || item.variants.some((v) => v.color_hex === colorFilter);
       const matchMall = !mallOnly || Boolean(item.is_mall);
+      const matchHighlight = matchesHighlightFilter(item, highlightFilter);
 
-      return matchCat && matchSearch && matchFit && matchPrice && matchFabric && matchSize && matchColor && matchMall;
+      return matchCat && matchSearch && matchFit && matchPrice && matchFabric && matchSize && matchColor && matchMall && matchHighlight;
     });
 
-    // Sorting
-    if (sortBy === 'fit-desc') {
-      list.sort((a, b) => b.fitResult.match_percentage - a.fitResult.match_percentage);
-    } else if (sortBy === 'price-asc') {
-      list.sort((a, b) => (a.sale_price || a.price) - (b.sale_price || b.price));
-    } else if (sortBy === 'price-desc') {
-      list.sort((a, b) => (b.sale_price || b.price) - (a.sale_price || a.price));
-    }
+    return sortStorefrontProducts(list, sortBy);
+  }, [productsWithFit, activeCategory, searchQuery, filterByMyFitOnly, mallOnly, priceRange, fabricFilter, sizeFilter, colorFilter, highlightFilter, sortBy, locale]);
 
-    return list;
-  }, [productsWithFit, activeCategory, searchQuery, filterByMyFitOnly, mallOnly, priceRange, fabricFilter, sizeFilter, colorFilter, sortBy, locale]);
+  const highlightCounts = useMemo(() => {
+    return {
+      bestseller: visibleCatalogProducts.filter((p) => matchesHighlightFilter(p, 'bestseller')).length,
+      topRated: visibleCatalogProducts.filter((p) => matchesHighlightFilter(p, 'top-rated')).length,
+      discount: visibleCatalogProducts.filter((p) => matchesHighlightFilter(p, 'discount')).length,
+    };
+  }, [visibleCatalogProducts]);
 
   // Category counts for vertical sidebar and horizontal tabs
   const categoryCounts = useMemo(() => {
@@ -1914,9 +1923,32 @@ export const FashionStoreHome: React.FC = () => {
                   </div>
                 </div>
                 <div>
+                  <p className="font-bold text-slate-800 mb-1.5">{t('storefrontW1.highlightHeading')}</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      { id: 'all', label: t('storefrontW1.highlightAll'), active: highlightFilter === 'all' && sortBy !== 'most-reviewed', onClick: () => { setHighlightFilter('all'); if (sortBy === 'bestseller' || sortBy === 'top-rated' || sortBy === 'most-reviewed') setSortBy('default'); } },
+                      { id: 'bestseller', label: `${t('storefrontW1.highlightBestseller')} (${highlightCounts.bestseller})`, active: highlightFilter === 'bestseller', onClick: () => { setHighlightFilter('bestseller'); setSortBy('bestseller'); } },
+                      { id: 'top-rated', label: `${t('storefrontW1.highlightTopRated')} (${highlightCounts.topRated})`, active: highlightFilter === 'top-rated', onClick: () => { setHighlightFilter('top-rated'); setSortBy('top-rated'); } },
+                      { id: 'most-reviewed', label: t('storefrontW1.highlightMostReviewed'), active: highlightFilter === 'all' && sortBy === 'most-reviewed', onClick: () => { setHighlightFilter('all'); setSortBy('most-reviewed'); } },
+                      { id: 'discount', label: `${t('storefrontW1.highlightDiscount')} (${highlightCounts.discount})`, active: highlightFilter === 'discount', onClick: () => { setHighlightFilter('discount'); } },
+                    ].map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={opt.onClick}
+                        className={`px-2.5 py-1.5 rounded-lg font-bold border cursor-pointer ${
+                          opt.active ? 'bg-blue-600 text-white border-blue-600' : 'bg-slate-50 text-slate-700 border-slate-200'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div>
                   <p className="font-bold text-slate-800 mb-1.5">{t('storefrontW1.sizeLabel')}</p>
                   <div className="flex flex-wrap gap-1.5">
-                    {['all', 'XS', 'S', 'M', 'L', 'XL'].map((sz) => (
+                    {['all', 'XS', 'S', 'M', 'L', 'XL', 'XXL'].map((sz) => (
                       <button
                         key={sz}
                         type="button"
@@ -2125,6 +2157,88 @@ export const FashionStoreHome: React.FC = () => {
                 </div>
               </div>
 
+              {/* Filter Group A2: Highlights & Ranking (Bestseller, Top Rated, Most Reviewed, On Sale) */}
+              <div className="pt-4 border-t border-slate-100">
+                <h4 className="text-xs font-extrabold text-slate-900 mb-2.5">
+                  {t('storefrontW1.highlightHeading')}
+                </h4>
+                <div className="space-y-1.5">
+                  {[
+                    {
+                      id: 'bestseller',
+                      label: t('storefrontW1.highlightBestseller'),
+                      count: highlightCounts.bestseller,
+                      active: highlightFilter === 'bestseller',
+                      onClick: () => {
+                        if (highlightFilter === 'bestseller') {
+                          setHighlightFilter('all');
+                          if (sortBy === 'bestseller') setSortBy('default');
+                        } else {
+                          setHighlightFilter('bestseller');
+                          setSortBy('bestseller');
+                        }
+                      },
+                    },
+                    {
+                      id: 'top-rated',
+                      label: t('storefrontW1.highlightTopRated'),
+                      count: highlightCounts.topRated,
+                      active: highlightFilter === 'top-rated',
+                      onClick: () => {
+                        if (highlightFilter === 'top-rated') {
+                          setHighlightFilter('all');
+                          if (sortBy === 'top-rated') setSortBy('default');
+                        } else {
+                          setHighlightFilter('top-rated');
+                          setSortBy('top-rated');
+                        }
+                      },
+                    },
+                    {
+                      id: 'most-reviewed',
+                      label: t('storefrontW1.highlightMostReviewed'),
+                      count: null,
+                      active: highlightFilter === 'all' && sortBy === 'most-reviewed',
+                      onClick: () => {
+                        if (sortBy === 'most-reviewed') {
+                          setSortBy('default');
+                        } else {
+                          setHighlightFilter('all');
+                          setSortBy('most-reviewed');
+                        }
+                      },
+                    },
+                    {
+                      id: 'discount',
+                      label: t('storefrontW1.highlightDiscount'),
+                      count: highlightCounts.discount,
+                      active: highlightFilter === 'discount',
+                      onClick: () => {
+                        setHighlightFilter(highlightFilter === 'discount' ? 'all' : 'discount');
+                      },
+                    },
+                  ].map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={opt.onClick}
+                      className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition-colors cursor-pointer ${
+                        opt.active
+                          ? 'bg-blue-600 text-white font-bold shadow-2xs'
+                          : 'text-slate-700 hover:bg-slate-100 font-medium'
+                      }`}
+                    >
+                      <span className="truncate">{opt.label}</span>
+                      {opt.count !== null && (
+                        <span className={`text-[10px] font-mono ${opt.active ? 'text-blue-100' : 'text-slate-400'}`}>
+                          {opt.count}
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               {/* FitVision Mall Official Toggle */}
               <div className="pt-3 border-t border-slate-100">
                 <label className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-rose-50/80 border border-rose-200 text-xs cursor-pointer select-none">
@@ -2193,8 +2307,8 @@ export const FashionStoreHome: React.FC = () => {
                     </button>
                   )}
                 </div>
-                <div className="grid grid-cols-5 gap-1.5">
-                  {['XS', 'S', 'M', 'L', 'XL'].map((sz) => {
+                <div className="grid grid-cols-3 gap-1.5">
+                  {['XS', 'S', 'M', 'L', 'XL', 'XXL'].map((sz) => {
                     const isSelected = sizeFilter === sz;
                     return (
                       <button
@@ -2431,6 +2545,10 @@ export const FashionStoreHome: React.FC = () => {
                   className="py-1.5 px-3 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-800 focus:outline-none focus:border-blue-600 cursor-pointer"
                 >
                   <option value="default">{t('storefrontW1.sortDefault')}</option>
+                  <option value="bestseller">{t('storefrontW1.sortBestseller')}</option>
+                  <option value="top-rated">{t('storefrontW1.sortTopRated')}</option>
+                  <option value="most-reviewed">{t('storefrontW1.sortMostReviewed')}</option>
+                  <option value="newest">{t('storefrontW1.sortNewest')}</option>
                   <option value="fit-desc">{t('storefrontW1.sortFitDesc')}</option>
                   <option value="price-asc">{t('storefrontW1.sortPriceAsc')}</option>
                   <option value="price-desc">{t('storefrontW1.sortPriceDesc')}</option>
@@ -2566,11 +2684,16 @@ export const FashionStoreHome: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => handleOpenAnalysis(product)}
-                            className="inline-flex items-center gap-1 text-[11px] text-slate-600 hover:text-blue-600 bg-transparent border-0 p-0 cursor-pointer"
+                            className="inline-flex items-center gap-1 flex-wrap text-[11px] text-slate-600 hover:text-blue-600 bg-transparent border-0 p-0 cursor-pointer"
                           >
                             <Star size={11} className="fill-amber-400 text-amber-400" />
                             <span className="font-bold text-slate-800">{(product.rating || 5).toFixed(1)}</span>
                             <span className="text-slate-400">({t('storefrontW1.reviewsCount', { count: product.reviews_count || 0 })})</span>
+                            {(product.sold_count || 0) > 0 && (
+                              <span className="text-slate-500 font-medium">
+                                · {t('storefrontW1.soldCountLabel', { count: product.sold_count })}
+                              </span>
+                            )}
                           </button>
 
                           {/* Price + Color Swatch Dots Row */}

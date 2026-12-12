@@ -40,6 +40,7 @@ export interface FashionProduct {
   sale_price?: number;
   rating: number;
   reviews_count: number;
+  sold_count?: number;
   fabric_material: string;
   fabric_material_en?: string;
   stretch_type: 'Không co giãn' | 'Co giãn nhẹ (2-3%)' | 'Co giãn tốt (4-way)';
@@ -50,6 +51,7 @@ export interface FashionProduct {
   description_en?: string;
   variants: ProductVariant[];
   is_bestseller?: boolean;
+  created_at?: string;
 }
 
 export interface UserBodyProfile {

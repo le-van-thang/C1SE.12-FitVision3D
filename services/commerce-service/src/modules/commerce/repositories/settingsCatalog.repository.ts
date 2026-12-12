@@ -662,15 +662,26 @@ export const settingsCatalogRepository = {
 
   async listProducts(includeHidden = true) {
     await ensureCommerceTablesAndSeed();
-    const whereClause = includeHidden ? '' : 'WHERE is_hidden = FALSE';
+    const whereClause = includeHidden ? '' : 'WHERE p.is_hidden = FALSE';
     return query(
-      `SELECT id, brand_name, shop_id, COALESCE(is_mall, FALSE) AS is_mall, name, name_en, slug, category, gender_target,
-              price, sale_price, rating::float, reviews_count, fabric_material, fabric_material_en,
-              stretch_type, image_url, secondary_image_url, video_url, description, description_en,
-              is_bestseller, is_hidden, variants, created_at, updated_at
-       FROM products
+      `SELECT p.id, p.brand_name, p.shop_id, COALESCE(p.is_mall, FALSE) AS is_mall, p.name, p.name_en, p.slug, p.category, p.gender_target,
+              p.price, p.sale_price, p.rating::float, p.reviews_count,
+              COALESCE(sales.sold_count, 0)::int AS sold_count,
+              p.fabric_material, p.fabric_material_en,
+              p.stretch_type, p.image_url, p.secondary_image_url, p.video_url, p.description, p.description_en,
+              p.is_bestseller, p.is_hidden, p.variants, p.created_at, p.updated_at
+       FROM products p
+       LEFT JOIN (
+         SELECT el->'product'->>'id' AS product_id,
+                SUM(GREATEST(1, COALESCE((el->>'quantity')::int, 1))) AS sold_count
+         FROM orders o,
+              LATERAL jsonb_array_elements(o.items) AS el
+         WHERE o.status <> 'cancelled'
+           AND (o.payment_status = 'paid' OR o.status = 'completed')
+         GROUP BY el->'product'->>'id'
+       ) sales ON sales.product_id = p.id
        ${whereClause}
-       ORDER BY created_at DESC, id ASC`
+       ORDER BY p.created_at DESC, p.id ASC`
     );
   },
 
