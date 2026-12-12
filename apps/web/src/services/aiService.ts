@@ -61,14 +61,18 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function buildMeasureFormData(params: {
   frontFile: File | Blob;
-  height_cm: number;
-  weight_kg: number;
+  height_cm?: number;
+  weight_kg?: number;
   gender: "male" | "female" | "neutral";
 }): FormData {
   const formData = new FormData();
   formData.append("file", params.frontFile);
-  formData.append("height_cm", String(params.height_cm));
-  formData.append("weight_kg", String(params.weight_kg));
+  if (params.height_cm !== undefined && Number.isFinite(params.height_cm) && params.height_cm > 0) {
+    formData.append("height_cm", String(params.height_cm));
+  }
+  if (params.weight_kg !== undefined && Number.isFinite(params.weight_kg) && params.weight_kg > 0) {
+    formData.append("weight_kg", String(params.weight_kg));
+  }
   formData.append("gender", params.gender);
   return formData;
 }
@@ -98,18 +102,18 @@ function buildGarmentRecommendationBundle(params: {
 
 function normalizeAiWorkerPayload(
   data: any,
-  input: { height_cm: number; weight_kg: number; gender: "male" | "female" | "neutral" }
+  input: { height_cm?: number; weight_kg?: number; gender: "male" | "female" | "neutral" }
 ): AiMeasurementResponse {
   const { height_cm, weight_kg, gender } = input;
   const rawMeas = data.iso_8559_measurements?.so_do_may_mac_cm || data.iso_8559_measurements || {};
-  const chieu_cao = Number(rawMeas.chieu_cao || rawMeas.chieu_cao_cm || height_cm);
+  const chieu_cao = Number(rawMeas.chieu_cao || rawMeas.chieu_cao_cm || height_cm || 172.0);
   const vong_nguc = Number(rawMeas.vong_nguc || rawMeas.vong_nguc_cm || 92.0);
   const vong_eo = Number(rawMeas.vong_eo || rawMeas.vong_eo_cm || 78.0);
   const vong_mong = Number(rawMeas.vong_hong || rawMeas.vong_mong || rawMeas.vong_mong_cm || 94.0);
   const rong_vai = Number(rawMeas.rong_vai || rawMeas.rong_vai_cm || 42.0);
   const dai_tay = Number(rawMeas.dai_tay_ao || rawMeas.dai_tay || rawMeas.dai_tay_cm || 58.0);
   const dai_chan = Number(rawMeas.dai_chan_inseam || rawMeas.dai_chan_inseam_cm || 76.0);
-  const can_nang = Number(rawMeas.can_nang_uoc_tinh_kg || weight_kg);
+  const can_nang = Number(rawMeas.can_nang_uoc_tinh_kg || weight_kg || 70.0);
 
   const limbDefaults = computeLimbGirthsFromHeight(chieu_cao, can_nang, gender);
   const vong_bap_tay = Number(rawMeas.vong_bap_tay || rawMeas.vong_bap_tay_cm || limbDefaults.bicepGirth);
@@ -137,8 +141,8 @@ function normalizeAiWorkerPayload(
     is_live_backend: true,
     subject_metadata: data.subject_metadata || {
       gender,
-      input_height_cm: height_cm,
-      input_weight_kg: weight_kg,
+      input_height_cm: height_cm ?? chieu_cao,
+      input_weight_kg: weight_kg ?? can_nang,
     },
     iso_8559_measurements: {
       chieu_cao_cm: chieu_cao,
@@ -163,14 +167,20 @@ function normalizeAiWorkerPayload(
 const AI_POLL_TIMEOUT_MS = 60_000;
 
 function buildFormulaFallbackMeasurement(
-  params: { height_cm: number; weight_kg: number; gender: "male" | "female" | "neutral" },
+  params: { height_cm?: number; weight_kg?: number; gender: "male" | "female" | "neutral" },
   reason: string
 ): AiMeasurementResponse {
-  const est = anthropometryCalculator.estimateFromBiometrics(params);
+  const resolvedHeight = params.height_cm ?? 172.0;
+  const resolvedWeight = params.weight_kg ?? 70.0;
+  const est = anthropometryCalculator.estimateFromBiometrics({
+    height_cm: resolvedHeight,
+    weight_kg: resolvedWeight,
+    gender: params.gender,
+  });
   const garmentRecs = buildGarmentRecommendationBundle({
     gender: params.gender,
     height_cm: est.height,
-    weight_kg: params.weight_kg,
+    weight_kg: resolvedWeight,
     chest_cm: est.chestGirth,
     waist_cm: est.waistGirth,
     hips_cm: est.hipGirth,
@@ -185,7 +195,7 @@ function buildFormulaFallbackMeasurement(
     subject_metadata: {
       gender: params.gender,
       input_height_cm: est.height,
-      input_weight_kg: params.weight_kg,
+      input_weight_kg: resolvedWeight,
     },
     iso_8559_measurements: {
       chieu_cao_cm: est.height,
@@ -200,7 +210,7 @@ function buildFormulaFallbackMeasurement(
       vong_bap_chan_cm: est.calfGirth,
       vong_co_chan_cm: est.ankleGirth,
       dai_chan_inseam_cm: est.insideLegLength,
-      can_nang_kg: params.weight_kg,
+      can_nang_kg: resolvedWeight,
     },
     garment_size_recommendations: garmentRecs,
     execution_time_seconds: 0.05,
@@ -209,8 +219,8 @@ function buildFormulaFallbackMeasurement(
 
 async function runViaAsyncGatewayQueue(params: {
   frontFile: File | Blob;
-  height_cm: number;
-  weight_kg: number;
+  height_cm?: number;
+  weight_kg?: number;
   gender: "male" | "female" | "neutral";
 }): Promise<AiMeasurementResponse | null> {
   const token = getAccessToken();
@@ -294,8 +304,8 @@ async function resolveActivePlatformConfig() {
 
 async function tryDirectLocalAiEndpoints(params: {
   frontFile: File | Blob;
-  height_cm: number;
-  weight_kg: number;
+  height_cm?: number;
+  weight_kg?: number;
   gender: "male" | "female" | "neutral";
 }): Promise<{ result: AiMeasurementResponse | null; lastError: unknown }> {
   let lastError: unknown = null;
@@ -338,8 +348,8 @@ async function tryDirectLocalAiEndpoints(params: {
  */
 export async function runAiMeasurement(params: {
   frontFile: File | Blob;
-  height_cm: number;
-  weight_kg: number;
+  height_cm?: number;
+  weight_kg?: number;
   gender: "male" | "female" | "neutral";
 }): Promise<AiMeasurementResponse> {
   const activeConfig = await resolveActivePlatformConfig();
