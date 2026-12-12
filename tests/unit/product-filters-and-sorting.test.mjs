@@ -163,4 +163,24 @@ describe('Storefront Product Filters & Ranking (Bestseller, Top-Rated, Most-Revi
     assert.match(viJson, /"highlightTopRated":\s*"Đánh giá cao nhất/);
     assert.match(enJson, /"highlightTopRated":\s*"Top Rated/);
   });
+
+  it('TC-FILTER-06: removes fake seeded reviews_count/ratings and computes real rating & reviews_count live from product_reviews', () => {
+    const bootstrapSrc = read('services/commerce-service/src/modules/commerce/commerce.bootstrap.ts');
+    const catalogRepoSrc = read('services/commerce-service/src/modules/commerce/repositories/settingsCatalog.repository.ts');
+    const shopRepoSrc = read('services/commerce-service/src/modules/commerce/repositories/shop.repository.ts');
+    const storeHomeSrc = read('apps/web/src/features/ecommerce/FashionStoreHome.tsx');
+
+    // No fake seeded review counts (142, 98, 73, 64, 51, 110) in commerce.bootstrap.ts
+    assert.doesNotMatch(bootstrapSrc, /reviews_count:\s*(142|98|73|64|51|110)/);
+    assert.match(bootstrapSrc, /LEFT JOIN product_reviews pr ON pr\.product_id = p2\.id/);
+
+    // Live SQL aggregation in listProducts and public storefront
+    assert.match(catalogRepoSrc, /COALESCE\(rev\.avg_rating, 0\)::float AS rating/);
+    assert.match(catalogRepoSrc, /COALESCE\(rev\.reviews_count, 0\)::int AS reviews_count/);
+    assert.match(shopRepoSrc, /COALESCE\(rev\.avg_rating, 0\)::float AS rating/);
+
+    // Frontend never fakes 5.0 when reviews_count === 0
+    assert.doesNotMatch(storeHomeSrc, /\(product\.rating \|\| 5\)\.toFixed\(1\)/);
+    assert.match(storeHomeSrc, /Chưa có đánh giá/);
+  });
 });

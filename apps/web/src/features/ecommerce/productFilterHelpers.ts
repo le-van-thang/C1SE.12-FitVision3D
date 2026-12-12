@@ -28,7 +28,7 @@ export function matchesHighlightFilter(
 ): boolean {
   if (highlight === 'all') return true;
   if (highlight === 'bestseller') {
-    return Number(product.sold_count || 0) > 0 || Boolean(product.is_bestseller);
+    return Number(product.sold_count || 0) > 0;
   }
   if (highlight === 'top-rated') {
     return Number(product.reviews_count || 0) > 0 && Number(product.rating || 0) >= 4.0;

@@ -108,8 +108,8 @@ const SEED_PRODUCTS = [
     gender_target: 'male',
     price: 680000,
     sale_price: 590000,
-    rating: 4.9,
-    reviews_count: 142,
+    rating: 0,
+    reviews_count: 0,
     fabric_material: '100% Giza Cotton Ai Cập (Sợi chải kỹ 80/2)',
     fabric_material_en: '100% Egyptian Giza Cotton (80/2 Combed Yarn)',
     stretch_type: 'Không co giãn',
@@ -137,8 +137,8 @@ const SEED_PRODUCTS = [
     gender_target: 'male',
     price: 520000,
     sale_price: null,
-    rating: 4.8,
-    reviews_count: 98,
+    rating: 0,
+    reviews_count: 0,
     fabric_material: '85% Cotton chải kỹ + 15% Lụa Tự Nhiên',
     fabric_material_en: '85% Combed Cotton + 15% Natural Silk',
     stretch_type: 'Co giãn nhẹ (2-3%)',
@@ -166,8 +166,8 @@ const SEED_PRODUCTS = [
     gender_target: 'male',
     price: 850000,
     sale_price: 765000,
-    rating: 5.0,
-    reviews_count: 73,
+    rating: 0,
+    reviews_count: 0,
     fabric_material: 'Wool Blend Cao Cấp (70% Wool Úc + 30% Spun Poly)',
     fabric_material_en: 'Premium Australian Wool Blend (70% Wool + 30% Spun Poly)',
     stretch_type: 'Co giãn nhẹ (2-3%)',
@@ -195,8 +195,8 @@ const SEED_PRODUCTS = [
     gender_target: 'female',
     price: 1250000,
     sale_price: null,
-    rating: 4.9,
-    reviews_count: 64,
+    rating: 0,
+    reviews_count: 0,
     fabric_material: '100% Lụa Tằm Dâu Mulberry Satin 19 Momme',
     fabric_material_en: '100% Mulberry Silk Satin 19 Momme',
     stretch_type: 'Không co giãn',
@@ -224,8 +224,8 @@ const SEED_PRODUCTS = [
     gender_target: 'unisex',
     price: 1850000,
     sale_price: 1650000,
-    rating: 4.95,
-    reviews_count: 51,
+    rating: 0,
+    reviews_count: 0,
     fabric_material: '100% Linen Thuần Pháp (Normandy Flax 240gsm)',
     fabric_material_en: '100% French Normandy Flax Linen (240gsm)',
     stretch_type: 'Không co giãn',
@@ -253,8 +253,8 @@ const SEED_PRODUCTS = [
     gender_target: 'male',
     price: 590000,
     sale_price: null,
-    rating: 4.75,
-    reviews_count: 110,
+    rating: 0,
+    reviews_count: 0,
     fabric_material: '97% Cotton chéo Twill + 3% Elastane',
     fabric_material_en: '97% Cotton Twill + 3% Elastane Comfort Stretch',
     stretch_type: 'Co giãn tốt (4-way)',
@@ -762,6 +762,26 @@ export async function ensureCommerceTablesAndSeed(): Promise<void> {
           [v.code, v.discount_type, v.discount_value, v.title_vi, v.title_en, v.sub_vi, v.sub_en, v.is_active, v.show_on_storefront]
         );
       }
+
+      // Always reconcile cached products.rating & products.reviews_count with real rows in product_reviews
+      await query(
+        `UPDATE products p
+         SET rating = COALESCE(r.avg_rating, 0),
+             reviews_count = COALESCE(r.cnt, 0)
+         FROM (
+           SELECT p2.id,
+                  ROUND(AVG(pr.rating)::numeric, 2) AS avg_rating,
+                  COUNT(pr.id)::int AS cnt
+           FROM products p2
+           LEFT JOIN product_reviews pr ON pr.product_id = p2.id
+           GROUP BY p2.id
+         ) r
+         WHERE p.id = r.id
+           AND (
+             p.reviews_count IS DISTINCT FROM COALESCE(r.cnt, 0)
+             OR p.rating::float IS DISTINCT FROM COALESCE(r.avg_rating::float, 0)
+           )`
+      ).catch(() => undefined);
 
       console.log('✅ PostgreSQL Commerce & Membership schema bootstrapped & seeded.');
     } catch (err: any) {

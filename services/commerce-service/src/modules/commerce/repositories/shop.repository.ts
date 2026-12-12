@@ -124,14 +124,22 @@ export const shopRepository = {
     const shop = shops[0];
     if (!shop) {
       const seedProds = await query(
-        `SELECT id, brand_name, shop_id, COALESCE(is_mall, FALSE) AS is_mall, name, name_en, slug, category, gender_target,
-                price, sale_price, rating::float, reviews_count, fabric_material, fabric_material_en,
-                stretch_type, image_url, secondary_image_url, video_url, description, description_en,
-                is_bestseller, is_hidden, variants, created_at, updated_at
-         FROM products
-         WHERE (LOWER(brand_name) = LOWER($1) OR LOWER(REPLACE(brand_name, ' ', '-')) = LOWER($1))
-           AND is_hidden = FALSE
-         ORDER BY created_at DESC`,
+        `SELECT p.id, p.brand_name, p.shop_id, COALESCE(p.is_mall, FALSE) AS is_mall, p.name, p.name_en, p.slug, p.category, p.gender_target,
+                p.price, p.sale_price,
+                COALESCE(rev.avg_rating, 0)::float AS rating,
+                COALESCE(rev.reviews_count, 0)::int AS reviews_count,
+                p.fabric_material, p.fabric_material_en,
+                p.stretch_type, p.image_url, p.secondary_image_url, p.video_url, p.description, p.description_en,
+                p.is_bestseller, p.is_hidden, p.variants, p.created_at, p.updated_at
+         FROM products p
+         LEFT JOIN (
+           SELECT product_id, ROUND(AVG(rating)::numeric, 2)::float AS avg_rating, COUNT(*)::int AS reviews_count
+           FROM product_reviews
+           GROUP BY product_id
+         ) rev ON rev.product_id = p.id
+         WHERE (LOWER(p.brand_name) = LOWER($1) OR LOWER(REPLACE(p.brand_name, ' ', '-')) = LOWER($1))
+           AND p.is_hidden = FALSE
+         ORDER BY p.created_at DESC`,
         [target]
       );
       if (seedProds.length === 0) return null;
@@ -156,13 +164,21 @@ export const shopRepository = {
     const [reputation, products, reviews] = await Promise.all([
       shopRepository.computeShopReputation(shop.id, shop.shop_name, Boolean(shop.is_mall)),
       query(
-        `SELECT id, brand_name, shop_id, COALESCE(is_mall, FALSE) AS is_mall, name, name_en, slug, category, gender_target,
-                price, sale_price, rating::float, reviews_count, fabric_material, fabric_material_en,
-                stretch_type, image_url, secondary_image_url, video_url, description, description_en,
-                is_bestseller, is_hidden, variants, created_at, updated_at
-         FROM products
-         WHERE (shop_id = $1 OR LOWER(brand_name) = LOWER($2)) AND is_hidden = FALSE
-         ORDER BY created_at DESC`,
+        `SELECT p.id, p.brand_name, p.shop_id, COALESCE(p.is_mall, FALSE) AS is_mall, p.name, p.name_en, p.slug, p.category, p.gender_target,
+                p.price, p.sale_price,
+                COALESCE(rev.avg_rating, 0)::float AS rating,
+                COALESCE(rev.reviews_count, 0)::int AS reviews_count,
+                p.fabric_material, p.fabric_material_en,
+                p.stretch_type, p.image_url, p.secondary_image_url, p.video_url, p.description, p.description_en,
+                p.is_bestseller, p.is_hidden, p.variants, p.created_at, p.updated_at
+         FROM products p
+         LEFT JOIN (
+           SELECT product_id, ROUND(AVG(rating)::numeric, 2)::float AS avg_rating, COUNT(*)::int AS reviews_count
+           FROM product_reviews
+           GROUP BY product_id
+         ) rev ON rev.product_id = p.id
+         WHERE (p.shop_id = $1 OR LOWER(p.brand_name) = LOWER($2)) AND p.is_hidden = FALSE
+         ORDER BY p.created_at DESC`,
         [shop.id, shop.shop_name]
       ),
       query(
