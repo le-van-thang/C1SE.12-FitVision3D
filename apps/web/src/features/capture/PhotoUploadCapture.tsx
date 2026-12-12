@@ -24,8 +24,8 @@ import {
 export interface PhotoUploadCaptureProps {
   onScan: (params: {
     frontFile: File | Blob;
-    height_cm: number;
-    weight_kg: number;
+    height_cm?: number;
+    weight_kg?: number;
     gender: "male" | "female" | "neutral";
   }) => void;
   isProcessing: boolean;
@@ -147,20 +147,30 @@ export const PhotoUploadCapture: React.FC<PhotoUploadCaptureProps> = ({
   const handleStartScan = () => {
     if (!frontImage) return;
     setValidationError(null);
-    let finalHeight = parseFloat(height) || initialHeight || 172;
-    if (finalHeight > 0 && finalHeight < 3.0) {
-      finalHeight = Math.round(finalHeight * 100 * 10) / 10;
-      setHeight(String(finalHeight));
+    let finalHeight: number | undefined = height.trim() ? parseFloat(height) : initialHeight;
+    if (finalHeight !== undefined) {
+      if (!Number.isFinite(finalHeight) || finalHeight <= 0) {
+        setValidationError(t('cameraW3.heightRangeError'));
+        return;
+      }
+      if (finalHeight > 0 && finalHeight < 3.0) {
+        finalHeight = Math.round(finalHeight * 100 * 10) / 10;
+        setHeight(String(finalHeight));
+      }
+      if (finalHeight < 100 || finalHeight > 250) {
+        setValidationError(t('cameraW3.heightRangeError'));
+        return;
+      }
     }
-    const finalWeight = parseFloat(weight) || initialWeight || 70;
-    if (finalHeight < 100 || finalHeight > 250) {
-      setValidationError(t('cameraW3.heightRangeError'));
-      return;
+
+    const finalWeight: number | undefined = weight.trim() ? parseFloat(weight) : initialWeight;
+    if (finalWeight !== undefined) {
+      if (!Number.isFinite(finalWeight) || finalWeight < 30 || finalWeight > 250) {
+        setValidationError(t('cameraW3.weightRangeError'));
+        return;
+      }
     }
-    if (finalWeight < 30 || finalWeight > 250) {
-      setValidationError(t('cameraW3.weightRangeError'));
-      return;
-    }
+
     onScan({
       frontFile: frontImage.file,
       height_cm: finalHeight,

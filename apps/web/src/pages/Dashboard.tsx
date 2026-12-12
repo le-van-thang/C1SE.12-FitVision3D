@@ -125,8 +125,8 @@ export const Dashboard: React.FC = () => {
   const handleScan = useCallback(
     async (params: {
       frontFile: File | Blob;
-      height_cm: number;
-      weight_kg: number;
+      height_cm?: number;
+      weight_kg?: number;
       gender: "male" | "female" | "neutral";
     }) => {
       if (!isAuthenticated || !currentUser?.id) {
@@ -134,19 +134,38 @@ export const Dashboard: React.FC = () => {
         return;
       }
 
-      // Normalize meters (e.g. 1.72 -> 172) and validate BEFORE sending to AI service
-      let normalizedHeight = Number(params.height_cm) || 172;
-      if (normalizedHeight > 0 && normalizedHeight < 3.0) {
-        normalizedHeight = Math.round(normalizedHeight * 100.0 * 10) / 10;
+      // Normalize meters (e.g. 1.72 -> 172) and validate ONLY when user provided height/weight
+      let normalizedHeight: number | undefined =
+        params.height_cm !== undefined && params.height_cm !== null
+          ? Number(params.height_cm)
+          : undefined;
+      if (normalizedHeight !== undefined) {
+        if (normalizedHeight > 0 && normalizedHeight < 3.0) {
+          normalizedHeight = Math.round(normalizedHeight * 100.0 * 10) / 10;
+        }
+        if (!Number.isFinite(normalizedHeight) || normalizedHeight < 100 || normalizedHeight > 250) {
+          showGlobalToast({
+            type: "error",
+            title: t("studioW3.invalidBioTitle"),
+            message: t("studioW3.invalidBioMsg"),
+          });
+          return;
+        }
       }
-      const normalizedWeight = Number(params.weight_kg) || 70;
-      if (normalizedHeight < 100 || normalizedHeight > 250 || normalizedWeight < 30 || normalizedWeight > 250) {
-        showGlobalToast({
-          type: "error",
-          title: t("studioW3.invalidBioTitle"),
-          message: t("studioW3.invalidBioMsg"),
-        });
-        return;
+
+      const normalizedWeight: number | undefined =
+        params.weight_kg !== undefined && params.weight_kg !== null
+          ? Number(params.weight_kg)
+          : undefined;
+      if (normalizedWeight !== undefined) {
+        if (!Number.isFinite(normalizedWeight) || normalizedWeight < 30 || normalizedWeight > 250) {
+          showGlobalToast({
+            type: "error",
+            title: t("studioW3.invalidBioTitle"),
+            message: t("studioW3.invalidBioMsg"),
+          });
+          return;
+        }
       }
 
       const normalizedParams = {
@@ -163,8 +182,8 @@ export const Dashboard: React.FC = () => {
         const elapsed = (performance.now() - t0) / 1000;
 
         const meas = res.iso_8559_measurements;
-        const h = normalizedHeight;
-        const w = normalizedWeight;
+        const h = normalizedHeight ?? meas.chieu_cao_cm;
+        const w = normalizedWeight ?? meas.can_nang_kg ?? 70;
         const calcBmi = bmi(w, h);
 
         // Anthropometric scaling for 3D Mannequin

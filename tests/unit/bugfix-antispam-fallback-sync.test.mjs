@@ -269,5 +269,19 @@ describe('Profile UX Consolidation & Shopee-Style Checkout Address Sync', () => 
       assert.ok(src.includes('isRateLimitTestBypass'), `${relPath} must use isRateLimitTestBypass`);
     }
   });
+
+  it('TC-BF-09: PhotoUploadCapture, Dashboard, and aiService omit height_cm/weight_kg when left blank instead of injecting 172/70', () => {
+    const captureSrc = readRel('apps/web/src/features/capture/PhotoUploadCapture.tsx');
+    const dashSrc = readRel('apps/web/src/pages/Dashboard.tsx');
+    const aiServiceSrc = readRel('apps/web/src/services/aiService.ts');
+
+    assert.ok(!captureSrc.includes('|| initialHeight || 172'));
+    assert.ok(!captureSrc.includes('|| initialWeight || 70'));
+    assert.ok(!dashSrc.includes('Number(params.height_cm) || 172'));
+    assert.ok(!dashSrc.includes('Number(params.weight_kg) || 70'));
+    assert.ok(dashSrc.includes('normalizedHeight ?? meas.chieu_cao_cm'));
+    assert.ok(aiServiceSrc.includes('if (params.height_cm !== undefined && Number.isFinite(params.height_cm) && params.height_cm > 0)'));
+    assert.ok(aiServiceSrc.includes('if (params.weight_kg !== undefined && Number.isFinite(params.weight_kg) && params.weight_kg > 0)'));
+  });
 });
 
