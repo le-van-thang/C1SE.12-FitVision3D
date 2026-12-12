@@ -7,6 +7,7 @@ import {
   VerifyEmailDto,
   ResendVerificationDto,
   ForgotPasswordDto,
+  VerifyResetOtpDto,
   ResetPasswordDto,
   GoogleAuthDto,
   ChangePasswordDto,
@@ -177,7 +178,8 @@ export const authController = {
     try {
       const userId = req.user!.sub;
       const validatedData = ChangePasswordDto.parse(req.body);
-      const result = await authService.changePassword(userId, validatedData);
+      const currentRefreshToken = req.cookies?.refreshToken as string | undefined;
+      const result = await authService.changePassword(userId, validatedData, currentRefreshToken);
       sendSuccess(res, result, 200);
     } catch (error) {
       next(error);
@@ -211,6 +213,19 @@ export const authController = {
     try {
       const validatedData = ForgotPasswordDto.parse(req.body);
       const result = await authService.forgotPassword(validatedData.email);
+      sendSuccess(res, result, 200);
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  /**
+   * POST /api/v1/auth/verify-reset-otp
+   */
+  async verifyResetOtp(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const validatedData = VerifyResetOtpDto.parse(req.body);
+      const result = await authService.verifyResetOtp(validatedData);
       sendSuccess(res, result, 200);
     } catch (error) {
       next(error);
@@ -289,6 +304,42 @@ export const authController = {
         maxAge: 0,
       });
       sendSuccess(res, result, 200);
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  /**
+   * GET /api/v1/auth/admin/security-settings
+   */
+  async getAdminSecuritySettings(_req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const settings = await authService.getAdminSecuritySettings();
+      sendSuccess(res, settings, 200);
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  /**
+   * PUT /api/v1/auth/admin/security-settings
+   */
+  async updateAdminSecuritySettings(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const adminUserId = req.user!.sub;
+      const b = req.body || {};
+      const updated = await authService.updateAdminSecuritySettings(
+        adminUserId,
+        {
+          admin2faEnabled: typeof b.admin2faEnabled === 'boolean' ? b.admin2faEnabled : undefined,
+          maxFailedLoginAttempts:
+            b.maxFailedLoginAttempts !== undefined ? Number(b.maxFailedLoginAttempts) : undefined,
+          lockoutDurationMinutes:
+            b.lockoutDurationMinutes !== undefined ? Number(b.lockoutDurationMinutes) : undefined,
+        },
+        req.ip
+      );
+      sendSuccess(res, updated, 200);
     } catch (error) {
       next(error);
     }

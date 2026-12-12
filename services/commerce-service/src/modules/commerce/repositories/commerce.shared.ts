@@ -35,10 +35,16 @@ export const OFFER_COST_MAP: Record<string, number> = {
   FITVIP150: 240,
 };
 
-export function computeTierFromSpend(totalSpend: number): MembershipTierId {
-  if (totalSpend >= 15_000_000) return 'vip';
-  if (totalSpend >= 5_000_000) return 'gold';
-  if (totalSpend >= 2_000_000) return 'silver';
+export function computeTierFromSpend(
+  totalSpend: number,
+  thresholds?: { silver?: number; gold?: number; vip?: number }
+): MembershipTierId {
+  const silverMin = Math.max(0, Number(thresholds?.silver ?? 2_000_000));
+  const goldMin = Math.max(silverMin, Number(thresholds?.gold ?? 5_000_000));
+  const vipMin = Math.max(goldMin, Number(thresholds?.vip ?? 15_000_000));
+  if (totalSpend >= vipMin) return 'vip';
+  if (totalSpend >= goldMin) return 'gold';
+  if (totalSpend >= silverMin) return 'silver';
   return 'member';
 }
 

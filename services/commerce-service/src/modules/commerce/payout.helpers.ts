@@ -172,30 +172,47 @@ export function computeSubOrderShippingFee(
   subtotalVnd: number,
   tierId?: string | null,
   appliedCouponCode?: string | null,
-  isCouponEligibleSubOrder = true
+  isCouponEligibleSubOrder = true,
+  policy?: { standardShippingFeeVnd?: number; freeshipThresholdVnd?: number }
 ): number {
   const safeSubtotal = Math.max(0, Math.round(Number(subtotalVnd) || 0));
   const cleanTier = String(tierId || '').trim().toLowerCase();
   const cleanCoupon = String(appliedCouponCode || '').trim().toUpperCase();
+  const threshold =
+    policy?.freeshipThresholdVnd !== undefined && Number.isFinite(Number(policy.freeshipThresholdVnd))
+      ? Math.max(0, Math.round(Number(policy.freeshipThresholdVnd)))
+      : FREESHIP_THRESHOLD_VND;
+  const standardFee =
+    policy?.standardShippingFeeVnd !== undefined && Number.isFinite(Number(policy.standardShippingFeeVnd))
+      ? Math.max(0, Math.round(Number(policy.standardShippingFeeVnd)))
+      : STANDARD_SHIPPING_FEE_VND;
   const isFreeShipping =
-    safeSubtotal >= FREESHIP_THRESHOLD_VND ||
+    safeSubtotal >= threshold ||
     cleanTier === 'gold' ||
     cleanTier === 'vip' ||
     (isCouponEligibleSubOrder && cleanCoupon === 'FREESHIP3D');
-  return isFreeShipping ? 0 : STANDARD_SHIPPING_FEE_VND;
+  return isFreeShipping ? 0 : standardFee;
 }
 
 export function calculateCouponDiscount(
   subtotalVnd: number,
   discountType: string,
-  discountValue: number
+  discountValue: number,
+  maxDiscountAmount?: number | null
 ): number {
   const safeSub = Math.max(0, Math.round(Number(subtotalVnd) || 0));
   const safeVal = Math.max(0, Number(discountValue) || 0);
+  let rawDiscount: number;
   if (discountType === 'percent') {
-    return Math.min(safeSub, Math.round((safeSub * Math.min(100, safeVal)) / 100));
+    rawDiscount = Math.min(safeSub, Math.round((safeSub * Math.min(100, safeVal)) / 100));
+  } else {
+    rawDiscount = Math.min(safeSub, Math.round(safeVal));
   }
-  return Math.min(safeSub, Math.round(safeVal));
+  const safeMax =
+    maxDiscountAmount !== undefined && maxDiscountAmount !== null && Number(maxDiscountAmount) > 0
+      ? Math.round(Number(maxDiscountAmount))
+      : null;
+  return safeMax !== null ? Math.min(rawDiscount, safeMax) : rawDiscount;
 }
 
 export function extractPayPalErrorReason(errors: any): string | null {
@@ -231,4 +248,69 @@ export function extractPayPalCaptureIdFromWebhookEvent(eventType: string, resour
     }
   }
   return null;
+}
+
+export const MIN_USD_VND_RATE = 15_000;
+export const MAX_USD_VND_RATE = 40_000;
+
+export interface LiveExchangeRateResult {
+  rateVnd: number;
+  source: string;
+  fetchedAt: string;
+  isFallback: boolean;
+}
+
+/**
+ * Safely parses a live USD -> VND exchange rate from an external JSON payload
+ * (e.g. open.er-api.com `{ rates: { VND: 25480.5 } }`) with strict sanity bounds.
+ */
+export function parseLiveUsdVndRate(
+  payload: any,
+  fallbackRate = DEFAULT_PAYPAL_VND_RATE
+): { rateVnd: number; isFallback: boolean } {
+  const safeFallback =
+    Number.isFinite(fallbackRate) && fallbackRate >= MIN_USD_VND_RATE && fallbackRate <= MAX_USD_VND_RATE
+      ? Math.round(fallbackRate)
+      : DEFAULT_PAYPAL_VND_RATE;
+
+  const rawRate = Number(payload?.rates?.VND ?? payload?.conversion_rates?.VND);
+  if (!Number.isFinite(rawRate) || rawRate < MIN_USD_VND_RATE || rawRate > MAX_USD_VND_RATE) {
+    return { rateVnd: safeFallback, isFallback: true };
+  }
+  return { rateVnd: Math.round(rawRate), isFallback: false };
+}
+
+export async function fetchLiveUsdVndRate(
+  fallbackRate = DEFAULT_PAYPAL_VND_RATE
+): Promise<LiveExchangeRateResult> {
+  const fetchedAt = new Date().toISOString();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const res = await fetch('https://open.er-api.com/v6/latest/USD', {
+      signal: controller.signal,
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) {
+      throw new Error(`FX HTTP ${res.status}`);
+    }
+    const json = await res.json();
+    const parsed = parseLiveUsdVndRate(json, fallbackRate);
+    return {
+      rateVnd: parsed.rateVnd,
+      source: parsed.isFallback ? 'platform_settings_fallback' : 'open.er-api.com',
+      fetchedAt,
+      isFallback: parsed.isFallback,
+    };
+  } catch {
+    const parsed = parseLiveUsdVndRate(null, fallbackRate);
+    return {
+      rateVnd: parsed.rateVnd,
+      source: 'platform_settings_fallback',
+      fetchedAt,
+      isFallback: true,
+    };
+  } finally {
+    clearTimeout(timer);
+  }
 }

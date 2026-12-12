@@ -28,6 +28,8 @@ function optionalAuth(req: any, _res: any, next: any) {
 
 // Public Storefront Bootstrap & Brand Storefronts (Settings + Vouchers + Pre-seeded Products + Shop Ratings)
 commerceRouter.get('/bootstrap', commerceController.getBootstrap);
+commerceRouter.get('/vouchers', commerceController.listPublicVouchers);
+commerceRouter.post('/vouchers/validate', optionalAuth, commerceController.validateVoucher);
 commerceRouter.get('/stores', commerceController.listPublicStores);
 commerceRouter.get('/stores/:slug', commerceController.getPublicStorefront);
 
@@ -53,6 +55,10 @@ commerceRouter.patch(
   shopWriteRateLimiter,
   commerceController.updateOrderStatus
 );
+commerceRouter.post('/orders/:id/confirm-delivery', requireAuth, commerceController.confirmOrderDelivery);
+commerceRouter.post('/orders/:id/request-return', requireAuth, commerceController.requestOrderReturn);
+commerceRouter.post('/orders/:id/review-return', requireAuth, requireRole('SHOP_OWNER'), requireApprovedShop, commerceController.reviewOrderReturn);
+commerceRouter.post('/orders/:id/admin-refund', requireAuth, requireRole('ADMIN'), commerceController.adminRefundOrder);
 commerceRouter.patch('/orders/:id/pay', requireAuth, requireRole('ADMIN'), commerceController.markOrderPaid);
 
 // Real PostgreSQL Membership Endpoints (Authenticated user)
@@ -60,10 +66,15 @@ commerceRouter.get('/membership', requireAuth, commerceController.getMembership)
 commerceRouter.post('/membership/check-in', requireAuth, membershipRateLimiter, commerceController.checkInMembership);
 commerceRouter.post('/membership/redeem', requireAuth, membershipRateLimiter, commerceController.redeemMembershipVoucher);
 
-// Admin CMS, Catalog & Escrow Payout Endpoints
+// Admin CMS, Catalog, System Settings & Escrow Payout Endpoints
 commerceRouter.put('/admin/settings', requireAuth, requireRole('ADMIN'), commerceController.saveSettings);
+commerceRouter.get('/admin/system-settings', requireAuth, requireRole('ADMIN'), commerceController.getSystemSettings);
+commerceRouter.put('/admin/system-settings', requireAuth, requireRole('ADMIN'), commerceController.saveSystemSettings);
+commerceRouter.get('/admin/exchange-rate/live', requireAuth, requireRole('ADMIN'), commerceController.getLiveExchangeRate);
 commerceRouter.post('/admin/vouchers', requireAuth, requireRole('ADMIN'), commerceController.createVoucher);
 commerceRouter.patch('/admin/vouchers/:code', requireAuth, requireRole('ADMIN'), commerceController.updateVoucher);
+commerceRouter.post('/admin/vouchers/:code/approve', requireAuth, requireRole('ADMIN'), commerceController.approveVoucher);
+commerceRouter.post('/admin/vouchers/:code/reject', requireAuth, requireRole('ADMIN'), commerceController.rejectVoucher);
 commerceRouter.delete('/admin/vouchers/:code', requireAuth, requireRole('ADMIN'), commerceController.deleteVoucher);
 commerceRouter.patch('/admin/products/:id', requireAuth, requireRole('ADMIN'), commerceController.moderateProduct);
 commerceRouter.get('/admin/payouts', requireAuth, requireRole('ADMIN'), commerceController.getAdminPayouts);
@@ -77,6 +88,10 @@ commerceRouter.put('/shop/paypal-account', requireAuth, requireRole('SHOP_OWNER'
 commerceRouter.post('/shop/bank-account/request-otp', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), requireApprovedShop, registerRateLimiter, commerceController.requestShopBankOtp);
 commerceRouter.patch('/shop/profile', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), requireApprovedShop, shopWriteRateLimiter, commerceController.updateShopProfile);
 commerceRouter.post('/shop/suggest-description', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), requireApprovedShop, shopWriteRateLimiter, commerceController.suggestProductDescription);
+commerceRouter.get('/shop/vouchers', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), requireApprovedShop, commerceController.listShopVouchers);
+commerceRouter.post('/shop/vouchers', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), requireApprovedShop, shopWriteRateLimiter, commerceController.createShopVoucher);
+commerceRouter.patch('/shop/vouchers/:code', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), requireApprovedShop, shopWriteRateLimiter, commerceController.updateShopVoucher);
+commerceRouter.delete('/shop/vouchers/:code', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), requireApprovedShop, shopWriteRateLimiter, commerceController.deleteShopVoucher);
 commerceRouter.post('/shop/products', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), requireApprovedShop, shopWriteRateLimiter, commerceController.createShopProduct);
 commerceRouter.patch('/shop/products/:id', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), requireApprovedShop, shopWriteRateLimiter, commerceController.updateShopProduct);
 commerceRouter.delete('/shop/products/:id', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), requireApprovedShop, shopWriteRateLimiter, commerceController.deleteShopProduct);

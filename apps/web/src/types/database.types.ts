@@ -132,19 +132,6 @@ export interface Recommendation {
 }
 
 // ----------------------------------------------------------
-// TABLE: tailor_dossiers
-// ----------------------------------------------------------
-export interface TailorDossier {
-  id: string;                   // uuid pk
-  measurement_id: string;       // uuid NOT NULL -> measurements.id
-  tailor_id: string;            // uuid NOT NULL -> profiles.id
-  access_token: string;         // varchar(64) UNIQUE NOT NULL
-  token_expires_at: string;     // timestamptz NOT NULL
-  pdf_export_url: string | null; // text
-  created_at: string;           // timestamptz NOT NULL
-}
-
-// ----------------------------------------------------------
 // TABLE: system_audit_logs
 // ----------------------------------------------------------
 export interface SystemAuditLog {
@@ -202,11 +189,6 @@ export interface Database {
         Row: Recommendation;
         Insert: Omit<Recommendation, 'id' | 'created_at'>;
         Update: Partial<Recommendation>;
-      };
-      tailor_dossiers: {
-        Row: TailorDossier;
-        Insert: Omit<TailorDossier, 'id' | 'created_at'>;
-        Update: Partial<TailorDossier>;
       };
       system_audit_logs: {
         Row: SystemAuditLog;

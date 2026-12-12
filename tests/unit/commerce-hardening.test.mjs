@@ -26,7 +26,7 @@ describe('E-Commerce Hardening — Cart Persistence, Voucher Math & RBAC Securit
     assert.match(checkoutSrc, /availableVouchers/);
     assert.match(checkoutSrc, /applyVoucherByCode/);
     assert.match(checkoutSrc, /handleClearCoupon/);
-    assert.match(checkoutSrc, /Math\.min\((?:subtotal|discountBase),\s*Math\.round/);
+    assert.match(checkoutSrc, /commerceApi\.validateVoucher\(/);
   });
 
   it('TC-COM-03: CustomerProfileModal contains zero hardcoded fallback PII values in setFormData', () => {

@@ -11,6 +11,7 @@
     "start": "node dist/server.js"
   },
   "dependencies": {
+    "@fitvision3d/service-kit": "*",
     "@fitvision3d/shared-contracts": "*",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",

@@ -450,8 +450,8 @@ export const authRepository = {
     const existing = await this.findUserByEmail(cleanEmail);
     if (existing) {
       if (existing.status === 'PENDING_VERIFY') {
-        existing.status = 'ACTIVE';
-        saveStore();
+        const activated = await this.activateUser(cleanEmail);
+        return activated || existing;
       }
       return existing;
     }
@@ -564,6 +564,28 @@ export const authRepository = {
     return count;
   },
 
+  async revokeAllUserTokensExcept(userId: string, exceptTokenHash?: string): Promise<number> {
+    if (!exceptTokenHash) {
+      return this.revokeAllUserTokens(userId);
+    }
+    if (await isDbAvailable()) {
+      const rows = await query<{ id: string }>(
+        'UPDATE refresh_tokens SET is_revoked = TRUE WHERE user_id = $1 AND is_revoked = FALSE AND token_hash <> $2 RETURNING id',
+        [userId, exceptTokenHash]
+      );
+      return rows.length;
+    }
+    let count = 0;
+    for (const t of memTokens.values()) {
+      if (t.user_id === userId && !t.is_revoked && t.token_hash !== exceptTokenHash) {
+        t.is_revoked = true;
+        count += 1;
+      }
+    }
+    saveStore();
+    return count;
+  },
+
   async lockUserStatus(userId: string): Promise<boolean> {
     const now = new Date();
     if (await isDbAvailable()) {
@@ -621,6 +643,92 @@ export const authRepository = {
     } catch (err) {
       console.warn('[auth audit] could not write audit log:', err);
     }
+  },
+
+  async getSecuritySettings(): Promise<{
+    admin2faEnabled: boolean;
+    maxFailedLoginAttempts: number;
+    lockoutDurationMinutes: number;
+    updatedAt: string | null;
+  }> {
+    const defaults = {
+      admin2faEnabled: false,
+      maxFailedLoginAttempts: 5,
+      lockoutDurationMinutes: 15,
+      updatedAt: null,
+    };
+    if (!(await isDbAvailable())) return defaults;
+    try {
+      const rows = await query<{
+        admin_2fa_enabled: boolean;
+        max_failed_login_attempts: number;
+        lockout_duration_minutes: number;
+        updated_at: Date;
+      }>(
+        `SELECT admin_2fa_enabled, max_failed_login_attempts, lockout_duration_minutes, updated_at
+         FROM auth_security_settings
+         WHERE id = 'default'
+         LIMIT 1`
+      );
+      const r = rows[0];
+      if (!r) return defaults;
+      return {
+        admin2faEnabled: Boolean(r.admin_2fa_enabled),
+        maxFailedLoginAttempts: Math.max(3, Math.min(20, Number(r.max_failed_login_attempts) || 5)),
+        lockoutDurationMinutes: Math.max(5, Math.min(120, Number(r.lockout_duration_minutes) || 15)),
+        updatedAt: r.updated_at ? new Date(r.updated_at).toISOString() : null,
+      };
+    } catch {
+      return defaults;
+    }
+  },
+
+  async updateSecuritySettings(input: {
+    admin2faEnabled: boolean;
+    maxFailedLoginAttempts: number;
+    lockoutDurationMinutes: number;
+  }): Promise<{
+    admin2faEnabled: boolean;
+    maxFailedLoginAttempts: number;
+    lockoutDurationMinutes: number;
+    updatedAt: string;
+  }> {
+    const safeMaxAttempts = Math.max(3, Math.min(20, Math.round(Number(input.maxFailedLoginAttempts) || 5)));
+    const safeLockoutMins = Math.max(5, Math.min(120, Math.round(Number(input.lockoutDurationMinutes) || 15)));
+    const safe2fa = Boolean(input.admin2faEnabled);
+
+    if (!(await isDbAvailable())) {
+      return {
+        admin2faEnabled: safe2fa,
+        maxFailedLoginAttempts: safeMaxAttempts,
+        lockoutDurationMinutes: safeLockoutMins,
+        updatedAt: new Date().toISOString(),
+      };
+    }
+
+    const rows = await query<{
+      admin_2fa_enabled: boolean;
+      max_failed_login_attempts: number;
+      lockout_duration_minutes: number;
+      updated_at: Date;
+    }>(
+      `INSERT INTO auth_security_settings (id, admin_2fa_enabled, max_failed_login_attempts, lockout_duration_minutes, updated_at)
+       VALUES ('default', $1, $2, $3, NOW())
+       ON CONFLICT (id) DO UPDATE SET
+         admin_2fa_enabled = EXCLUDED.admin_2fa_enabled,
+         max_failed_login_attempts = EXCLUDED.max_failed_login_attempts,
+         lockout_duration_minutes = EXCLUDED.lockout_duration_minutes,
+         updated_at = NOW()
+       RETURNING admin_2fa_enabled, max_failed_login_attempts, lockout_duration_minutes, updated_at`,
+      [safe2fa, safeMaxAttempts, safeLockoutMins]
+    );
+    const r = rows[0];
+    return {
+      admin2faEnabled: Boolean(r.admin_2fa_enabled),
+      maxFailedLoginAttempts: Number(r.max_failed_login_attempts),
+      lockoutDurationMinutes: Number(r.lockout_duration_minutes),
+      updatedAt: new Date(r.updated_at).toISOString(),
+    };
   },
 };
 

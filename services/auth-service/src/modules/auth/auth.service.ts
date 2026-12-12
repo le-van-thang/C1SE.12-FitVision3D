@@ -5,6 +5,7 @@ import {
   RegisterDtoType,
   RegisterShopDtoType,
   LoginDtoType,
+  VerifyResetOtpDtoType,
   ResetPasswordDtoType,
   GoogleAuthDtoType,
 } from './auth.dto.js';
@@ -59,8 +60,16 @@ export const authService = {
     }
 
     // 3. Kiểm tra Trùng lặp Email (bao gồm biến thể dấu chấm / +alias của Gmail)
-    const existing = await authRepository.findUserByEmailOrCanonical(dto.email);
-    if (existing) {
+    // Chỉ cho phép đăng ký lại PENDING_VERIFY khi khớp chính xác email gốc (chặn ghi đè qua Gmail alias)
+    const normalizedInputEmail = dto.email.toLowerCase().trim();
+    const existing = await authRepository.findUserByEmailOrCanonical(normalizedInputEmail);
+    const isExactPendingUser = Boolean(
+      existing &&
+        existing.email.toLowerCase() === normalizedInputEmail &&
+        existing.status === 'PENDING_VERIFY' &&
+        existing.role === 'USER'
+    );
+    if (existing && !isExactPendingUser) {
       throw new AppError(
         409,
         ErrorCode.AUTH_EMAIL_ALREADY_EXISTS,
@@ -72,17 +81,20 @@ export const authService = {
     const passwordHash = await hashPassword(dto.password);
 
     // 5. Gán cứng role = 'USER', status = 'PENDING_VERIFY' (Rule 03)
-    const user = await authRepository.createUser({
-      email: dto.email,
-      passwordHash,
-      fullName: dto.fullName,
-      role: 'USER',
-      status: 'PENDING_VERIFY',
-    });
+    const user = existing
+      ? (await authRepository.updatePendingUser(existing.email, dto.fullName, passwordHash)) ||
+        existing
+      : await authRepository.createUser({
+          email: dto.email,
+          passwordHash,
+          fullName: dto.fullName,
+          role: 'USER',
+          status: 'PENDING_VERIFY',
+        });
 
-    // Sinh mã ngẫu nhiên 6 chữ số và gửi qua Gmail SMTP
-    const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
-    emailService.saveOtp(user.email, otpCode, 'VERIFY');
+    // Sinh mã ngẫu nhiên 6 chữ số an toàn mật mã (CSPRNG) và gửi qua Gmail SMTP
+    const otpCode = crypto.randomInt(100000, 1000000).toString();
+    await emailService.saveOtp(user.email, otpCode, 'VERIFY');
     emailService.sendActivationEmail(user.email, user.full_name, otpCode).catch((err) => {
       console.error('Failed to dispatch activation email:', err.message);
     });
@@ -92,7 +104,7 @@ export const authService = {
       email: user.email,
       status: user.status,
       message: 'Đăng ký thành công. Mã OTP 6 số đã được gửi tới hộp thư Gmail của bạn.',
-      devOtp: otpCode,
+      ...(!emailService.isSmtpConfigured() && process.env.NODE_ENV !== 'production' ? { devOtp: otpCode } : {}),
     };
   },
 
@@ -213,39 +225,36 @@ export const authService = {
       );
     }
 
-    // Kiểm tra trạng thái khóa tạm thời do brute-force (10 lần)
+    // Đọc cấu hình bảo mật động (số lần thử sai tối đa, thời gian khóa, 2FA Admin)
+    const securitySettings = await authRepository.getSecuritySettings();
+    const maxAttempts = securitySettings.maxFailedLoginAttempts;
+    const lockoutMinutes = securitySettings.lockoutDurationMinutes;
+
+    // Kiểm tra trạng thái khóa tạm thời do brute-force
     const now = new Date();
     if (user.lockout_until && new Date(user.lockout_until) > now) {
       throw new AppError(
         423,
         ErrorCode.AUTH_ACCOUNT_LOCKED,
-        'Bạn đã thử sai quá nhiều lần. Tài khoản bị tạm khóa 15 phút để bảo vệ.'
+        `Bạn đã thử sai quá nhiều lần. Tài khoản bị tạm khóa ${lockoutMinutes} phút để bảo vệ.`
       );
     }
 
-    // So khớp mật khẩu
-    let isMatch = await verifyPassword(dto.password, user.password_hash);
-    if (!isMatch && dto.password.includes('$')) {
-      // Hỗ trợ trường hợp Google Autofill lưu dấu $ thay vì chữ S
-      const altPass = dto.password.replace(/\$/g, 'S');
-      isMatch = await verifyPassword(altPass, user.password_hash);
-    } else if (!isMatch && dto.password.includes('S')) {
-      const altPass = dto.password.replace(/S/g, '$');
-      isMatch = await verifyPassword(altPass, user.password_hash);
-    }
+    // So khớp mật khẩu tuyệt đối (không thay thế ký tự $ <-> S)
+    const isMatch = await verifyPassword(dto.password, user.password_hash);
     if (!isMatch) {
       const attempts = await authRepository.incrementFailedLogin(user.id);
 
-      if (attempts >= 10) {
-        await authRepository.lockUser(user.id, 15);
+      if (attempts >= maxAttempts) {
+        await authRepository.lockUser(user.id, lockoutMinutes);
         throw new AppError(
           423,
           ErrorCode.AUTH_ACCOUNT_LOCKED,
-          'Bạn đã thử sai 10 lần liên tiếp. Tài khoản đã bị khóa tạm thời trong 15 phút.'
+          `Bạn đã thử sai ${maxAttempts} lần liên tiếp. Tài khoản đã bị khóa tạm thời trong ${lockoutMinutes} phút.`
         );
       }
 
-      if (attempts >= 5) {
+      if (maxAttempts > 5 && attempts >= Math.ceil(maxAttempts / 2)) {
         throw new AppError(
           400,
           ErrorCode.AUTH_CAPTCHA_REQUIRED,
@@ -260,10 +269,7 @@ export const authService = {
       );
     }
 
-    // Đăng nhập thành công: Reset số lần thử sai
-    await authRepository.resetLoginAttempts(user.id);
-
-    // Kiểm tra trạng thái tài khoản
+    // Kiểm tra trạng thái tài khoản trước khi ghi nhận đăng nhập thành công
     if (user.status === 'PENDING_VERIFY') {
       throw new AppError(
         403,
@@ -298,6 +304,34 @@ export const authService = {
         'Tài khoản đã bị khóa. Vui lòng liên hệ Quản trị viên để mở khóa.'
       );
     }
+
+    // Nếu bật 2FA Email OTP cho tài khoản ADMIN
+    if (user.role === 'ADMIN' && securitySettings.admin2faEnabled) {
+      const cleanAdminOtp = (dto.adminOtp || '').trim();
+      if (!cleanAdminOtp) {
+        const otpCode = String(crypto.randomInt(100000, 1000000));
+        await emailService.saveOtp(user.email, otpCode, 'ADMIN_2FA', 15 * 60 * 1000);
+        await emailService.sendAdminTwoFactorEmail(user.email, user.full_name, otpCode);
+        const isDevMock = process.env.NODE_ENV !== 'production' && !emailService.isSmtpConfigured();
+        return {
+          requiresAdmin2fa: true as const,
+          email: user.email,
+          message: 'Mã xác thực 2 lớp Admin (6 chữ số) đã được gửi về email quản trị của bạn.',
+          ...(isDevMock ? { devOtp: otpCode } : {}),
+        };
+      }
+      const otpValid = await emailService.verifyOtp(user.email, cleanAdminOtp, 'ADMIN_2FA');
+      if (!otpValid) {
+        throw new AppError(
+          400,
+          ErrorCode.AUTH_OTP_INVALID,
+          'Mã xác thực 2 lớp Admin (OTP) không chính xác hoặc đã hết hạn.'
+        );
+      }
+    }
+
+    // Đăng nhập thành công: Reset số lần thử sai và cập nhật last_login_at
+    await authRepository.resetLoginAttempts(user.id);
 
     // Cấp phát JWT Access Token (15 phút)
     const accessToken = generateAccessToken({
@@ -435,11 +469,12 @@ export const authService = {
   },
 
   /**
-   * Đổi mật khẩu hoặc tạo mật khẩu lần đầu cho tài khoản Google (tự động thu hồi toàn bộ phiên cũ)
+   * Đổi mật khẩu hoặc tạo mật khẩu lần đầu cho tài khoản Google (chỉ thu hồi phiên trên thiết bị khác, giữ nguyên phiên thiết bị hiện tại)
    */
   async changePassword(
     userId: string,
-    dto: { currentPassword?: string; newPassword: string; confirmNewPassword: string }
+    dto: { currentPassword?: string; newPassword: string; confirmNewPassword: string },
+    currentRefreshToken?: string
   ) {
     const user = await authRepository.findUserById(userId);
     if (!user) {
@@ -463,15 +498,16 @@ export const authService = {
 
     const newHash = await hashPassword(dto.newPassword);
     await authRepository.updatePassword(user.email, newHash);
-    // Thu hồi toàn bộ Refresh Token cũ trên các thiết bị khác sau khi đổi/tạo mật khẩu
-    const revokedSessions = await authRepository.revokeAllUserTokens(user.id);
+    // Chỉ thu hồi các Refresh Token trên thiết bị khác, giữ nguyên phiên của thiết bị hiện tại
+    const currentTokenHash = currentRefreshToken ? hashToken(currentRefreshToken) : undefined;
+    const revokedSessions = await authRepository.revokeAllUserTokensExcept(user.id, currentTokenHash);
     return {
       revokedSessions,
       createdFirstPassword: isFirstTimeGooglePassword,
       authProvider: 'password' as const,
       message: isFirstTimeGooglePassword
         ? 'Thiết lập mật khẩu đăng nhập thành công! Bạn có thể dùng mật khẩu này cho các lần đăng nhập và xác thực bảo mật tiếp theo.'
-        : 'Đổi mật khẩu thành công! Các phiên đăng nhập cũ trên thiết bị khác đã được thu hồi.',
+        : 'Đổi mật khẩu thành công! Các phiên đăng nhập trên thiết bị khác đã được thu hồi, thiết bị hiện tại vẫn duy trì đăng nhập.',
     };
   },
 
@@ -495,11 +531,26 @@ export const authService = {
       };
     }
 
-    // Kiểm tra OTP qua emailService
-    const validOtp = emailService.verifyOtp(dto.email, dto.otp || '', 'VERIFY');
-    const validToken = dto.verificationToken && dto.verificationToken.length >= 16;
+    if (user.status === 'BANNED') {
+      throw new AppError(
+        403,
+        ErrorCode.AUTH_ACCOUNT_BANNED,
+        'Tài khoản đã bị đình chỉ do vi phạm quy định. Vui lòng liên hệ bộ phận hỗ trợ.'
+      );
+    }
 
-    if (!validOtp && !validToken) {
+    if (user.status === 'LOCKED') {
+      throw new AppError(
+        403,
+        ErrorCode.AUTH_ACCOUNT_LOCKED,
+        'Tài khoản đã bị khóa. Vui lòng liên hệ Quản trị viên để mở khóa.'
+      );
+    }
+
+    // Kiểm tra OTP nghiêm ngặt qua emailService (không chấp nhận verificationToken giả lập)
+    const validOtp = await emailService.verifyOtp(dto.email, dto.otp || '', 'VERIFY');
+
+    if (!validOtp) {
       throw new AppError(
         400,
         ErrorCode.AUTH_OTP_INVALID,
@@ -517,17 +568,26 @@ export const authService = {
   },
 
   /**
-   * Gửi lại mã kích hoạt (Mục 3.4 Contract)
+   * Gửi lại mã kích hoạt (Mục 3.4 Contract — phản hồi trung tính chống Account Enumeration OWASP,
+   * chỉ thực sự gửi email khi tài khoản tồn tại và đang ở trạng thái PENDING_VERIFY)
    */
   async resendVerification(email: string) {
-    const user = await authRepository.findUserByEmail(email);
-    const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
-    emailService.saveOtp(email, otpCode, 'VERIFY');
-    emailService.sendActivationEmail(email, user?.full_name || '', otpCode).catch(console.error);
+    const cleanEmail = email.toLowerCase().trim();
+    const user = await authRepository.findUserByEmail(cleanEmail);
+    const canSend = Boolean(user && user.status === 'PENDING_VERIFY');
+    let otpCode: string | undefined;
+
+    if (canSend && user) {
+      otpCode = crypto.randomInt(100000, 1000000).toString();
+      await emailService.saveOtp(cleanEmail, otpCode, 'VERIFY');
+      emailService.sendActivationEmail(cleanEmail, user.full_name || '', otpCode).catch(console.error);
+    }
 
     return {
-      message: 'Mã xác thực mới đã được gửi tới hộp thư Gmail của bạn.',
-      devOtp: otpCode,
+      message: 'Nếu email này tồn tại và đang chờ kích hoạt, mã xác thực mới đã được gửi tới hộp thư Gmail của bạn.',
+      ...(otpCode && !emailService.isSmtpConfigured() && process.env.NODE_ENV !== 'production'
+        ? { devOtp: otpCode }
+        : {}),
     };
   },
 
@@ -555,29 +615,75 @@ export const authService = {
   },
 
   /**
-   * Quên Mật Khẩu (Forgot Password - Phát mã OTP đặt lại mật khẩu)
+   * Quên Mật Khẩu (Forgot Password — phản hồi trung tính chống Account Enumeration OWASP,
+   * chỉ phát & gửi mã OTP khi tài khoản tồn tại và không bị PENDING_VERIFY / BANNED / LOCKED)
    */
   async forgotPassword(email: string) {
     const cleanEmail = email.toLowerCase().trim();
-    await authRepository.findUserByEmail(cleanEmail);
+    const user = await authRepository.findUserByEmail(cleanEmail);
+    const canReset = Boolean(
+      user &&
+        user.status !== 'PENDING_VERIFY' &&
+        user.status !== 'BANNED' &&
+        user.status !== 'LOCKED'
+    );
+    let otpCode: string | undefined;
 
-    const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
-    emailService.saveOtp(cleanEmail, otpCode, 'FORGOT');
-    emailService.sendPasswordResetEmail(cleanEmail, otpCode).catch(console.error);
+    if (canReset) {
+      otpCode = crypto.randomInt(100000, 1000000).toString();
+      await emailService.saveOtp(cleanEmail, otpCode, 'FORGOT');
+      emailService.sendPasswordResetEmail(cleanEmail, otpCode).catch(console.error);
+    }
 
     return {
-      message: 'Mã OTP đặt lại mật khẩu đã được gửi tới hộp thư Gmail của bạn.',
-      devOtp: otpCode,
+      message: 'Nếu email này đã được đăng ký và đủ điều kiện, mã OTP đặt lại mật khẩu đã được gửi tới hộp thư Gmail của bạn.',
+      ...(otpCode && !emailService.isSmtpConfigured() && process.env.NODE_ENV !== 'production'
+        ? { devOtp: otpCode }
+        : {}),
     };
   },
 
   /**
-   * Đặt Lại Mật Khẩu (Reset Password - Xác thực OTP và lưu mật khẩu mới)
+   * Xác thực mã OTP Đặt Lại Mật Khẩu (Bước 2 — chỉ cho qua bước nhập mật khẩu mới khi OTP hợp lệ và tài khoản đủ điều kiện)
+   */
+  async verifyResetOtp(dto: VerifyResetOtpDtoType) {
+    const cleanEmail = dto.email.toLowerCase().trim();
+    const user = await authRepository.findUserByEmail(cleanEmail);
+    const isEligible = Boolean(
+      user &&
+        user.status !== 'PENDING_VERIFY' &&
+        user.status !== 'BANNED' &&
+        user.status !== 'LOCKED'
+    );
+    const validOtp = isEligible ? await emailService.checkOtp(cleanEmail, dto.otp, 'FORGOT') : false;
+
+    if (!validOtp) {
+      throw new AppError(
+        400,
+        ErrorCode.AUTH_OTP_INVALID,
+        'Mã OTP không chính xác hoặc đã hết hạn (15 phút). Vui lòng kiểm tra lại Gmail.'
+      );
+    }
+
+    return {
+      verified: true,
+      message: 'Xác thực mã OTP thành công. Vui lòng nhập mật khẩu mới.',
+    };
+  },
+
+  /**
+   * Đặt Lại Mật Khẩu (Reset Password - Xác thực trạng thái tài khoản, OTP và lưu mật khẩu mới)
    */
   async resetPassword(dto: ResetPasswordDtoType) {
     const cleanEmail = dto.email.toLowerCase().trim();
     const user = await authRepository.findUserByEmail(cleanEmail);
-    if (!user) {
+    const isEligible = Boolean(
+      user &&
+        user.status !== 'PENDING_VERIFY' &&
+        user.status !== 'BANNED' &&
+        user.status !== 'LOCKED'
+    );
+    if (!user || !isEligible) {
       throw new AppError(
         400,
         ErrorCode.AUTH_OTP_INVALID,
@@ -585,15 +691,33 @@ export const authService = {
       );
     }
 
-    // Kiểm tra OTP qua emailService
-    const validOtp = emailService.verifyOtp(cleanEmail, dto.otp, 'FORGOT');
+    // 1. Kiểm tra OTP hợp lệ trước (chưa tiêu thụ để user có thể nhập lại mật khẩu khác nếu bị trùng mật khẩu cũ)
+    const isOtpStillValid = await emailService.checkOtp(cleanEmail, dto.otp, 'FORGOT');
+    if (!isOtpStillValid) {
+      throw new AppError(400, ErrorCode.AUTH_OTP_INVALID, 'Mã OTP không chính xác hoặc đã hết hạn (15 phút).');
+    }
+
+    // 2. Chặn đặt mật khẩu mới trùng với mật khẩu hiện tại (chỉ kiểm tra nếu tài khoản đã có mật khẩu nội bộ)
+    if (!isGoogleOAuthHash(user.password_hash)) {
+      const isSameAsCurrent = await verifyPassword(dto.newPassword, user.password_hash);
+      if (isSameAsCurrent) {
+        throw new AppError(
+          400,
+          ErrorCode.VALIDATION_FAILED,
+          'Mật khẩu mới không được trùng với mật khẩu hiện tại. Vui lòng chọn mật khẩu khác.'
+        );
+      }
+    }
+
+    // 3. Tiêu thụ mã OTP và lưu mật khẩu mới (bcrypt cost >= 12) + thu hồi phiên đăng nhập cũ
+    const validOtp = await emailService.verifyOtp(cleanEmail, dto.otp, 'FORGOT');
     if (!validOtp) {
       throw new AppError(400, ErrorCode.AUTH_OTP_INVALID, 'Mã OTP không chính xác hoặc đã hết hạn (15 phút).');
     }
 
-    // Hash mật khẩu mới với bcrypt (cost >= 12)
     const newPasswordHash = await hashPassword(dto.newPassword);
     await authRepository.updatePassword(cleanEmail, newPasswordHash);
+    await authRepository.revokeAllUserTokens(user.id);
 
     return {
       message: 'Đặt lại mật khẩu thành công! Bạn có thể đăng nhập bằng mật khẩu mới ngay bây giờ.',
@@ -687,6 +811,9 @@ export const authService = {
       );
     }
 
+    // Ghi nhận đăng nhập Google thành công: reset số lần thử sai và cập nhật last_login_at
+    await authRepository.resetLoginAttempts(user.id);
+
     // Cấp phát JWT Access Token (15 phút)
     const accessToken = generateAccessToken({
       sub: user.id,
@@ -761,6 +888,48 @@ export const authService = {
     const revokedSessions = await authRepository.revokeAllUserTokens(userId);
     await authRepository.logAuditAction({ userId, actionType: 'USER_SELF_LOCK', ipAddress });
     return { revokedSessions, message: 'Tài khoản đã được khóa an toàn theo yêu cầu.' };
+  },
+
+  async getAdminSecuritySettings() {
+    return authRepository.getSecuritySettings();
+  },
+
+  async updateAdminSecuritySettings(
+    adminUserId: string,
+    payload: {
+      admin2faEnabled?: boolean;
+      maxFailedLoginAttempts?: number;
+      lockoutDurationMinutes?: number;
+    },
+    ipAddress?: string
+  ) {
+    const current = await authRepository.getSecuritySettings();
+    const maxFailed =
+      payload.maxFailedLoginAttempts !== undefined
+        ? Number(payload.maxFailedLoginAttempts)
+        : current.maxFailedLoginAttempts;
+    const lockoutMins =
+      payload.lockoutDurationMinutes !== undefined
+        ? Number(payload.lockoutDurationMinutes)
+        : current.lockoutDurationMinutes;
+    if (!Number.isFinite(maxFailed) || maxFailed < 3 || maxFailed > 20) {
+      throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Số lần đăng nhập sai tối đa phải từ 3 đến 20 lần.');
+    }
+    if (!Number.isFinite(lockoutMins) || lockoutMins < 5 || lockoutMins > 120) {
+      throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Thời gian tạm khóa phải từ 5 đến 120 phút.');
+    }
+    const updated = await authRepository.updateSecuritySettings({
+      admin2faEnabled:
+        payload.admin2faEnabled !== undefined ? Boolean(payload.admin2faEnabled) : current.admin2faEnabled,
+      maxFailedLoginAttempts: Math.round(maxFailed),
+      lockoutDurationMinutes: Math.round(lockoutMins),
+    });
+    await authRepository.logAuditAction({
+      userId: adminUserId,
+      actionType: 'ADMIN_SECURITY_SETTINGS_UPDATED',
+      ipAddress,
+    });
+    return updated;
   },
 };
 

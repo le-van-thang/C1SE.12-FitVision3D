@@ -2,13 +2,18 @@ name: FitVision 3D CI Quality Gates
 
 on:
   pull_request:
-    branches: [Developer, main]
+    branches: [develop, main]
   push:
-    branches: [Developer, main]
+    branches: [develop, main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  frontend-and-tests:
-    name: Frontend Tests, i18n & Build
+  quality-and-unit-tests:
+    name: Lint, Unit/Integration Tests, i18n & Web Build
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -20,22 +25,26 @@ jobs:
           node-version: '22'
           cache: 'npm'
 
-      - name: Install frontend dependencies
+      - name: Install workspace dependencies
         run: rm -f package-lock.json && npm install --no-audit --no-fund
 
-      - name: Run Unit & Integration Tests
+      - name: Run oxlint (0 errors gate)
+        run: npm run lint
+
+      - name: Compile Shared Packages & Microservices (needed for dist/ imports)
+        run: npm run build:services
+
+      - name: Run Unit & Integration Tests (node --test)
         run: npm test
 
-      # Advisory until pre-existing allowlist entries in src/i18n/vi.json are reconciled on Developer
-      - name: Check i18n Locale Integrity (Advisory)
-        continue-on-error: true
+      - name: Check i18n Locale Symmetry & Purity
         run: npm run i18n:check
 
-      - name: TypeScript Check & Production Build
+      - name: TypeScript Check & Web Production Build
         run: npm run build
 
-  backend-quality:
-    name: Backend TypeCheck & Build
+  microservices-build:
+    name: Microservices TypeCheck & Build
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -46,12 +55,106 @@ jobs:
         with:
           node-version: '22'
           cache: 'npm'
-          cache-dependency-path: backend/package-lock.json
 
-      - name: Install backend dependencies
-        working-directory: backend
-        run: npm ci
+      - name: Install workspace dependencies
+        run: npm ci --no-audit --no-fund
 
-      - name: Compile Backend TypeScript
-        working-directory: backend
-        run: npm run build
+      - name: Compile Microservices TypeScript
+        run: npm run build:services
+
+  e2e-playwright:
+    name: E2E Browser Tests (Playwright Chromium)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install workspace dependencies
+        run: rm -f package-lock.json && npm install --no-audit --no-fund
+
+      - name: Install Playwright Test runner
+        run: npm install --no-save @playwright/test@1.65.2
+
+      - name: Install Playwright Chromium & OS dependencies
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright E2E suite (Desktop Chrome & Mobile Pixel 7)
+        run: npx playwright test
+
+      - name: Upload Playwright HTML Report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7
+
+  python-sizing-stable:
+    name: Python Sizing Core Tests (TC-PY-01..02)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install pytest
+        run: pip install pytest
+
+      - name: Run Stable Python Sizing Tests (TC-PY-01..02)
+        run: pytest tests/python/test_ai_worker_sizing.py -v -k "test_tc_py_01 or test_tc_py_02"
+
+  qa-known-bugs-audit:
+    name: QA Known Bugs Audit (7 Open Defects)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install pytest
+        run: pip install pytest
+
+      - name: Install Node dependencies for QA Audit
+        run: npm ci --no-audit --no-fund
+
+      - name: Run Open Known-Bug Tests (Fails Red until all 7 bugs are fixed)
+        run: |
+          set +e
+          pytest tests/python/test_ai_worker_sizing.py -v -k "test_tc_py_03 or test_tc_py_04 or test_tc_py_05 or test_tc_py_06"
+          PY_EXIT=$?
+          node --experimental-strip-types --test tests/qa-audit/known-bugs-audit.test.mjs
+          QA_EXIT=$?
+          set -e
+
+          {
+            echo "### QA Known Bugs Audit (7 Open Defects)"
+            echo "- Python AI Worker Bugs (\`TC-PY-03..06\`): exit \`$PY_EXIT\`"
+            echo "- Codebase QA Audit (\`TC-BUG-01..03\`): exit \`$QA_EXIT\`"
+            echo ""
+            echo "Job turns green automatically once all 7 defects are resolved."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$PY_EXIT" -ne 0 ] || [ "$QA_EXIT" -ne 0 ]; then
+            echo "::error::Open defects detected (TC-PY-03..06 exit=$PY_EXIT, TC-BUG-01..03 exit=$QA_EXIT). Check test logs above."
+            exit 1
+          fi

@@ -57,7 +57,8 @@ test('TC-FLOW-02: OrderContext uses PayPal capture recording & unpaid guard bloc
   assert.doesNotMatch(checkoutSrc, /vietqr_sepay|bankAccount/);
 
   // Backend blocks confirmed/shipping/completed when PayPal order is still unpaid
-  assert.match(orderRepoSrc, /Đơn hàng chưa hoàn tất thanh toán PayPal/);
+  const lifecycleSrc = readRepoFile('services/commerce-service/src/modules/commerce/orderLifecycle.helpers.ts');
+  assert.match(orderRepoSrc + '\n' + lifecycleSrc, /Đơn hàng chưa hoàn tất thanh toán PayPal/);
 });
 
 test('TC-FLOW-03: Navbar exposes Shop Portal (/shop), Vite serves / to SPA, and legacy Bespoke TailorStudio feature is completely removed', () => {

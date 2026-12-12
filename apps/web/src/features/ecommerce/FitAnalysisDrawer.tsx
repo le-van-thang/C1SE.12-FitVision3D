@@ -23,6 +23,7 @@ import type { FashionProduct, UserBodyProfile, FitMatchResult, ProductVariant } 
 import { MOCK_PRODUCTS } from './mockProducts';
 import { useI18n } from '@/i18n';
 import { useAuth } from '@/context/AuthContext';
+import { useOrders } from '@/context/OrderContext';
 import { commerceApi, type DbProductReview } from '@/services/commerceApi';
 import { showGlobalToast } from '@/components/common/GlobalToastHost';
 
@@ -57,6 +58,7 @@ export const FitAnalysisDrawer: React.FC<FitAnalysisDrawerProps> = ({
 }) => {
   const { t, locale } = useI18n();
   const { isAuthenticated, currentUser, userRole, openSignIn } = useAuth();
+  const { getUserOrders } = useOrders();
   const [activeImage, setActiveImage] = useState<string>('');
   const [isShowingVideo, setIsShowingVideo] = useState(false);
   const [copiedVoucher, setCopiedVoucher] = useState<string | null>(null);
@@ -682,12 +684,16 @@ export const FitAnalysisDrawer: React.FC<FitAnalysisDrawerProps> = ({
 
             {/* 4.5 Bảng Gợi Ý Kích Thước & Giới Thiệu Chọn Size */}
             <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-1.5">
                   <Ruler size={14} className="text-blue-600" />
                   <span>{t('fitDrawerW1.sizeGuideTitle')}</span>
                 </h4>
-                <span className="text-[10px] text-slate-400">{t('fitDrawerW1.isoStandard')}</span>
+                <span className="text-[10px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full">
+                  {locale === 'en'
+                    ? `Published by ${product.brand_name}`
+                    : `Công bố bởi ${product.brand_name}`}
+                </span>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse text-[11px]">
@@ -704,12 +710,36 @@ export const FitAnalysisDrawer: React.FC<FitAnalysisDrawerProps> = ({
                   <tbody className="divide-y divide-slate-100">
                     {sizeOptions.map((sv) => {
                       const guide = SIZE_BODY_GUIDE[sv.size_label] || { height: '1m65 - 1m78', weight: '55 - 75 kg' };
-                      const isRec = sv.size_label === fitResult.recommended_size;
+                      const isRec = hasBodyProfile && sv.size_label === fitResult.recommended_size;
+                      const isSelectedRow = sv.size_label === selectedVariant.size_label;
                       return (
-                        <tr key={sv.id} className={isRec ? 'bg-emerald-50/70 font-bold text-emerald-950' : 'text-slate-700'}>
-                          <td className="py-1.5 px-2 font-mono font-black">
-                            {sv.size_label}
-                            {isRec ? ' ★' : ''}
+                        <tr
+                          key={sv.id}
+                          onClick={() => onSelectSize(sv)}
+                          title={locale === 'en' ? `Click to select size ${sv.size_label}` : `Bấm để chọn size ${sv.size_label}`}
+                          className={`cursor-pointer transition-colors ${
+                            isSelectedRow
+                              ? 'bg-blue-50/85 font-bold text-blue-950'
+                              : isRec
+                                ? 'bg-emerald-50/70 font-bold text-emerald-950 hover:bg-emerald-100/70'
+                                : 'text-slate-700 hover:bg-slate-50'
+                          }`}
+                        >
+                          <td className="py-1.5 px-2 font-mono font-black whitespace-nowrap">
+                            <span>{sv.size_label}</span>
+                            {isRec && (
+                              <span
+                                className="ml-1 text-[9px] font-bold text-emerald-700"
+                                title={locale === 'en' ? 'AI 3D recommended size' : 'Cỡ AI 3D khuyên dùng'}
+                              >
+                                ★ AI
+                              </span>
+                            )}
+                            {isSelectedRow && (
+                              <span className="ml-1 text-[9px] font-bold text-blue-700">
+                                ({locale === 'en' ? 'Selected' : 'Đang chọn'})
+                              </span>
+                            )}
                           </td>
                           <td className="py-1.5 px-2">{guide.height}</td>
                           <td className="py-1.5 px-2">{guide.weight}</td>
@@ -824,52 +854,104 @@ export const FitAnalysisDrawer: React.FC<FitAnalysisDrawerProps> = ({
                 </div>
               </div>
 
-              {/* Submit Review Form */}
-              <form onSubmit={handleSubmitReview} className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold text-slate-700">
-                    {t('fitDrawerW1.yourRatingLabel')}
-                  </span>
-                  <div className="flex items-center gap-1">
-                    {[1, 2, 3, 4, 5].map((star) => (
-                      <button
-                        key={star}
-                        type="button"
-                        onClick={() => setReviewRating(star)}
-                        className="p-0.5 bg-transparent border-0 cursor-pointer"
-                        aria-label={t('fitDrawerW1.starAria', { star })}
-                      >
-                        <Star
-                          size={15}
-                          className={star <= reviewRating ? 'fill-amber-400 text-amber-400' : 'text-slate-300'}
-                        />
-                      </button>
-                    ))}
-                  </div>
-                </div>
+              {/* Submit Review Form — Only verified buyers who confirmed delivery */}
+              {(() => {
+                const userOrders = isAuthenticated && currentUser?.id ? getUserOrders(currentUser.id) : [];
+                const hasVerifiedDelivery = userOrders.some(
+                  (ord) =>
+                    ord.status !== 'cancelled' &&
+                    (ord.status === 'completed' || Boolean(ord.buyer_confirmed_at)) &&
+                    !['REQUESTED', 'SHOP_APPROVED', 'REFUNDED'].includes(ord.return_status || 'NONE') &&
+                    Array.isArray(ord.items) &&
+                    ord.items.some((it) => it?.product?.id === product.id)
+                );
+                const hasAlreadyReviewed = Boolean(
+                  isAuthenticated && currentUser?.id && reviews.some((rev) => rev.user_id === currentUser.id)
+                );
 
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={reviewComment}
-                    onChange={(e) => setReviewComment(e.target.value)}
-                    placeholder={
-                      isAuthenticated
-                        ? t('fitDrawerW1.reviewPlaceholderAuth')
-                        : t('fitDrawerW1.reviewPlaceholderGuest')
-                    }
-                    className="flex-1 h-9 px-3 rounded-lg bg-white border border-slate-200 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none"
-                  />
-                  <button
-                    type="submit"
-                    disabled={isSubmittingReview}
-                    className="px-3.5 h-9 rounded-lg bg-[#14171C] hover:bg-blue-600 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0 transition disabled:opacity-50"
-                  >
-                    <Send size={12} />
-                    <span>{isAuthenticated ? t('fitDrawerW1.postBtn') : t('fitDrawerW1.signInBtn')}</span>
-                  </button>
-                </div>
-              </form>
+                if (!isAuthenticated) {
+                  return (
+                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
+                      <span>
+                        {locale === 'en'
+                          ? 'Only verified buyers who have confirmed delivery can write a review.'
+                          : 'Chỉ khách hàng đã mua và xác nhận nhận hàng mới có thể gửi đánh giá & bình luận.'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => openSignIn()}
+                        className="px-3 py-1.5 rounded-lg bg-[#14171C] hover:bg-blue-600 text-white text-[11px] font-bold cursor-pointer transition shrink-0"
+                      >
+                        {t('fitDrawerW1.signInBtn')}
+                      </button>
+                    </div>
+                  );
+                }
+
+                if (hasAlreadyReviewed) {
+                  return (
+                    <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 text-[11px] font-semibold text-emerald-800">
+                      {locale === 'en'
+                        ? '✓ You have already reviewed this product.'
+                        : '✓ Bạn đã gửi đánh giá cho sản phẩm này.'}
+                    </div>
+                  );
+                }
+
+                if (!hasVerifiedDelivery) {
+                  return (
+                    <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200 text-[11px] text-amber-900">
+                      {locale === 'en'
+                        ? 'Only customers who purchased this product and confirmed receipt can submit a rating & comment (anti-spam policy).'
+                        : 'Chỉ khách hàng đã mua sản phẩm này và bấm xác nhận nhận hàng mới có thể đánh giá & bình luận (chống spam).'}
+                    </div>
+                  );
+                }
+
+                return (
+                  <form onSubmit={handleSubmitReview} className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold text-slate-700">
+                        {t('fitDrawerW1.yourRatingLabel')}
+                      </span>
+                      <div className="flex items-center gap-1">
+                        {[1, 2, 3, 4, 5].map((star) => (
+                          <button
+                            key={star}
+                            type="button"
+                            onClick={() => setReviewRating(star)}
+                            className="p-0.5 bg-transparent border-0 cursor-pointer"
+                            aria-label={t('fitDrawerW1.starAria', { star })}
+                          >
+                            <Star
+                              size={15}
+                              className={star <= reviewRating ? 'fill-amber-400 text-amber-400' : 'text-slate-300'}
+                            />
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={reviewComment}
+                        onChange={(e) => setReviewComment(e.target.value)}
+                        placeholder={t('fitDrawerW1.reviewPlaceholderAuth')}
+                        className="flex-1 h-9 px-3 rounded-lg bg-white border border-slate-200 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none"
+                      />
+                      <button
+                        type="submit"
+                        disabled={isSubmittingReview}
+                        className="px-3.5 h-9 rounded-lg bg-[#14171C] hover:bg-blue-600 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0 transition disabled:opacity-50"
+                      >
+                        <Send size={12} />
+                        <span>{t('fitDrawerW1.postBtn')}</span>
+                      </button>
+                    </div>
+                  </form>
+                );
+              })()}
 
               {/* Review List */}
               <div className="space-y-2.5 max-h-60 overflow-y-auto pr-1">

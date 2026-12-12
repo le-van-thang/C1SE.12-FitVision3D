@@ -1,6 +1,7 @@
 import type { Request, Response, NextFunction } from 'express';
 import { commerceRepository } from './commerce.repository.js';
 import { paypalService } from './paypal.service.js';
+import { DEFAULT_PAYPAL_VND_RATE, fetchLiveUsdVndRate } from './payout.helpers.js';
 import { AppError, sendSuccess } from '@fitvision3d/service-kit';
 import { ErrorCode } from '@fitvision3d/service-kit';
 
@@ -10,14 +11,14 @@ export const commerceController = {
       const includeHidden = req.query.includeHidden === '1';
       const [settings, vouchers, products] = await Promise.all([
         commerceRepository.getSettings(),
-        commerceRepository.listVouchers(),
+        commerceRepository.listVouchers({ onlyApproved: !includeHidden }),
         commerceRepository.listProducts(includeHidden),
       ]);
       sendSuccess(res, {
         settings,
         vouchers,
         products,
-        paypal: paypalService.getPublicConfig(),
+        paypal: paypalService.getPublicConfig(settings as any),
       });
     } catch (err) {
       next(err);
@@ -25,7 +26,8 @@ export const commerceController = {
   },
 
   async getPayPalConfig(_req: Request, res: Response) {
-    sendSuccess(res, paypalService.getPublicConfig());
+    const settings = await commerceRepository.getSettings().catch(() => null);
+    sendSuccess(res, paypalService.getPublicConfig(settings as any));
   },
 
   async createPayPalOrder(req: Request, res: Response, next: NextFunction) {
@@ -190,18 +192,77 @@ export const commerceController = {
         }
       }
       const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
-      const { status } = req.body || {};
+      const { status, shippingCarrier, trackingCode } = req.body || {};
       const valid = ['pending', 'confirmed', 'shipping', 'completed', 'cancelled'];
       if (!valid.includes(status)) {
         throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Trạng thái đơn hàng không hợp lệ.');
       }
-      const updated = await commerceRepository.updateOrderStatus(id, status, {
-        sub: req.user.sub,
-        role: req.user.role,
-      });
+      const updated = await commerceRepository.updateOrderStatus(
+        id,
+        status,
+        {
+          sub: req.user.sub,
+          role: req.user.role,
+        },
+        {
+          shippingCarrier: shippingCarrier !== undefined ? String(shippingCarrier) : undefined,
+          trackingCode: trackingCode !== undefined ? String(trackingCode) : undefined,
+        }
+      );
       if (!updated) {
         throw new AppError(404, ErrorCode.RESOURCE_NOT_FOUND, 'Không tìm thấy đơn hàng.');
       }
+      sendSuccess(res, updated);
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  async confirmOrderDelivery(req: Request, res: Response, next: NextFunction) {
+    try {
+      if (!req.user) {
+        throw new AppError(401, ErrorCode.AUTH_UNAUTHORIZED, 'Vui lòng đăng nhập.');
+      }
+      const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+      const updated = await commerceRepository.buyerConfirmOrderDelivery(id, req.user.sub);
+      sendSuccess(res, updated);
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  async requestOrderReturn(req: Request, res: Response, next: NextFunction) {
+    try {
+      if (!req.user) {
+        throw new AppError(401, ErrorCode.AUTH_UNAUTHORIZED, 'Vui lòng đăng nhập.');
+      }
+      const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+      const reason = String(req.body?.reason || '');
+      const updated = await commerceRepository.buyerRequestOrderReturn(id, req.user.sub, reason);
+      sendSuccess(res, updated);
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  async reviewOrderReturn(req: Request, res: Response, next: NextFunction) {
+    try {
+      if (!req.user) {
+        throw new AppError(401, ErrorCode.AUTH_UNAUTHORIZED, 'Vui lòng đăng nhập tài khoản Shop.');
+      }
+      const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+      const decision = String(req.body?.decision || '');
+      const updated = await commerceRepository.shopReviewOrderReturn(id, req.user.sub, decision);
+      sendSuccess(res, updated);
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  async adminRefundOrder(req: Request, res: Response, next: NextFunction) {
+    try {
+      const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+      const updated = await commerceRepository.adminCompleteOrderRefund(id);
       sendSuccess(res, updated);
     } catch (err) {
       next(err);
@@ -340,22 +401,139 @@ export const commerceController = {
     }
   },
 
+  async getSystemSettings(_req: Request, res: Response, next: NextFunction) {
+    try {
+      const settings = await commerceRepository.getSettings();
+      sendSuccess(res, settings);
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  async getLiveExchangeRate(_req: Request, res: Response, next: NextFunction) {
+    try {
+      const settings = await commerceRepository.getSettings().catch(() => null);
+      const fallbackRate = Number((settings as any)?.paypal_vnd_rate ?? DEFAULT_PAYPAL_VND_RATE);
+      const result = await fetchLiveUsdVndRate(fallbackRate);
+      sendSuccess(res, result);
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  async saveSystemSettings(req: Request, res: Response, next: NextFunction) {
+    try {
+      const b = req.body || {};
+      const saved = await commerceRepository.saveSystemSettings({
+        standardShippingFeeVnd: Number(b.standardShippingFeeVnd ?? 30000),
+        freeshipThresholdVnd: Number(b.freeshipThresholdVnd ?? 1000000),
+        returnWindowDays: Number(b.returnWindowDays ?? 14),
+        shopMaxProductsQuota: Number(b.shopMaxProductsQuota ?? 50),
+        tierSilverMinSpend: Number(b.tierSilverMinSpend ?? 2000000),
+        tierGoldMinSpend: Number(b.tierGoldMinSpend ?? 5000000),
+        tierVipMinSpend: Number(b.tierVipMinSpend ?? 15000000),
+        paypalVndRate: Number(b.paypalVndRate ?? 25400),
+        paypalPlatformFeeRate: Number(b.paypalPlatformFeeRate ?? 0.05),
+        paypalHoldDays: Number(b.paypalHoldDays ?? 0),
+        maintenanceMode: Boolean(b.maintenanceMode),
+        maintenanceMessageVi: String(b.maintenanceMessageVi ?? ''),
+        maintenanceMessageEn: String(b.maintenanceMessageEn ?? ''),
+        aiMeasurementEnabled: b.aiMeasurementEnabled !== undefined ? Boolean(b.aiMeasurementEnabled) : true,
+      });
+      sendSuccess(res, saved);
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  async listPublicVouchers(_req: Request, res: Response, next: NextFunction) {
+    try {
+      const vouchers = await commerceRepository.listVouchers({ onlyApproved: true });
+      sendSuccess(res, vouchers);
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  async validateVoucher(req: Request, res: Response, next: NextFunction) {
+    try {
+      const b = req.body || {};
+      const result = await commerceRepository.validateVoucherForCheckout({
+        code: String(b.code || ''),
+        subtotalVnd: Number(b.subtotalVnd ?? b.subtotal ?? 0),
+        discountBaseSubtotalVnd:
+          b.discountBaseSubtotalVnd !== undefined ? Number(b.discountBaseSubtotalVnd) : undefined,
+        userId: req.user?.sub || null,
+        items: Array.isArray(b.items) ? b.items : undefined,
+      });
+      sendSuccess(res, result);
+    } catch (err) {
+      next(err);
+    }
+  },
+
   async createVoucher(req: Request, res: Response, next: NextFunction) {
     try {
       const b = req.body || {};
-      if (!b.code || Number(b.discountValue) <= 0) {
+      const discountValue = Number(b.discountValue);
+      if (!b.code || !Number.isFinite(discountValue) || discountValue <= 0) {
         throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Mã voucher và giá trị giảm không hợp lệ.');
       }
+
+      let minOrderAmount = 0;
+      if (b.minOrderAmount !== undefined && b.minOrderAmount !== null && b.minOrderAmount !== '') {
+        const parsedMin = Number(b.minOrderAmount);
+        if (!Number.isFinite(parsedMin) || parsedMin < 0) {
+          throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Đơn hàng tối thiểu phải là số không âm hợp lệ.');
+        }
+        minOrderAmount = Math.round(parsedMin);
+      }
+
+      let maxDiscountAmount: number | null = null;
+      if (b.maxDiscountAmount !== undefined && b.maxDiscountAmount !== null && b.maxDiscountAmount !== '') {
+        const parsedMax = Number(b.maxDiscountAmount);
+        if (!Number.isFinite(parsedMax) || parsedMax <= 0) {
+          throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Mức giảm tối đa phải lớn hơn 0.');
+        }
+        maxDiscountAmount = Math.round(parsedMax);
+      }
+
+      let usageLimit: number | null = null;
+      if (b.usageLimit !== undefined && b.usageLimit !== null && b.usageLimit !== '') {
+        const parsedLimit = Number(b.usageLimit);
+        if (!Number.isFinite(parsedLimit) || parsedLimit < 1) {
+          throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Giới hạn lượt dùng phải là số nguyên dương (>= 1).');
+        }
+        usageLimit = Math.round(parsedLimit);
+      }
+
+      const startsAt = b.startsAt ? String(b.startsAt) : null;
+      const expiresAt = b.expiresAt ? String(b.expiresAt) : null;
+      if (startsAt && Number.isNaN(new Date(startsAt).getTime())) {
+        throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Thời gian bắt đầu không hợp lệ.');
+      }
+      if (expiresAt && Number.isNaN(new Date(expiresAt).getTime())) {
+        throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Hạn sử dụng không hợp lệ.');
+      }
+      if (startsAt && expiresAt && new Date(expiresAt).getTime() <= new Date(startsAt).getTime()) {
+        throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Hạn sử dụng phải sau thời gian bắt đầu.');
+      }
+
       const created = await commerceRepository.createVoucher({
         code: String(b.code),
         discountType: b.discountType === 'percent' ? 'percent' : 'fixed',
-        discountValue: Number(b.discountValue),
+        discountValue,
         titleVi: String(b.titleVi || b.code),
         titleEn: String(b.titleEn || b.titleVi || b.code),
         subVi: String(b.subVi || ''),
         subEn: String(b.subEn || ''),
         active: b.active !== false,
         showOnStorefront: b.showOnStorefront !== false,
+        startsAt,
+        expiresAt,
+        minOrderAmount,
+        maxDiscountAmount,
+        usageLimit,
       });
       sendSuccess(res, created, 201);
     } catch (err) {
@@ -367,14 +545,170 @@ export const commerceController = {
     try {
       const code = Array.isArray(req.params.code) ? req.params.code[0] : req.params.code;
       const b = req.body || {};
+
+      let minOrderAmount: number | undefined;
+      if (b.minOrderAmount !== undefined) {
+        const parsedMin = Number(b.minOrderAmount);
+        if (!Number.isFinite(parsedMin) || parsedMin < 0) {
+          throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Đơn hàng tối thiểu phải là số không âm hợp lệ.');
+        }
+        minOrderAmount = Math.round(parsedMin);
+      }
+
+      let maxDiscountAmount: number | null | undefined;
+      if (b.maxDiscountAmount !== undefined) {
+        if (b.maxDiscountAmount === null || b.maxDiscountAmount === '') {
+          maxDiscountAmount = null;
+        } else {
+          const parsedMax = Number(b.maxDiscountAmount);
+          if (!Number.isFinite(parsedMax) || parsedMax <= 0) {
+            throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Mức giảm tối đa phải lớn hơn 0.');
+          }
+          maxDiscountAmount = Math.round(parsedMax);
+        }
+      }
+
+      let usageLimit: number | null | undefined;
+      if (b.usageLimit !== undefined) {
+        if (b.usageLimit === null || b.usageLimit === '') {
+          usageLimit = null;
+        } else {
+          const parsedLimit = Number(b.usageLimit);
+          if (!Number.isFinite(parsedLimit) || parsedLimit < 1) {
+            throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Giới hạn lượt dùng phải là số nguyên dương (>= 1).');
+          }
+          usageLimit = Math.round(parsedLimit);
+        }
+      }
+
+      const startsAt = b.startsAt !== undefined ? (b.startsAt ? String(b.startsAt) : null) : undefined;
+      const expiresAt = b.expiresAt !== undefined ? (b.expiresAt ? String(b.expiresAt) : null) : undefined;
+      if (startsAt && Number.isNaN(new Date(startsAt).getTime())) {
+        throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Thời gian bắt đầu không hợp lệ.');
+      }
+      if (expiresAt && Number.isNaN(new Date(expiresAt).getTime())) {
+        throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Hạn sử dụng không hợp lệ.');
+      }
+      if (startsAt && expiresAt && new Date(expiresAt).getTime() <= new Date(startsAt).getTime()) {
+        throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Hạn sử dụng phải sau thời gian bắt đầu.');
+      }
+
       const updated = await commerceRepository.updateVoucher(code, {
         is_active: typeof b.active === 'boolean' ? b.active : undefined,
         show_on_storefront: typeof b.showOnStorefront === 'boolean' ? b.showOnStorefront : undefined,
+        starts_at: startsAt,
+        expires_at: expiresAt,
+        min_order_amount: minOrderAmount,
+        max_discount_amount: maxDiscountAmount,
+        usage_limit: usageLimit,
       });
       if (!updated) {
         throw new AppError(404, ErrorCode.RESOURCE_NOT_FOUND, 'Không tìm thấy voucher.');
       }
       sendSuccess(res, updated);
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  async approveVoucher(req: Request, res: Response, next: NextFunction) {
+    try {
+      const code = Array.isArray(req.params.code) ? req.params.code[0] : req.params.code;
+      const updated = await commerceRepository.approveVoucher(code, req.user?.sub);
+      if (!updated) {
+        throw new AppError(404, ErrorCode.RESOURCE_NOT_FOUND, 'Không tìm thấy voucher.');
+      }
+      sendSuccess(res, updated);
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  async rejectVoucher(req: Request, res: Response, next: NextFunction) {
+    try {
+      const code = Array.isArray(req.params.code) ? req.params.code[0] : req.params.code;
+      const reason = String(req.body?.reason || '').trim();
+      const updated = await commerceRepository.rejectVoucher(code, reason, req.user?.sub);
+      if (!updated) {
+        throw new AppError(404, ErrorCode.RESOURCE_NOT_FOUND, 'Không tìm thấy voucher.');
+      }
+      sendSuccess(res, updated);
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  async listShopVouchers(req: Request, res: Response, next: NextFunction) {
+    try {
+      const userId = req.user?.sub;
+      if (!userId) {
+        throw new AppError(401, ErrorCode.AUTH_UNAUTHORIZED, 'Vui lòng đăng nhập tài khoản Shop.');
+      }
+      const vouchers = await commerceRepository.listShopVouchers(userId);
+      sendSuccess(res, vouchers);
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  async createShopVoucher(req: Request, res: Response, next: NextFunction) {
+    try {
+      const userId = req.user?.sub;
+      if (!userId) {
+        throw new AppError(401, ErrorCode.AUTH_UNAUTHORIZED, 'Vui lòng đăng nhập tài khoản Shop.');
+      }
+      const b = req.body || {};
+      const discountValue = Number(b.discountValue);
+      if (!b.code || !Number.isFinite(discountValue) || discountValue <= 0) {
+        throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Mã voucher và giá trị giảm không hợp lệ.');
+      }
+      const created = await commerceRepository.createShopVoucher(userId, {
+        code: String(b.code),
+        discountType: b.discountType === 'percent' ? 'percent' : 'fixed',
+        discountValue,
+        titleVi: String(b.titleVi || b.code),
+        titleEn: String(b.titleEn || b.titleVi || b.code),
+        subVi: String(b.subVi || ''),
+        subEn: String(b.subEn || ''),
+        startsAt: b.startsAt ? String(b.startsAt) : null,
+        expiresAt: b.expiresAt ? String(b.expiresAt) : null,
+        minOrderAmount: b.minOrderAmount ? Math.max(0, Math.round(Number(b.minOrderAmount))) : 0,
+        maxDiscountAmount: b.maxDiscountAmount ? Math.max(0, Math.round(Number(b.maxDiscountAmount))) : null,
+        usageLimit: b.usageLimit ? Math.max(1, Math.round(Number(b.usageLimit))) : null,
+      });
+      sendSuccess(res, created, 201);
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  async updateShopVoucher(req: Request, res: Response, next: NextFunction) {
+    try {
+      const userId = req.user?.sub;
+      if (!userId) {
+        throw new AppError(401, ErrorCode.AUTH_UNAUTHORIZED, 'Vui lòng đăng nhập tài khoản Shop.');
+      }
+      const code = Array.isArray(req.params.code) ? req.params.code[0] : req.params.code;
+      const b = req.body || {};
+      const updated = await commerceRepository.updateShopVoucher(userId, code, {
+        is_active: b.active !== undefined ? Boolean(b.active) : undefined,
+        show_on_storefront: b.showOnStorefront !== undefined ? Boolean(b.showOnStorefront) : undefined,
+      });
+      sendSuccess(res, updated);
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  async deleteShopVoucher(req: Request, res: Response, next: NextFunction) {
+    try {
+      const userId = req.user?.sub;
+      if (!userId) {
+        throw new AppError(401, ErrorCode.AUTH_UNAUTHORIZED, 'Vui lòng đăng nhập tài khoản Shop.');
+      }
+      const code = Array.isArray(req.params.code) ? req.params.code[0] : req.params.code;
+      await commerceRepository.deleteShopVoucher(userId, code);
+      sendSuccess(res, { deleted: true });
     } catch (err) {
       next(err);
     }
@@ -394,9 +728,18 @@ export const commerceController = {
     try {
       const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
       const b = req.body || {};
+      if (b.price !== undefined || b.salePrice !== undefined || b.sale_price !== undefined) {
+        throw new AppError(
+          403,
+          ErrorCode.FORBIDDEN_INSUFFICIENT_PERMISSIONS,
+          'Quản trị viên chỉ có quyền kiểm duyệt ẩn/hiện sản phẩm, không được phép chỉnh sửa giá bán của Shop.'
+        );
+      }
+      if (typeof b.isHidden !== 'boolean') {
+        throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Thiếu trạng thái ẩn/hiện sản phẩm (isHidden).');
+      }
       const updated = await commerceRepository.moderateProduct(id, {
-        is_hidden: typeof b.isHidden === 'boolean' ? b.isHidden : undefined,
-        sale_price: b.salePrice !== undefined ? Number(b.salePrice) : undefined,
+        is_hidden: b.isHidden,
       });
       if (!updated) {
         throw new AppError(404, ErrorCode.RESOURCE_NOT_FOUND, 'Không tìm thấy sản phẩm.');

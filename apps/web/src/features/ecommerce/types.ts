@@ -133,7 +133,7 @@ export interface Order {
   discount_amount: number;
   total_amount: number;
   payment_method: PaymentMethod;
-  payment_status: 'unpaid' | 'paid' | 'refunded';
+  payment_status: 'unpaid' | 'paid' | 'refunded' | 'refund_pending';
   status: OrderStatus;
   created_at: string;
   store_name?: string;
@@ -148,6 +148,14 @@ export interface Order {
   paypal_fee_usd?: number | null;
   platform_fee_rate?: number | null;
   completed_at?: string | null;
+  shipping_carrier?: string | null;
+  tracking_code?: string | null;
+  shipped_at?: string | null;
+  buyer_confirmed_at?: string | null;
+  return_status?: 'NONE' | 'REQUESTED' | 'SHOP_APPROVED' | 'SHOP_REJECTED' | 'REFUNDED' | string;
+  return_reason?: string | null;
+  return_requested_at?: string | null;
+  return_resolved_at?: string | null;
   payout_status?: 'PENDING_DELIVERY' | 'READY_FOR_PAYOUT' | 'PROCESSING' | 'PAID_OUT' | 'EXCLUDED' | string;
 }
 

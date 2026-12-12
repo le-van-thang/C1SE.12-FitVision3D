@@ -1,6 +1,5 @@
 import type { Request, Response, NextFunction } from 'express';
-import { AppError } from '@fitvision3d/service-kit';
-import { ErrorCode } from '@fitvision3d/service-kit';
+import { AppError, ErrorCode, isRateLimitTestBypass } from '@fitvision3d/service-kit';
 
 interface AiRateRecord {
   count: number;
@@ -60,7 +59,7 @@ export function enforceAiRateLimit(
   config: AiRateLimitConfig,
   store = defaultAiStore
 ): void {
-  if (process.env.NODE_ENV === 'test' || req.headers['x-test-suite'] === 'true') {
+  if (isRateLimitTestBypass(req)) {
     return;
   }
 

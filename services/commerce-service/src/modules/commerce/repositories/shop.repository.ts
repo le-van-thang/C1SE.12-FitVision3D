@@ -8,6 +8,7 @@ import {
   resolveShopSizeSpec,
   sanitizeAndValidateSizeSpecs,
 } from './commerce.shared.js';
+import { hydrateOrderItemsImages } from './order.repository.js';
 
 export const shopRepository = {
   async ensureShopForUser(userId: string) {
@@ -126,7 +127,7 @@ export const shopRepository = {
         `SELECT id, brand_name, shop_id, COALESCE(is_mall, FALSE) AS is_mall, name, name_en, slug, category, gender_target,
                 price, sale_price, rating::float, reviews_count, fabric_material, fabric_material_en,
                 stretch_type, image_url, secondary_image_url, video_url, description, description_en,
-                is_bestseller, is_bespoke, is_hidden, variants, created_at, updated_at
+                is_bestseller, is_hidden, variants, created_at, updated_at
          FROM products
          WHERE (LOWER(brand_name) = LOWER($1) OR LOWER(REPLACE(brand_name, ' ', '-')) = LOWER($1))
            AND is_hidden = FALSE
@@ -158,7 +159,7 @@ export const shopRepository = {
         `SELECT id, brand_name, shop_id, COALESCE(is_mall, FALSE) AS is_mall, name, name_en, slug, category, gender_target,
                 price, sale_price, rating::float, reviews_count, fabric_material, fabric_material_en,
                 stretch_type, image_url, secondary_image_url, video_url, description, description_en,
-                is_bestseller, is_bespoke, is_hidden, variants, created_at, updated_at
+                is_bestseller, is_hidden, variants, created_at, updated_at
          FROM products
          WHERE (shop_id = $1 OR LOWER(brand_name) = LOWER($2)) AND is_hidden = FALSE
          ORDER BY created_at DESC`,
@@ -498,7 +499,7 @@ export const shopRepository = {
         `SELECT id, brand_name, shop_id, COALESCE(is_mall, FALSE) AS is_mall, name, name_en, slug, category, gender_target,
                 price, sale_price, rating::float, reviews_count, fabric_material, fabric_material_en,
                 stretch_type, image_url, secondary_image_url, video_url, description, description_en,
-                is_bestseller, is_bespoke, is_hidden, variants, created_at, updated_at
+                is_bestseller, is_hidden, variants, created_at, updated_at
          FROM products
          WHERE shop_id = $1 OR LOWER(brand_name) = LOWER($2)
          ORDER BY created_at DESC`,
@@ -508,10 +509,13 @@ export const shopRepository = {
         `SELECT id, customer_id, customer_name, recipient, items,
                 subtotal, shipping_fee, discount_amount, total_amount,
                 payment_method, payment_status, status, store_name, shop_id,
-                has_bespoke_items, measurement_snapshot,
+                measurement_snapshot,
                 payment_group_id, paypal_order_id, paypal_capture_id,
                 exchange_rate_vnd, paid_amount_usd::float, paypal_fee_usd::float,
                 platform_fee_rate::float, completed_at, payout_status,
+                shipping_carrier, tracking_code, shipped_at, buyer_confirmed_at,
+                COALESCE(return_status, 'NONE') AS return_status,
+                return_reason, return_requested_at, return_resolved_at,
                 estimated_delivery, created_at, updated_at
          FROM orders
          WHERE shop_id = $1
@@ -536,12 +540,14 @@ export const shopRepository = {
       ),
     ]);
 
+    const hydratedOrders = await hydrateOrderItemsImages(orders);
+
     return {
       shop,
       authProvider,
       reputation,
       products,
-      orders,
+      orders: hydratedOrders,
       reviews,
     };
   },

@@ -25,6 +25,15 @@ export interface SlidingRateLimiterOptions {
 }
 
 /**
+ * Allows bypassing rate limits only in test environments, or via x-test-suite
+ * when not running in production.
+ */
+export function isRateLimitTestBypass(req: Request): boolean {
+  if (process.env.NODE_ENV === 'test') return true;
+  return process.env.NODE_ENV !== 'production' && req.headers['x-test-suite'] === 'true';
+}
+
+/**
  * Creates a lightweight sliding-window in-memory rate limiter middleware
  * with automatic stale-entry cleanup, Retry-After headers, and test-suite bypass.
  */
@@ -34,11 +43,7 @@ export function createRateLimiter(options: SlidingRateLimiterOptions) {
   const bucket = options.bucket ?? 'default';
 
   return function rateLimitMiddleware(req: Request, res: Response, next: NextFunction): void {
-    if (
-      process.env.NODE_ENV === 'test' ||
-      req.headers['x-test-suite'] === 'true' ||
-      options.skip?.(req)
-    ) {
+    if (isRateLimitTestBypass(req) || options.skip?.(req)) {
       return next();
     }
 

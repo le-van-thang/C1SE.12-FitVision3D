@@ -4,6 +4,7 @@ import { AppError, ErrorCode } from '@fitvision3d/service-kit';
 import {
   DEFAULT_PANT_SPECS,
   DEFAULT_TOP_SPECS,
+  OFFER_COST_MAP,
   SHOP_MAX_PRODUCTS_QUOTA,
   assertShopAntiSpam,
   buildStableColorToken,
@@ -12,6 +13,14 @@ import {
   parseStockValue,
   resolveShopSizeSpec,
 } from './commerce.shared.js';
+import { calculateCouponDiscount } from '../payout.helpers.js';
+import {
+  assertVoucherApprovedAndActive,
+  computeScopedVoucherSubtotal,
+  type VoucherApprovalStatus,
+  type VoucherCartItemInput,
+} from '../voucher.helpers.js';
+import { membershipRepository } from './membership.repository.js';
 import { shopRepository } from './shop.repository.js';
 
 export const settingsCatalogRepository = {
@@ -19,10 +28,128 @@ export const settingsCatalogRepository = {
     await ensureCommerceTablesAndSeed();
     const rows = await query(
       `SELECT id, marquee_enabled, marquee_items_vi, marquee_items_en,
-              hero_badge_vi, hero_title_vi, hero_highlight_vi, updated_at
+              hero_badge_vi, hero_title_vi, hero_highlight_vi,
+              COALESCE(standard_shipping_fee_vnd, 30000) AS standard_shipping_fee_vnd,
+              COALESCE(freeship_threshold_vnd, 1000000) AS freeship_threshold_vnd,
+              COALESCE(return_window_days, 14) AS return_window_days,
+              COALESCE(shop_max_products_quota, 50) AS shop_max_products_quota,
+              COALESCE(tier_silver_min_spend, 2000000)::bigint AS tier_silver_min_spend,
+              COALESCE(tier_gold_min_spend, 5000000)::bigint AS tier_gold_min_spend,
+              COALESCE(tier_vip_min_spend, 15000000)::bigint AS tier_vip_min_spend,
+              COALESCE(paypal_vnd_rate, 25400) AS paypal_vnd_rate,
+              COALESCE(paypal_platform_fee_rate, 0.05)::float AS paypal_platform_fee_rate,
+              COALESCE(paypal_hold_days, 0) AS paypal_hold_days,
+              COALESCE(maintenance_mode, FALSE) AS maintenance_mode,
+              COALESCE(maintenance_message_vi, 'Hệ thống FitVision 3D đang nâng cấp định kỳ để phục vụ bạn tốt hơn. Vui lòng quay lại sau ít phút!') AS maintenance_message_vi,
+              COALESCE(maintenance_message_en, 'FitVision 3D is undergoing scheduled maintenance. Please check back in a few minutes!') AS maintenance_message_en,
+              COALESCE(ai_measurement_enabled, TRUE) AS ai_measurement_enabled,
+              updated_at
        FROM platform_settings WHERE id = 'default' LIMIT 1`
     );
     return rows[0] || null;
+  },
+
+  async saveSystemSettings(input: {
+    standardShippingFeeVnd: number;
+    freeshipThresholdVnd: number;
+    returnWindowDays: number;
+    shopMaxProductsQuota: number;
+    tierSilverMinSpend: number;
+    tierGoldMinSpend: number;
+    tierVipMinSpend: number;
+    paypalVndRate: number;
+    paypalPlatformFeeRate: number;
+    paypalHoldDays: number;
+    maintenanceMode: boolean;
+    maintenanceMessageVi: string;
+    maintenanceMessageEn: string;
+    aiMeasurementEnabled?: boolean;
+  }) {
+    await ensureCommerceTablesAndSeed();
+    const fee = Math.round(Number(input.standardShippingFeeVnd));
+    const freeship = Math.round(Number(input.freeshipThresholdVnd));
+    const returnDays = Math.round(Number(input.returnWindowDays));
+    const quota = Math.round(Number(input.shopMaxProductsQuota));
+    const silver = Math.round(Number(input.tierSilverMinSpend));
+    const gold = Math.round(Number(input.tierGoldMinSpend));
+    const vip = Math.round(Number(input.tierVipMinSpend));
+    const paypalRate = Math.round(Number(input.paypalVndRate));
+    const paypalFeeRate = Number(input.paypalPlatformFeeRate);
+    const paypalHoldDays = Math.round(Number(input.paypalHoldDays));
+
+    if (!Number.isFinite(fee) || fee < 0 || fee > 500_000) {
+      throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Phí giao hàng tiêu chuẩn phải từ 0₫ đến 500.000₫.');
+    }
+    if (!Number.isFinite(freeship) || freeship < 0 || freeship > 50_000_000) {
+      throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Ngưỡng miễn phí vận chuyển không hợp lệ.');
+    }
+    if (!Number.isFinite(returnDays) || returnDays < 1 || returnDays > 90) {
+      throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Thời hạn đổi trả phải từ 1 đến 90 ngày.');
+    }
+    if (!Number.isFinite(quota) || quota < 1 || quota > 1000) {
+      throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Hạn mức sản phẩm mỗi Shop phải từ 1 đến 1.000.');
+    }
+    if (!Number.isFinite(silver) || !Number.isFinite(gold) || !Number.isFinite(vip) || silver < 0 || gold <= silver || vip <= gold) {
+      throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Ngưỡng chi tiêu Hội viên phải tăng dần: Bạc < Vàng < VIP.');
+    }
+    if (!Number.isFinite(paypalRate) || paypalRate < 15_000 || paypalRate > 40_000) {
+      throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Tỷ giá PayPal phải nằm trong khoảng 15.000 – 40.000 ₫/USD.');
+    }
+    if (!Number.isFinite(paypalFeeRate) || paypalFeeRate < 0 || paypalFeeRate > 0.3) {
+      throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Tỷ lệ hoa hồng sàn PayPal phải từ 0% đến 30%.');
+    }
+    if (!Number.isFinite(paypalHoldDays) || paypalHoldDays < 0 || paypalHoldDays > 30) {
+      throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Số ngày tạm giữ ký quỹ PayPal phải từ 0 đến 30 ngày.');
+    }
+
+    const msgVi =
+      String(input.maintenanceMessageVi || '').trim().slice(0, 500) ||
+      'Hệ thống FitVision 3D đang nâng cấp định kỳ để phục vụ bạn tốt hơn. Vui lòng quay lại sau ít phút!';
+    const msgEn =
+      String(input.maintenanceMessageEn || '').trim().slice(0, 500) ||
+      'FitVision 3D is undergoing scheduled maintenance. Please check back in a few minutes!';
+
+    await query(
+      `INSERT INTO platform_settings (id) VALUES ('default') ON CONFLICT (id) DO NOTHING`
+    );
+
+    const rows = await query(
+      `UPDATE platform_settings SET
+         standard_shipping_fee_vnd = $1,
+         freeship_threshold_vnd = $2,
+         return_window_days = $3,
+         shop_max_products_quota = $4,
+         tier_silver_min_spend = $5,
+         tier_gold_min_spend = $6,
+         tier_vip_min_spend = $7,
+         paypal_vnd_rate = $8,
+         paypal_platform_fee_rate = $9,
+         paypal_hold_days = $10,
+         maintenance_mode = $11,
+         maintenance_message_vi = $12,
+         maintenance_message_en = $13,
+         ai_measurement_enabled = $14,
+         updated_at = NOW()
+       WHERE id = 'default'
+       RETURNING *`,
+      [
+        fee,
+        freeship,
+        returnDays,
+        quota,
+        silver,
+        gold,
+        vip,
+        paypalRate,
+        Number(paypalFeeRate.toFixed(4)),
+        paypalHoldDays,
+        Boolean(input.maintenanceMode),
+        msgVi,
+        msgEn,
+        input.aiMeasurementEnabled !== undefined ? Boolean(input.aiMeasurementEnabled) : true,
+      ]
+    );
+    return rows[0];
   },
 
   async saveSettings(input: {
@@ -63,13 +190,39 @@ export const settingsCatalogRepository = {
     return rows[0];
   },
 
-  async listVouchers() {
+  async listVouchers(options?: { onlyApproved?: boolean; shopId?: string }) {
     await ensureCommerceTablesAndSeed();
+    const where: string[] = [];
+    const params: any[] = [];
+    if (options?.onlyApproved) {
+      where.push(`COALESCE(approval_status, 'APPROVED') = 'APPROVED'`);
+    }
+    if (options?.shopId) {
+      params.push(options.shopId);
+      where.push(`shop_id = $${params.length}::uuid`);
+    }
+    const whereSql = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
     return query(
       `SELECT code, discount_type, discount_value, title_vi, title_en,
-              sub_vi, sub_en, is_active, show_on_storefront, created_at
+              sub_vi, sub_en, is_active, show_on_storefront,
+              starts_at, expires_at,
+              COALESCE(min_order_amount, 0) AS min_order_amount,
+              max_discount_amount,
+              usage_limit,
+              COALESCE(used_count, 0) AS used_count,
+              shop_id,
+              shop_name,
+              COALESCE(approval_status, 'APPROVED') AS approval_status,
+              rejection_reason,
+              reviewed_by,
+              reviewed_at,
+              created_at, updated_at
        FROM vouchers
-       ORDER BY created_at DESC`
+       ${whereSql}
+       ORDER BY
+         CASE WHEN COALESCE(approval_status, 'APPROVED') = 'PENDING' THEN 0 ELSE 1 END ASC,
+         created_at DESC`,
+      params
     );
   },
 
@@ -83,43 +236,423 @@ export const settingsCatalogRepository = {
     subEn: string;
     active: boolean;
     showOnStorefront: boolean;
+    startsAt?: string | null;
+    expiresAt?: string | null;
+    minOrderAmount?: number;
+    maxDiscountAmount?: number | null;
+    usageLimit?: number | null;
+    shopId?: string | null;
+    shopName?: string | null;
+    approvalStatus?: VoucherApprovalStatus;
   }) {
     await ensureCommerceTablesAndSeed();
+    const cleanCode = v.code.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 40);
+    if (cleanCode.length < 3) {
+      throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Mã voucher phải có tối thiểu 3 ký tự (chữ và số).');
+    }
+    const cleanVal = Math.round(Number(v.discountValue));
+    if (!Number.isFinite(cleanVal) || cleanVal <= 0) {
+      throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Giá trị giảm phải lớn hơn 0.');
+    }
+    if (v.discountType === 'percent' && cleanVal > 100) {
+      throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Phần trăm giảm giá không được vượt quá 100%.');
+    }
+    const startsAt = v.startsAt ? new Date(v.startsAt) : null;
+    const expiresAt = v.expiresAt ? new Date(v.expiresAt) : null;
+    if (startsAt && Number.isNaN(startsAt.getTime())) {
+      throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Thời gian bắt đầu không hợp lệ.');
+    }
+    if (expiresAt && Number.isNaN(expiresAt.getTime())) {
+      throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Hạn sử dụng không hợp lệ.');
+    }
+    if (startsAt && expiresAt && expiresAt <= startsAt) {
+      throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Hạn sử dụng phải sau thời gian bắt đầu.');
+    }
+    const minOrderAmount = Math.max(0, Math.round(Number(v.minOrderAmount || 0)));
+    const maxDiscountAmount =
+      v.maxDiscountAmount !== undefined && v.maxDiscountAmount !== null && Number(v.maxDiscountAmount) > 0
+        ? Math.round(Number(v.maxDiscountAmount))
+        : null;
+    const usageLimit =
+      v.usageLimit !== undefined && v.usageLimit !== null && Number(v.usageLimit) > 0
+        ? Math.round(Number(v.usageLimit))
+        : null;
+    const approvalStatus: VoucherApprovalStatus = v.approvalStatus || 'APPROVED';
+
     const rows = await query(
       `INSERT INTO vouchers (
          code, discount_type, discount_value, title_vi, title_en,
-         sub_vi, sub_en, is_active, show_on_storefront
-       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+         sub_vi, sub_en, is_active, show_on_storefront,
+         starts_at, expires_at, min_order_amount, max_discount_amount, usage_limit, used_count,
+         shop_id, shop_name, approval_status, updated_at
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 0, $15::uuid, $16, $17::varchar, NOW())
        RETURNING *`,
       [
-        v.code.toUpperCase(),
+        cleanCode,
         v.discountType,
-        v.discountValue,
+        cleanVal,
         v.titleVi,
         v.titleEn,
         v.subVi,
         v.subEn,
-        v.active,
-        v.showOnStorefront,
+        approvalStatus === 'APPROVED' ? v.active : false,
+        approvalStatus === 'APPROVED' ? v.showOnStorefront : false,
+        startsAt ? startsAt.toISOString() : null,
+        expiresAt ? expiresAt.toISOString() : null,
+        minOrderAmount,
+        maxDiscountAmount,
+        usageLimit,
+        v.shopId || null,
+        v.shopName || null,
+        approvalStatus,
       ]
     );
     return rows[0];
   },
 
-  async updateVoucher(
+  async listShopVouchers(ownerId: string) {
+    await ensureCommerceTablesAndSeed();
+    const shopRows = await query<{ id: string; shop_name: string; status: string }>(
+      'SELECT id, shop_name, status FROM shops WHERE owner_id = $1::uuid LIMIT 1',
+      [ownerId]
+    );
+    const shop = shopRows[0];
+    if (!shop) return [];
+    return settingsCatalogRepository.listVouchers({ shopId: String(shop.id) });
+  },
+
+  async createShopVoucher(
+    ownerId: string,
+    v: {
+      code: string;
+      discountType: 'fixed' | 'percent';
+      discountValue: number;
+      titleVi: string;
+      titleEn: string;
+      subVi: string;
+      subEn: string;
+      startsAt?: string | null;
+      expiresAt?: string | null;
+      minOrderAmount?: number;
+      maxDiscountAmount?: number | null;
+      usageLimit?: number | null;
+    }
+  ) {
+    await ensureCommerceTablesAndSeed();
+    const shopRows = await query<{ id: string; shop_name: string; status: string }>(
+      'SELECT id, shop_name, status FROM shops WHERE owner_id = $1::uuid LIMIT 1',
+      [ownerId]
+    );
+    const shop = shopRows[0];
+    if (!shop || shop.status !== 'APPROVED') {
+      throw new AppError(403, ErrorCode.FORBIDDEN_INSUFFICIENT_PERMISSIONS, 'Gian hàng chưa được phê duyệt để tạo mã giảm giá.');
+    }
+    return settingsCatalogRepository.createVoucher({
+      ...v,
+      active: false,
+      showOnStorefront: false,
+      shopId: String(shop.id),
+      shopName: String(shop.shop_name),
+      approvalStatus: 'PENDING',
+    });
+  },
+
+  async updateShopVoucher(
+    ownerId: string,
     code: string,
     patch: { is_active?: boolean; show_on_storefront?: boolean }
   ) {
     await ensureCommerceTablesAndSeed();
+    const shopRows = await query<{ id: string; shop_name: string; status: string }>(
+      'SELECT id, shop_name, status FROM shops WHERE owner_id = $1::uuid LIMIT 1',
+      [ownerId]
+    );
+    const shop = shopRows[0];
+    if (!shop || shop.status !== 'APPROVED') {
+      throw new AppError(403, ErrorCode.FORBIDDEN_INSUFFICIENT_PERMISSIONS, 'Gian hàng chưa được phê duyệt.');
+    }
+    const existing = await query<{ code: string; approval_status: string; shop_id: string | null }>(
+      `SELECT code, COALESCE(approval_status, 'APPROVED') AS approval_status, shop_id
+       FROM vouchers
+       WHERE UPPER(code) = UPPER($1) AND shop_id = $2::uuid
+       LIMIT 1`,
+      [code, shop.id]
+    );
+    if (existing.length === 0) {
+      throw new AppError(404, ErrorCode.RESOURCE_NOT_FOUND, 'Không tìm thấy mã giảm giá thuộc gian hàng của bạn.');
+    }
+    if (existing[0].approval_status !== 'APPROVED') {
+      throw new AppError(
+        400,
+        ErrorCode.VALIDATION_FAILED,
+        'Voucher chưa được Quản trị viên duyệt nên chưa thể bật/tắt hiển thị.'
+      );
+    }
+    const rows = await query(
+      `UPDATE vouchers SET
+         is_active = COALESCE($3, is_active),
+         show_on_storefront = COALESCE($4, show_on_storefront),
+         updated_at = NOW()
+       WHERE UPPER(code) = UPPER($1) AND shop_id = $2::uuid
+       RETURNING *`,
+      [code, shop.id, patch.is_active ?? null, patch.show_on_storefront ?? null]
+    );
+    return rows[0] || null;
+  },
+
+  async deleteShopVoucher(ownerId: string, code: string) {
+    await ensureCommerceTablesAndSeed();
+    const shopRows = await query<{ id: string; shop_name: string; status: string }>(
+      'SELECT id, shop_name, status FROM shops WHERE owner_id = $1::uuid LIMIT 1',
+      [ownerId]
+    );
+    const shop = shopRows[0];
+    if (!shop) {
+      throw new AppError(403, ErrorCode.FORBIDDEN_INSUFFICIENT_PERMISSIONS, 'Không tìm thấy gian hàng của bạn.');
+    }
+    const res = await query(
+      `DELETE FROM vouchers WHERE UPPER(code) = UPPER($1) AND shop_id = $2::uuid RETURNING code`,
+      [code, shop.id]
+    );
+    if (res.length === 0) {
+      throw new AppError(404, ErrorCode.RESOURCE_NOT_FOUND, 'Không tìm thấy mã giảm giá thuộc gian hàng của bạn.');
+    }
+  },
+
+  async approveVoucher(code: string, adminUserId?: string) {
+    await ensureCommerceTablesAndSeed();
+    const reviewer = adminUserId && /^[0-9a-f-]{36}$/i.test(adminUserId) ? adminUserId : null;
+    const rows = await query(
+      `UPDATE vouchers SET
+         approval_status = 'APPROVED',
+         is_active = TRUE,
+         show_on_storefront = TRUE,
+         rejection_reason = NULL,
+         reviewed_by = $2::uuid,
+         reviewed_at = NOW(),
+         updated_at = NOW()
+       WHERE UPPER(code) = UPPER($1)
+       RETURNING *`,
+      [code, reviewer]
+    );
+    return rows[0] || null;
+  },
+
+  async rejectVoucher(code: string, reason: string, adminUserId?: string) {
+    await ensureCommerceTablesAndSeed();
+    const cleanReason = String(reason || '').trim();
+    if (cleanReason.length < 3) {
+      throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Vui lòng nhập lý do từ chối voucher (tối thiểu 3 ký tự).');
+    }
+    const reviewer = adminUserId && /^[0-9a-f-]{36}$/i.test(adminUserId) ? adminUserId : null;
+    const rows = await query(
+      `UPDATE vouchers SET
+         approval_status = 'REJECTED',
+         is_active = FALSE,
+         show_on_storefront = FALSE,
+         rejection_reason = $2,
+         reviewed_by = $3::uuid,
+         reviewed_at = NOW(),
+         updated_at = NOW()
+       WHERE UPPER(code) = UPPER($1)
+       RETURNING *`,
+      [code, cleanReason, reviewer]
+    );
+    return rows[0] || null;
+  },
+
+  async updateVoucher(
+    code: string,
+    patch: {
+      is_active?: boolean;
+      show_on_storefront?: boolean;
+      starts_at?: string | null;
+      expires_at?: string | null;
+      min_order_amount?: number;
+      max_discount_amount?: number | null;
+      usage_limit?: number | null;
+    }
+  ) {
+    await ensureCommerceTablesAndSeed();
+    const hasStartsAt = patch.starts_at !== undefined;
+    const hasExpiresAt = patch.expires_at !== undefined;
+    const hasMaxDiscount = patch.max_discount_amount !== undefined;
+    const hasUsageLimit = patch.usage_limit !== undefined;
+
+    if (hasStartsAt || hasExpiresAt) {
+      const existingRows = await query<{ starts_at: string | null; expires_at: string | null }>(
+        'SELECT starts_at, expires_at FROM vouchers WHERE code = $1 LIMIT 1',
+        [code.toUpperCase()]
+      );
+      if (existingRows.length === 0) return null;
+      const nextStart = hasStartsAt ? patch.starts_at : existingRows[0].starts_at;
+      const nextEnd = hasExpiresAt ? patch.expires_at : existingRows[0].expires_at;
+      const startDate = nextStart ? new Date(nextStart) : null;
+      const endDate = nextEnd ? new Date(nextEnd) : null;
+      if (startDate && Number.isNaN(startDate.getTime())) {
+        throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Thời gian bắt đầu không hợp lệ.');
+      }
+      if (endDate && Number.isNaN(endDate.getTime())) {
+        throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Hạn sử dụng không hợp lệ.');
+      }
+      if (startDate && endDate && endDate <= startDate) {
+        throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Hạn sử dụng phải sau thời gian bắt đầu.');
+      }
+    }
+
     const rows = await query(
       `UPDATE vouchers SET
          is_active = COALESCE($2, is_active),
-         show_on_storefront = COALESCE($3, show_on_storefront)
+         show_on_storefront = COALESCE($3, show_on_storefront),
+         starts_at = CASE WHEN $4 THEN $5::timestamptz ELSE starts_at END,
+         expires_at = CASE WHEN $6 THEN $7::timestamptz ELSE expires_at END,
+         min_order_amount = COALESCE($8, min_order_amount),
+         max_discount_amount = CASE WHEN $9 THEN $10::integer ELSE max_discount_amount END,
+         usage_limit = CASE WHEN $11 THEN $12::integer ELSE usage_limit END,
+         updated_at = NOW()
        WHERE code = $1
        RETURNING *`,
-      [code.toUpperCase(), patch.is_active ?? null, patch.show_on_storefront ?? null]
+      [
+        code.toUpperCase(),
+        patch.is_active ?? null,
+        patch.show_on_storefront ?? null,
+        hasStartsAt,
+        patch.starts_at || null,
+        hasExpiresAt,
+        patch.expires_at || null,
+        patch.min_order_amount !== undefined ? Math.max(0, Math.round(Number(patch.min_order_amount) || 0)) : null,
+        hasMaxDiscount,
+        patch.max_discount_amount && Number(patch.max_discount_amount) > 0
+          ? Math.round(Number(patch.max_discount_amount))
+          : null,
+        hasUsageLimit,
+        patch.usage_limit && Number(patch.usage_limit) > 0 ? Math.round(Number(patch.usage_limit)) : null,
+      ]
     );
     return rows[0] || null;
+  },
+
+  async validateVoucherForCheckout(params: {
+    code: string;
+    subtotalVnd: number;
+    discountBaseSubtotalVnd?: number;
+    userId?: string | null;
+    items?: VoucherCartItemInput[];
+  }) {
+    await ensureCommerceTablesAndSeed();
+    const cleanCode = String(params.code || '').trim().toUpperCase();
+    if (!cleanCode) {
+      throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Vui lòng nhập mã giảm giá.');
+    }
+    const rows = await query<{
+      code: string;
+      discount_type: 'fixed' | 'percent';
+      discount_value: number;
+      title_vi: string;
+      title_en: string;
+      sub_vi: string;
+      sub_en: string;
+      is_active: boolean;
+      show_on_storefront: boolean;
+      starts_at: string | null;
+      expires_at: string | null;
+      min_order_amount: number;
+      max_discount_amount: number | null;
+      usage_limit: number | null;
+      used_count: number;
+      shop_id: string | null;
+      shop_name: string | null;
+      approval_status: string;
+    }>(
+      `SELECT code, discount_type, discount_value, title_vi, title_en, sub_vi, sub_en,
+              is_active, show_on_storefront, starts_at, expires_at,
+              COALESCE(min_order_amount, 0) AS min_order_amount,
+              max_discount_amount, usage_limit, COALESCE(used_count, 0) AS used_count,
+              shop_id, shop_name, COALESCE(approval_status, 'APPROVED') AS approval_status
+       FROM vouchers
+       WHERE UPPER(code) = UPPER($1)
+       LIMIT 1`,
+      [cleanCode]
+    );
+    const voucher = rows[0];
+    assertVoucherApprovedAndActive(voucher, cleanCode);
+
+    const now = Date.now();
+    if (voucher.starts_at && new Date(voucher.starts_at).getTime() > now) {
+      throw new AppError(400, ErrorCode.VALIDATION_FAILED, `Mã "${cleanCode}" chưa đến thời gian áp dụng.`);
+    }
+    if (voucher.expires_at && new Date(voucher.expires_at).getTime() < now) {
+      throw new AppError(400, ErrorCode.VALIDATION_FAILED, `Mã giảm giá "${cleanCode}" đã hết hạn sử dụng.`);
+    }
+    if (voucher.usage_limit !== null && Number(voucher.used_count || 0) >= Number(voucher.usage_limit)) {
+      throw new AppError(400, ErrorCode.VALIDATION_FAILED, `Mã giảm giá "${cleanCode}" đã hết lượt sử dụng.`);
+    }
+
+    const { eligibleSubtotalVnd, isShopScoped } = computeScopedVoucherSubtotal(
+      voucher,
+      params.items,
+      params.subtotalVnd
+    );
+
+    const minOrder = Math.max(
+      Number(voucher.min_order_amount || 0),
+      cleanCode === 'FITVISION50' ? 600_000 : 0
+    );
+    if (minOrder > 0 && eligibleSubtotalVnd < minOrder) {
+      const scopeHint = isShopScoped && voucher.shop_name ? ` thuộc gian hàng "${voucher.shop_name}"` : '';
+      throw new AppError(
+        400,
+        ErrorCode.VALIDATION_FAILED,
+        `Mã ${cleanCode} yêu cầu giá trị sản phẩm${scopeHint} tối thiểu ${minOrder.toLocaleString('vi-VN')}₫.`
+      );
+    }
+
+    const requiresMemberAuth = Boolean(OFFER_COST_MAP[cleanCode] || cleanCode === 'FITSILVER5');
+    if (requiresMemberAuth && !params.userId) {
+      throw new AppError(
+        400,
+        ErrorCode.VALIDATION_FAILED,
+        `Mã ưu đãi hội viên ${cleanCode} yêu cầu đăng nhập tài khoản để xác thực điều kiện áp dụng.`
+      );
+    }
+
+    if (params.userId) {
+      const wallet = await membershipRepository.getMembershipWallet(params.userId);
+      if (OFFER_COST_MAP[cleanCode] && !wallet.unlockedCodes.includes(cleanCode)) {
+        throw new AppError(
+          400,
+          ErrorCode.VALIDATION_FAILED,
+          `Mã ${cleanCode} cần đổi bằng FitPoints trong mục Hội Viên trước khi sử dụng.`
+        );
+      }
+      if (cleanCode === 'FITSILVER5' && wallet.tierId === 'member') {
+        throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Mã FITSILVER5 chỉ áp dụng từ hạng Hội Viên Bạc trở lên.');
+      }
+    }
+
+    const discountBase = isShopScoped
+      ? eligibleSubtotalVnd
+      : params.discountBaseSubtotalVnd !== undefined
+        ? Math.max(0, Math.round(Number(params.discountBaseSubtotalVnd) || 0))
+        : eligibleSubtotalVnd;
+    const discountAmount = calculateCouponDiscount(
+      discountBase,
+      voucher.discount_type,
+      Number(voucher.discount_value || 0),
+      voucher.max_discount_amount
+    );
+
+    return {
+      valid: true,
+      voucher,
+      discountAmount,
+      eligibleSubtotalVnd,
+      shopId: voucher.shop_id || null,
+      shopName: voucher.shop_name || null,
+      remainingUses:
+        voucher.usage_limit !== null ? Math.max(0, Number(voucher.usage_limit) - Number(voucher.used_count || 0)) : null,
+      checkedAt: new Date().toISOString(),
+    };
   },
 
   async deleteVoucher(code: string) {
@@ -134,7 +667,7 @@ export const settingsCatalogRepository = {
       `SELECT id, brand_name, shop_id, COALESCE(is_mall, FALSE) AS is_mall, name, name_en, slug, category, gender_target,
               price, sale_price, rating::float, reviews_count, fabric_material, fabric_material_en,
               stretch_type, image_url, secondary_image_url, video_url, description, description_en,
-              is_bestseller, is_bespoke, is_hidden, variants, created_at, updated_at
+              is_bestseller, is_hidden, variants, created_at, updated_at
        FROM products
        ${whereClause}
        ORDER BY created_at DESC, id ASC`
@@ -143,18 +676,16 @@ export const settingsCatalogRepository = {
 
   async moderateProduct(
     id: string,
-    patch: { is_hidden?: boolean; sale_price?: number | null }
+    patch: { is_hidden: boolean }
   ) {
     await ensureCommerceTablesAndSeed();
-    const hasSalePrice = patch.sale_price !== undefined;
     const rows = await query(
       `UPDATE products SET
-         is_hidden = COALESCE($2, is_hidden),
-         sale_price = CASE WHEN $3 THEN $4::integer ELSE sale_price END,
+         is_hidden = $2,
          updated_at = NOW()
        WHERE id = $1
        RETURNING *, rating::float`,
-      [id, patch.is_hidden ?? null, hasSalePrice, patch.sale_price ?? null]
+      [id, patch.is_hidden]
     );
     return rows[0] || null;
   },
@@ -197,8 +728,10 @@ export const settingsCatalogRepository = {
       'SELECT COUNT(*)::text AS cnt FROM products WHERE shop_id = $1',
       [shop.id]
     );
-    if (parseInt(quotaRows[0]?.cnt || '0', 10) >= SHOP_MAX_PRODUCTS_QUOTA) {
-      throw new Error(`Hạn mức tối đa mỗi Shop là ${SHOP_MAX_PRODUCTS_QUOTA} sản phẩm để đảm bảo chất lượng sàn.`);
+    const platformSettings = await settingsCatalogRepository.getSettings();
+    const maxQuota = Math.max(1, Number(platformSettings?.shop_max_products_quota ?? SHOP_MAX_PRODUCTS_QUOTA));
+    if (parseInt(quotaRows[0]?.cnt || '0', 10) >= maxQuota) {
+      throw new Error(`Hạn mức tối đa mỗi Shop là ${maxQuota} sản phẩm để đảm bảo chất lượng sàn.`);
     }
 
     const category = ['shirt', 'polo', 'pants', 'dress', 'blazer'].includes(payload.category)
@@ -278,17 +811,16 @@ export const settingsCatalogRepository = {
     const imageUrl = rawColors[0]?.imageUrl || fallbackImg;
     const secondaryImageUrl =
       rawColors[1]?.imageUrl && rawColors[1].imageUrl !== imageUrl ? rawColors[1].imageUrl : null;
-    const isBespoke = false;
 
     const rows = await query(
       `INSERT INTO products (
          id, brand_name, shop_id, is_mall, name, name_en, slug, category, gender_target,
          price, sale_price, rating, reviews_count, fabric_material, fabric_material_en,
-         stretch_type, image_url, secondary_image_url, video_url, description, description_en, is_bestseller, is_bespoke, is_hidden, variants
+         stretch_type, image_url, secondary_image_url, video_url, description, description_en, is_bestseller, is_hidden, variants
        ) VALUES (
          $1, $2, $3, $4, $5, $5, $6, $7, $8,
          $9, $10, 0.0, 0, $11, $11,
-         $12, $13, $14, $15, $16, $16, TRUE, $18, FALSE, $17::jsonb
+         $12, $13, $14, $15, $16, $16, TRUE, FALSE, $17::jsonb
        ) RETURNING *, rating::float`,
       [
         id,
@@ -308,7 +840,6 @@ export const settingsCatalogRepository = {
         rawVideo || null,
         String(payload.description || 'Thiết kế thời trang chuẩn phom dáng, hỗ trợ chọn size chính xác bằng AI quét vóc dáng 3D FitVision.').trim(),
         JSON.stringify(variants),
-        isBespoke,
       ]
     );
     return rows[0];
@@ -394,8 +925,6 @@ export const settingsCatalogRepository = {
         : existing.sale_price;
     const nextHidden =
       typeof patch.isHidden === 'boolean' ? patch.isHidden : Boolean(existing.is_hidden);
-    const nextBespoke =
-      typeof patch.isBespoke === 'boolean' ? patch.isBespoke : Boolean(existing.is_bespoke);
     const nextFabric =
       patch.fabricMaterial !== undefined
         ? String(patch.fabricMaterial).trim() || existing.fabric_material
@@ -550,16 +1079,15 @@ export const settingsCatalogRepository = {
          price = $6,
          sale_price = $7,
          is_hidden = $8,
-         is_bespoke = $9,
-         fabric_material = $10,
-         fabric_material_en = $11,
-         stretch_type = $12,
-         image_url = $13,
-         secondary_image_url = $14,
-         video_url = $15,
-         description = $16,
-         description_en = $17,
-         variants = $18::jsonb,
+         fabric_material = $9,
+         fabric_material_en = $10,
+         stretch_type = $11,
+         image_url = $12,
+         secondary_image_url = $13,
+         video_url = $14,
+         description = $15,
+         description_en = $16,
+         variants = $17::jsonb,
          updated_at = NOW()
        WHERE id = $1
        RETURNING *, rating::float`,
@@ -572,7 +1100,6 @@ export const settingsCatalogRepository = {
         nextPrice,
         nextSalePrice,
         nextHidden,
-        nextBespoke,
         nextFabric,
         nextFabricEn,
         nextStretch,
@@ -621,7 +1148,10 @@ export const settingsCatalogRepository = {
     const purchased = await query<{ cnt: string }>(
       `SELECT COUNT(*)::text AS cnt
        FROM orders
-       WHERE customer_id = $1 AND status <> 'cancelled' AND (status = 'completed' OR payment_status = 'paid')
+       WHERE customer_id = $1
+         AND status <> 'cancelled'
+         AND (status = 'completed' OR buyer_confirmed_at IS NOT NULL)
+         AND COALESCE(return_status, 'NONE') NOT IN ('REQUESTED', 'SHOP_APPROVED', 'REFUNDED')
          AND EXISTS (
            SELECT 1 FROM jsonb_array_elements(items) AS el
            WHERE el->'product'->>'id' = $2
@@ -633,7 +1163,7 @@ export const settingsCatalogRepository = {
       throw new AppError(
         403,
         ErrorCode.FORBIDDEN_INSUFFICIENT_PERMISSIONS,
-        'Bạn cần mua và thanh toán hoặc hoàn tất đơn hàng chứa sản phẩm này trước khi gửi đánh giá.'
+        'Chỉ khách hàng đã mua và xác nhận nhận sản phẩm này mới có thể gửi đánh giá & bình luận.'
       );
     }
 

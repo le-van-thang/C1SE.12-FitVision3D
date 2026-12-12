@@ -1,5 +1,5 @@
 import type { Request, Response, NextFunction } from 'express';
-import { AppError, ErrorCode, createRateLimiter } from '@fitvision3d/service-kit';
+import { AppError, ErrorCode, createRateLimiter, isRateLimitTestBypass } from '@fitvision3d/service-kit';
 
 interface RateLimitRecord {
   count: number;
@@ -14,7 +14,7 @@ const ipRegisterStore = new Map<string, RateLimitRecord>();
  */
 export function registerRateLimiter(req: Request, res: Response, next: NextFunction): void {
   // Bỏ qua rate limit khi đang chạy test nội bộ
-  if (process.env.NODE_ENV === 'test' || req.headers['x-test-suite'] === 'true') {
+  if (isRateLimitTestBypass(req)) {
     return next();
   }
 
@@ -55,7 +55,7 @@ const sensitiveStore = new Map<string, RateLimitRecord>();
  * tối đa 5 lần / 5 phút theo từng tài khoản (chống dò mật khẩu hiện tại).
  */
 export function sensitiveActionRateLimiter(req: Request, res: Response, next: NextFunction): void {
-  if (process.env.NODE_ENV === 'test' || req.headers['x-test-suite'] === 'true') {
+  if (isRateLimitTestBypass(req)) {
     return next();
   }
   const key = `${req.user?.sub || req.ip || 'unknown'}:${req.path}`;

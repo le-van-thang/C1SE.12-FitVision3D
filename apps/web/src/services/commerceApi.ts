@@ -27,6 +27,20 @@ export interface DbPlatformSettings {
   hero_badge_vi: string;
   hero_title_vi: string;
   hero_highlight_vi: string;
+  standard_shipping_fee_vnd?: number;
+  freeship_threshold_vnd?: number;
+  return_window_days?: number;
+  shop_max_products_quota?: number;
+  tier_silver_min_spend?: number;
+  tier_gold_min_spend?: number;
+  tier_vip_min_spend?: number;
+  paypal_vnd_rate?: number;
+  paypal_platform_fee_rate?: number;
+  paypal_hold_days?: number;
+  maintenance_mode?: boolean;
+  ai_measurement_enabled?: boolean;
+  maintenance_message_vi?: string;
+  maintenance_message_en?: string;
 }
 
 export interface DbVoucher {
@@ -39,6 +53,29 @@ export interface DbVoucher {
   sub_en: string;
   is_active: boolean;
   show_on_storefront: boolean;
+  starts_at?: string | null;
+  expires_at?: string | null;
+  min_order_amount?: number;
+  max_discount_amount?: number | null;
+  usage_limit?: number | null;
+  used_count?: number;
+  shop_id?: string | null;
+  shop_name?: string | null;
+  approval_status?: 'PENDING' | 'APPROVED' | 'REJECTED';
+  rejection_reason?: string | null;
+  reviewed_by?: string | null;
+  reviewed_at?: string | null;
+}
+
+export interface VoucherValidationResult {
+  valid: boolean;
+  voucher: DbVoucher;
+  discountAmount: number;
+  eligibleSubtotalVnd?: number;
+  shopId?: string | null;
+  shopName?: string | null;
+  remainingUses: number | null;
+  checkedAt: string;
 }
 
 export interface DbProduct extends FashionProduct {
@@ -143,6 +180,7 @@ export interface ShopPayoutLedgerResponse {
   summary: {
     readyVnd: number;
     readyUsd: number;
+    processingVnd?: number;
     escrowHoldVnd: number;
     paidOutVnd: number;
     totalPlatformFeeVnd: number;
@@ -156,8 +194,10 @@ export interface AdminPayoutOverviewResponse {
   policy: PayPalPublicConfig;
   summary: {
     totalEscrowHoldVnd: number;
+    totalProcessingVnd?: number;
     totalReadyDisburseVnd: number;
     totalPlatformCommissionVnd: number;
+    totalPayPalFeeVnd?: number;
     totalPaidOutVnd: number;
   };
   shops: Array<{
@@ -170,6 +210,7 @@ export interface AdminPayoutOverviewResponse {
     holdingNetVnd: number;
     paidOutNetVnd: number;
     platformCommissionVnd: number;
+    paypalFeeVnd?: number;
   }>;
   payoutHistory: ShopPayoutBatchRecord[];
 }
@@ -334,10 +375,44 @@ export const commerceApi = {
     });
   },
 
-  updateOrderStatus(orderId: string, status: OrderStatus) {
+  updateOrderStatus(
+    orderId: string,
+    status: OrderStatus,
+    proof?: { shippingCarrier?: string; trackingCode?: string }
+  ) {
     return commerceRequest<Order>(`/orders/${encodeURIComponent(orderId)}/status`, {
       method: 'PATCH',
-      body: JSON.stringify({ status }),
+      body: JSON.stringify({
+        status,
+        ...(proof?.shippingCarrier ? { shippingCarrier: proof.shippingCarrier } : {}),
+        ...(proof?.trackingCode ? { trackingCode: proof.trackingCode } : {}),
+      }),
+    });
+  },
+
+  confirmOrderDelivery(orderId: string) {
+    return commerceRequest<Order>(`/orders/${encodeURIComponent(orderId)}/confirm-delivery`, {
+      method: 'POST',
+    });
+  },
+
+  requestOrderReturn(orderId: string, reason: string) {
+    return commerceRequest<Order>(`/orders/${encodeURIComponent(orderId)}/request-return`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    });
+  },
+
+  reviewOrderReturn(orderId: string, decision: 'APPROVE' | 'REJECT') {
+    return commerceRequest<Order>(`/orders/${encodeURIComponent(orderId)}/review-return`, {
+      method: 'POST',
+      body: JSON.stringify({ decision }),
+    });
+  },
+
+  adminRefundOrder(orderId: string) {
+    return commerceRequest<Order>(`/orders/${encodeURIComponent(orderId)}/admin-refund`, {
+      method: 'POST',
     });
   },
 
@@ -361,6 +436,54 @@ export const commerceApi = {
     });
   },
 
+  getSystemSettings() {
+    return commerceRequest<DbPlatformSettings>('/admin/system-settings');
+  },
+
+  saveSystemSettings(payload: {
+    standardShippingFeeVnd: number;
+    freeshipThresholdVnd: number;
+    returnWindowDays: number;
+    shopMaxProductsQuota: number;
+    tierSilverMinSpend: number;
+    tierGoldMinSpend: number;
+    tierVipMinSpend: number;
+    paypalVndRate: number;
+    paypalPlatformFeeRate: number;
+    paypalHoldDays: number;
+    maintenanceMode: boolean;
+    maintenanceMessageVi: string;
+    maintenanceMessageEn: string;
+    aiMeasurementEnabled?: boolean;
+  }) {
+    return commerceRequest<DbPlatformSettings>('/admin/system-settings', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  listVouchers() {
+    return commerceRequest<DbVoucher[]>('/vouchers');
+  },
+
+  validateVoucher(payload: {
+    code: string;
+    subtotalVnd: number;
+    discountBaseSubtotalVnd?: number;
+    items?: Array<{
+      shop_id?: string | null;
+      brand_name?: string | null;
+      quantity?: number;
+      price?: number;
+      unit_price?: number;
+      line_total?: number;
+    }>;
+  }) {
+    return commerceRequest<VoucherValidationResult>('/vouchers/validate', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
   createVoucher(payload: {
     code: string;
     discountType: 'fixed' | 'percent';
@@ -371,6 +494,11 @@ export const commerceApi = {
     subEn: string;
     active: boolean;
     showOnStorefront: boolean;
+    startsAt?: string | null;
+    expiresAt?: string | null;
+    minOrderAmount?: number;
+    maxDiscountAmount?: number | null;
+    usageLimit?: number | null;
   }) {
     return commerceRequest<DbVoucher>('/admin/vouchers', {
       method: 'POST',
@@ -378,10 +506,71 @@ export const commerceApi = {
     });
   },
 
-  updateVoucher(code: string, patch: { active?: boolean; showOnStorefront?: boolean }) {
+  updateVoucher(
+    code: string,
+    patch: {
+      active?: boolean;
+      showOnStorefront?: boolean;
+      startsAt?: string | null;
+      expiresAt?: string | null;
+      minOrderAmount?: number;
+      maxDiscountAmount?: number | null;
+      usageLimit?: number | null;
+    }
+  ) {
     return commerceRequest<DbVoucher>(`/admin/vouchers/${encodeURIComponent(code)}`, {
       method: 'PATCH',
       body: JSON.stringify(patch),
+    });
+  },
+
+  approveVoucher(code: string) {
+    return commerceRequest<DbVoucher>(`/admin/vouchers/${encodeURIComponent(code)}/approve`, {
+      method: 'POST',
+    });
+  },
+
+  rejectVoucher(code: string, reason: string) {
+    return commerceRequest<DbVoucher>(`/admin/vouchers/${encodeURIComponent(code)}/reject`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    });
+  },
+
+  listShopVouchers() {
+    return commerceRequest<DbVoucher[]>('/shop/vouchers');
+  },
+
+  createShopVoucher(payload: {
+    code: string;
+    discountType: 'fixed' | 'percent';
+    discountValue: number;
+    titleVi: string;
+    titleEn: string;
+    subVi: string;
+    subEn: string;
+    startsAt?: string | null;
+    expiresAt?: string | null;
+    minOrderAmount?: number;
+    maxDiscountAmount?: number | null;
+    usageLimit?: number | null;
+  }) {
+    return commerceRequest<DbVoucher>('/shop/vouchers', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateShopVoucher(code: string, patch: { active?: boolean; showOnStorefront?: boolean }) {
+    return commerceRequest<DbVoucher>(`/shop/vouchers/${encodeURIComponent(code)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    });
+  },
+
+  deleteShopVoucher(code: string) {
+    return commerceRequest<{ deleted: boolean }>(`/shop/vouchers/${encodeURIComponent(code)}`, {
+      method: 'DELETE',
     });
   },
 
@@ -392,7 +581,7 @@ export const commerceApi = {
     );
   },
 
-  moderateProduct(id: string, patch: { isHidden?: boolean; salePrice?: number | null }) {
+  moderateProduct(id: string, patch: { isHidden: boolean }) {
     return commerceRequest<DbProduct>(`/admin/products/${encodeURIComponent(id)}`, {
       method: 'PATCH',
       body: JSON.stringify(patch),
@@ -460,6 +649,15 @@ export const commerceApi = {
 
   getAdminPayouts() {
     return commerceRequest<AdminPayoutOverviewResponse>('/admin/payouts');
+  },
+
+  getLiveExchangeRate() {
+    return commerceRequest<{
+      rateVnd: number;
+      source: string;
+      fetchedAt: string;
+      isFallback: boolean;
+    }>('/admin/exchange-rate/live');
   },
 
   disburseAdminPayouts(shopIds?: string[]) {
@@ -563,7 +761,6 @@ export const commerceApi = {
       category?: 'shirt' | 'polo' | 'pants' | 'dress' | 'blazer';
       genderTarget?: 'male' | 'female' | 'unisex';
       price?: number;
-      isBespoke?: boolean;
       fabricMaterial?: string;
       stretchType?: string;
       imageUrl?: string;

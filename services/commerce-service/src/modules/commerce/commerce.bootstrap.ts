@@ -120,7 +120,6 @@ const SEED_PRODUCTS = [
     description_en:
       'Crafted from rare Egyptian Giza cotton with classic Oxford weave. Regular Slim silhouette highlights broad shoulders and firm chest with natural wrinkle resistance.',
     is_bestseller: true,
-    is_bespoke: false,
     variants: [
       { id: 'var-01-s', size_label: 'S', color_name: 'Trắng Sữa (Optic White)', color_hex: '#FAFAF9', sku: 'OXF-WHT-S', stock: 14, spec: { chest_cm: 98, waist_cm: 84, shoulder_cm: 42, length_cm: 71, ease_min_cm: 3, ease_max_cm: 7 } },
       { id: 'var-01-m', size_label: 'M', color_name: 'Trắng Sữa (Optic White)', color_hex: '#FAFAF9', sku: 'OXF-WHT-M', stock: 28, spec: { chest_cm: 102, waist_cm: 88, shoulder_cm: 43.5, length_cm: 73, ease_min_cm: 4, ease_max_cm: 8 } },
@@ -150,7 +149,6 @@ const SEED_PRODUCTS = [
     description_en:
       'One-piece knitted shirt collar that never curls. Natural silk blend delivers understated luster and supreme all-day breathability.',
     is_bestseller: true,
-    is_bespoke: false,
     variants: [
       { id: 'var-02-s', size_label: 'S', color_name: 'Xanh Navy Hoàng Gia', color_hex: '#1E3A8A', sku: 'POLO-NVY-S', stock: 18, spec: { chest_cm: 96, waist_cm: 82, shoulder_cm: 41.5, length_cm: 69, ease_min_cm: 2, ease_max_cm: 6 } },
       { id: 'var-02-m', size_label: 'M', color_name: 'Xanh Navy Hoàng Gia', color_hex: '#1E3A8A', sku: 'POLO-NVY-M', stock: 22, spec: { chest_cm: 100, waist_cm: 86, shoulder_cm: 43, length_cm: 71, ease_min_cm: 3, ease_max_cm: 6.5 } },
@@ -180,7 +178,6 @@ const SEED_PRODUCTS = [
     description_en:
       'Gurkha high-rise waistband with side-adjusters for a clean beltless look. Double forward pleats create an elegant drape that elongates leg lines.',
     is_bestseller: false,
-    is_bespoke: false,
     variants: [
       { id: 'var-03-s', size_label: 'S', color_name: 'Xám Khói Charcoal', color_hex: '#334155', sku: 'TR-CHR-S', stock: 10, spec: { chest_cm: 0, waist_cm: 78, hip_cm: 96, shoulder_cm: 0, length_cm: 97, ease_min_cm: 1, ease_max_cm: 4 } },
       { id: 'var-03-m', size_label: 'M', color_name: 'Xám Khói Charcoal', color_hex: '#334155', sku: 'TR-CHR-M', stock: 25, spec: { chest_cm: 0, waist_cm: 82, hip_cm: 100, shoulder_cm: 0, length_cm: 99, ease_min_cm: 2, ease_max_cm: 4.5 } },
@@ -210,7 +207,6 @@ const SEED_PRODUCTS = [
     description_en:
       'Proprietary bias-cut technique wraps natural curves gracefully without tightness. Dramatic cowl neck gracefully frames the collarbone.',
     is_bestseller: false,
-    is_bespoke: false,
     variants: [
       { id: 'var-04-xs', size_label: 'XS', color_name: 'Vàng Champagne Ánh Kim', color_hex: '#FDE68A', sku: 'DRS-GLD-XS', stock: 6, spec: { chest_cm: 82, waist_cm: 64, hip_cm: 88, shoulder_cm: 37, length_cm: 118, ease_min_cm: 1.5, ease_max_cm: 4 } },
       { id: 'var-04-s', size_label: 'S', color_name: 'Vàng Champagne Ánh Kim', color_hex: '#FDE68A', sku: 'DRS-GLD-S', stock: 14, spec: { chest_cm: 86, waist_cm: 68, hip_cm: 92, shoulder_cm: 38, length_cm: 120, ease_min_cm: 2, ease_max_cm: 4.5 } },
@@ -240,7 +236,6 @@ const SEED_PRODUCTS = [
     description_en:
       'Zero rigid shoulder pads with semi-lined construction for an airy, weightless feel through summer and autumn.',
     is_bestseller: false,
-    is_bespoke: false,
     variants: [
       { id: 'var-05-s', size_label: 'S', color_name: 'Nâu Cát Mộc (Sand Beige)', color_hex: '#D7C4B7', sku: 'BLZ-SND-S', stock: 8, spec: { chest_cm: 100, waist_cm: 88, shoulder_cm: 43, length_cm: 72, ease_min_cm: 5, ease_max_cm: 9 } },
       { id: 'var-05-m', size_label: 'M', color_name: 'Nâu Cát Mộc (Sand Beige)', color_hex: '#D7C4B7', sku: 'BLZ-SND-M', stock: 15, spec: { chest_cm: 104, waist_cm: 92, shoulder_cm: 44.5, length_cm: 74, ease_min_cm: 5, ease_max_cm: 10 } },
@@ -270,7 +265,6 @@ const SEED_PRODUCTS = [
     description_en:
       'Robust twill weave infused with elastane stretch ensures crisp creases and ease of movement between sitting and walking.',
     is_bestseller: false,
-    is_bespoke: false,
     variants: [
       { id: 'var-06-s', size_label: 'S', color_name: 'Xanh Rêu Ôliu (Olive Drab)', color_hex: '#556B2F', sku: 'CHN-OLV-S', stock: 12, spec: { chest_cm: 0, waist_cm: 76, hip_cm: 94, shoulder_cm: 0, length_cm: 96, ease_min_cm: 1, ease_max_cm: 3.5 } },
       { id: 'var-06-m', size_label: 'M', color_name: 'Xanh Rêu Ôliu (Olive Drab)', color_hex: '#556B2F', sku: 'CHN-OLV-M', stock: 24, spec: { chest_cm: 0, waist_cm: 80, hip_cm: 98, shoulder_cm: 0, length_cm: 98, ease_min_cm: 1.5, ease_max_cm: 4 } },
@@ -326,8 +320,6 @@ export async function ensureCommerceTablesAndSeed(): Promise<void> {
 
   bootstrapPromise = (async () => {
     try {
-      await query(`ALTER TABLE shops ALTER COLUMN business_license_no TYPE TEXT;`).catch(() => undefined);
-
       await query(`
         CREATE TABLE IF NOT EXISTS platform_settings (
           id VARCHAR(40) PRIMARY KEY DEFAULT 'default',
@@ -340,6 +332,21 @@ export async function ensureCommerceTablesAndSeed(): Promise<void> {
           updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
 
+        ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS standard_shipping_fee_vnd INTEGER NOT NULL DEFAULT 30000;
+        ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS freeship_threshold_vnd INTEGER NOT NULL DEFAULT 1000000;
+        ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS return_window_days INTEGER NOT NULL DEFAULT 14;
+        ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS shop_max_products_quota INTEGER NOT NULL DEFAULT 50;
+        ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS tier_silver_min_spend BIGINT NOT NULL DEFAULT 2000000;
+        ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS tier_gold_min_spend BIGINT NOT NULL DEFAULT 5000000;
+        ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS tier_vip_min_spend BIGINT NOT NULL DEFAULT 15000000;
+        ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS paypal_vnd_rate INTEGER NOT NULL DEFAULT 25400;
+        ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS paypal_platform_fee_rate NUMERIC(5,4) NOT NULL DEFAULT 0.0500;
+        ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS paypal_hold_days INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS maintenance_mode BOOLEAN NOT NULL DEFAULT FALSE;
+        ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS maintenance_message_vi TEXT NOT NULL DEFAULT 'Hệ thống FitVision 3D đang nâng cấp định kỳ để phục vụ bạn tốt hơn. Vui lòng quay lại sau ít phút!';
+        ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS maintenance_message_en TEXT NOT NULL DEFAULT 'FitVision 3D is undergoing scheduled maintenance. Please check back in a few minutes!';
+        ALTER TABLE platform_settings ADD COLUMN IF NOT EXISTS ai_measurement_enabled BOOLEAN NOT NULL DEFAULT TRUE;
+
         CREATE TABLE IF NOT EXISTS vouchers (
           code VARCHAR(40) PRIMARY KEY,
           discount_type VARCHAR(20) NOT NULL,
@@ -350,8 +357,30 @@ export async function ensureCommerceTablesAndSeed(): Promise<void> {
           sub_en TEXT NOT NULL DEFAULT '',
           is_active BOOLEAN NOT NULL DEFAULT TRUE,
           show_on_storefront BOOLEAN NOT NULL DEFAULT TRUE,
-          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+          starts_at TIMESTAMPTZ NULL,
+          expires_at TIMESTAMPTZ NULL,
+          min_order_amount INTEGER NOT NULL DEFAULT 0,
+          max_discount_amount INTEGER NULL,
+          usage_limit INTEGER NULL,
+          used_count INTEGER NOT NULL DEFAULT 0,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
+
+        ALTER TABLE vouchers ADD COLUMN IF NOT EXISTS starts_at TIMESTAMPTZ NULL;
+        ALTER TABLE vouchers ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ NULL;
+        ALTER TABLE vouchers ADD COLUMN IF NOT EXISTS min_order_amount INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE vouchers ADD COLUMN IF NOT EXISTS max_discount_amount INTEGER NULL;
+        ALTER TABLE vouchers ADD COLUMN IF NOT EXISTS usage_limit INTEGER NULL;
+        ALTER TABLE vouchers ADD COLUMN IF NOT EXISTS used_count INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE vouchers ADD COLUMN IF NOT EXISTS shop_id UUID NULL;
+        ALTER TABLE vouchers ADD COLUMN IF NOT EXISTS shop_name VARCHAR(150) NULL;
+        ALTER TABLE vouchers ADD COLUMN IF NOT EXISTS approval_status VARCHAR(20) NOT NULL DEFAULT 'APPROVED';
+        ALTER TABLE vouchers ADD COLUMN IF NOT EXISTS rejection_reason TEXT NULL;
+        ALTER TABLE vouchers ADD COLUMN IF NOT EXISTS reviewed_by UUID NULL;
+        ALTER TABLE vouchers ADD COLUMN IF NOT EXISTS reviewed_at TIMESTAMPTZ NULL;
+        ALTER TABLE vouchers ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+        UPDATE vouchers SET min_order_amount = 600000 WHERE UPPER(code) = 'FITVISION50' AND min_order_amount = 0;
 
         CREATE TABLE IF NOT EXISTS products (
           id VARCHAR(50) PRIMARY KEY,
@@ -373,7 +402,6 @@ export async function ensureCommerceTablesAndSeed(): Promise<void> {
           description TEXT NOT NULL,
           description_en TEXT,
           is_bestseller BOOLEAN NOT NULL DEFAULT FALSE,
-          is_bespoke BOOLEAN NOT NULL DEFAULT FALSE,
           is_hidden BOOLEAN NOT NULL DEFAULT FALSE,
           variants JSONB NOT NULL DEFAULT '[]'::jsonb,
           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -449,7 +477,8 @@ export async function ensureCommerceTablesAndSeed(): Promise<void> {
         ALTER TABLE shops ADD COLUMN IF NOT EXISTS reviewed_by UUID;
         ALTER TABLE shops ALTER COLUMN logo_url TYPE TEXT;
         ALTER TABLE shops ADD COLUMN IF NOT EXISTS reviewed_at TIMESTAMPTZ;
-        ALTER TABLE shops ADD COLUMN IF NOT EXISTS prep_time_days VARCHAR(60) NOT NULL DEFAULT '1–2 ngày làm việc';
+        ALTER TABLE shops ADD COLUMN IF NOT EXISTS prep_time_days VARCHAR(60) NOT NULL DEFAULT '1_2_DAYS';
+        ALTER TABLE shops ALTER COLUMN prep_time_days SET DEFAULT '1_2_DAYS';
         ALTER TABLE shops ADD COLUMN IF NOT EXISTS pickup_address VARCHAR(255);
         ALTER TABLE shops ADD COLUMN IF NOT EXISTS return_address VARCHAR(255);
         ALTER TABLE shops ADD COLUMN IF NOT EXISTS return_same_as_pickup BOOLEAN NOT NULL DEFAULT TRUE;
@@ -466,7 +495,6 @@ export async function ensureCommerceTablesAndSeed(): Promise<void> {
 
         ALTER TABLE orders ALTER COLUMN payment_method SET DEFAULT 'paypal';
         ALTER TABLE orders ADD COLUMN IF NOT EXISTS shop_id UUID;
-        ALTER TABLE orders ADD COLUMN IF NOT EXISTS has_bespoke_items BOOLEAN NOT NULL DEFAULT FALSE;
         ALTER TABLE orders ADD COLUMN IF NOT EXISTS measurement_snapshot JSONB;
         ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_group_id VARCHAR(48);
         ALTER TABLE orders ADD COLUMN IF NOT EXISTS paypal_order_id VARCHAR(64);
@@ -477,6 +505,14 @@ export async function ensureCommerceTablesAndSeed(): Promise<void> {
         ALTER TABLE orders ADD COLUMN IF NOT EXISTS platform_fee_rate NUMERIC(6,4) NOT NULL DEFAULT 0.05;
         ALTER TABLE orders ADD COLUMN IF NOT EXISTS completed_at TIMESTAMPTZ;
         ALTER TABLE orders ADD COLUMN IF NOT EXISTS payout_status VARCHAR(30) NOT NULL DEFAULT 'PENDING_DELIVERY';
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS shipping_carrier VARCHAR(80) NULL;
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS tracking_code VARCHAR(100) NULL;
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS shipped_at TIMESTAMPTZ NULL;
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS buyer_confirmed_at TIMESTAMPTZ NULL;
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS return_status VARCHAR(25) NOT NULL DEFAULT 'NONE';
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS return_reason TEXT NULL;
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS return_requested_at TIMESTAMPTZ NULL;
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS return_resolved_at TIMESTAMPTZ NULL;
         CREATE INDEX IF NOT EXISTS idx_orders_shop_id ON orders (shop_id);
         CREATE INDEX IF NOT EXISTS idx_orders_payment_group_id ON orders (payment_group_id);
         CREATE INDEX IF NOT EXISTS idx_orders_paypal_order_id ON orders (paypal_order_id);
@@ -521,6 +557,30 @@ export async function ensureCommerceTablesAndSeed(): Promise<void> {
           shop_reply TEXT,
           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
+
+        CREATE TABLE IF NOT EXISTS cart_items (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          user_id VARCHAR(128) NOT NULL,
+          product_id VARCHAR(128) NOT NULL,
+          variant_sku VARCHAR(128) NOT NULL DEFAULT '',
+          size_label VARCHAR(32) NOT NULL,
+          color_name VARCHAR(64) NOT NULL DEFAULT '',
+          color_hex VARCHAR(32) NOT NULL DEFAULT '',
+          quantity INTEGER NOT NULL DEFAULT 1 CHECK (quantity > 0),
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          UNIQUE (user_id, product_id, size_label, color_hex)
+        );
+        CREATE INDEX IF NOT EXISTS idx_cart_items_user ON cart_items (user_id);
+
+        CREATE TABLE IF NOT EXISTS wishlists (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          user_id VARCHAR(128) NOT NULL,
+          product_id VARCHAR(128) NOT NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          UNIQUE (user_id, product_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_wishlists_user ON wishlists (user_id);
       `);
 
       // Seed demo products & shops in non-production by default, or in production when ENABLE_DEMO_SEED=true
@@ -534,12 +594,12 @@ export async function ensureCommerceTablesAndSeed(): Promise<void> {
                id, brand_name, name, name_en, slug, category, gender_target,
                price, sale_price, rating, reviews_count, fabric_material, fabric_material_en,
                stretch_type, image_url, secondary_image_url, description, description_en,
-               is_bestseller, is_bespoke, is_hidden, variants
+               is_bestseller, is_hidden, variants
              ) VALUES (
                $1, $2, $3, $4, $5, $6, $7,
                $8, $9, $10, $11, $12, $13,
                $14, $15, $16, $17, $18,
-               $19, FALSE, FALSE, $20::jsonb
+               $19, FALSE, $20::jsonb
              ) ON CONFLICT (id) DO NOTHING`,
             [
               p.id,

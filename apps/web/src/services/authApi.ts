@@ -126,6 +126,14 @@ export const authApi = {
     });
   },
 
+  // 4b. Gửi lại mã OTP kích hoạt email
+  async resendVerification(email: string) {
+    return request<{ message: string; devOtp?: string }>('/resend-verification', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    });
+  },
+
   // 5. Silent Refresh Token (Deduplicated singleton via apiClient)
   async refreshToken(): Promise<ApiResponse<{ accessToken: string; expiresIn: number }>> {
     const res = await refreshAuthSession();
@@ -160,6 +168,14 @@ export const authApi = {
     return request<{ message: string; devOtp?: string }>('/forgot-password', {
       method: 'POST',
       body: JSON.stringify({ email }),
+    });
+  },
+
+  // 8b. Xác thực mã OTP đặt lại mật khẩu (Bước 2 trước khi nhập mật khẩu mới)
+  async verifyResetOtp(email: string, otp: string) {
+    return request<{ verified: boolean; message: string }>('/verify-reset-otp', {
+      method: 'POST',
+      body: JSON.stringify({ email, otp }),
     });
   },
 
@@ -248,6 +264,32 @@ export const authApi = {
       setAccessToken(null);
     }
     return res;
+  },
+
+  // 15. Cấu hình bảo mật Quản trị viên (2FA Admin & giới hạn đăng nhập sai)
+  async getAdminSecuritySettings() {
+    return request<{
+      admin2faEnabled: boolean;
+      maxFailedLoginAttempts: number;
+      lockoutDurationMinutes: number;
+      updatedAt: string | null;
+    }>('/admin/security-settings', { method: 'GET' });
+  },
+
+  async updateAdminSecuritySettings(payload: {
+    admin2faEnabled: boolean;
+    maxFailedLoginAttempts: number;
+    lockoutDurationMinutes: number;
+  }) {
+    return request<{
+      admin2faEnabled: boolean;
+      maxFailedLoginAttempts: number;
+      lockoutDurationMinutes: number;
+      updatedAt: string;
+    }>('/admin/security-settings', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
   },
 };
 

@@ -114,7 +114,9 @@ export const OrderRefundBankModal: React.FC<OrderRefundBankModalProps> = ({ orde
               </div>
             </div>
 
-            {data.refundBank ? (
+            {data.refundBank &&
+            typeof data.refundBank.accountNumber === 'string' &&
+            data.refundBank.accountNumber.trim().length > 0 ? (
               <div className="p-4 rounded-xl bg-[#26356B] text-white space-y-3 shadow-sm">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">

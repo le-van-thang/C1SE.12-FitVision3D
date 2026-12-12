@@ -19,7 +19,7 @@ import type { CartItem, UserBodyProfile, Order, OrderMeasurementSnapshot } from 
 import { useAuth } from '@/context/AuthContext';
 import { useOrders } from '@/context/OrderContext';
 import { useI18n } from '@/i18n';
-import { loadPlatformConfig } from '@/services/platformConfig';
+import { loadPlatformConfig, type PlatformVoucher } from '@/services/platformConfig';
 import { commerceApi, type PayPalPublicConfig } from '@/services/commerceApi';
 import { showGlobalToast } from '@/components/common/GlobalToastHost';
 import { loadFullScanSnapshot } from '@/utils/bodyProfileStorage';
@@ -213,6 +213,40 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isOpen, isBusy]);
 
+  const [liveVouchers, setLiveVouchers] = useState<PlatformVoucher[]>(() =>
+    loadPlatformConfig().vouchers
+  );
+
+  // Sync live vouchers from PostgreSQL whenever Checkout opens so newly added / paused / expired codes reflect immediately
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    commerceApi.listVouchers().then((res) => {
+      if (!active || !res.success || !Array.isArray(res.data)) return;
+      const mapped: PlatformVoucher[] = res.data.map((v) => ({
+        code: v.code,
+        discountType: v.discount_type,
+        discountValue: v.discount_value,
+        titleVi: v.title_vi,
+        titleEn: v.title_en,
+        subVi: v.sub_vi || '',
+        subEn: v.sub_en || '',
+        active: Boolean(v.is_active),
+        showOnStorefront: Boolean(v.show_on_storefront),
+        startsAt: v.starts_at ?? null,
+        expiresAt: v.expires_at ?? null,
+        minOrderAmount: Number(v.min_order_amount || 0),
+        maxDiscountAmount: v.max_discount_amount ?? null,
+        usageLimit: v.usage_limit ?? null,
+        usedCount: Number(v.used_count || 0),
+      }));
+      setLiveVouchers(mapped);
+    });
+    return () => {
+      active = false;
+    };
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   const subtotal = items.reduce(
@@ -238,7 +272,10 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       0
     ) ?? 0;
 
-  // Match backend per-sub-order shipping rule (FREESHIP >= 1,000,000₫ per sub-order, Gold/VIP, or FREESHIP3D on sub-order #0)
+  // Match backend per-sub-order dynamic shipping rule from platform_settings
+  const platformPolicy = loadPlatformConfig();
+  const dynamicFreeshipThreshold = Number(platformPolicy.freeshipThresholdVnd ?? 1_000_000);
+  const dynamicStandardShipFee = Number(platformPolicy.standardShippingFeeVnd ?? 30_000);
   const isVipTier = memberTierId === 'gold' || memberTierId === 'vip';
   const shippingFee =
     items.length === 0
@@ -249,16 +286,23 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
             0
           );
           const groupFreeShip =
-            groupSubtotal >= 1_000_000 ||
+            groupSubtotal >= dynamicFreeshipThreshold ||
             isVipTier ||
             (idx === 0 && normalizedAppliedCoupon === 'FREESHIP3D');
-          return totalShip + (groupFreeShip ? 0 : 30_000);
+          return totalShip + (groupFreeShip ? 0 : dynamicStandardShipFee);
         }, 0);
   const totalAmount = Math.max(0, subtotal - appliedDiscount + shippingFee);
 
-  const availableVouchers = loadPlatformConfig().vouchers.filter((v) => v.active);
+  const nowMs = Date.now();
+  const availableVouchers = liveVouchers.filter((v) => {
+    if (!v.active) return false;
+    if (v.startsAt && new Date(v.startsAt).getTime() > nowMs) return false;
+    if (v.expiresAt && new Date(v.expiresAt).getTime() < nowMs) return false;
+    if (v.usageLimit && Number(v.usedCount || 0) >= v.usageLimit) return false;
+    return true;
+  });
 
-  const applyVoucherByCode = (rawCode: string) => {
+  const applyVoucherByCode = async (rawCode: string) => {
     setCouponError(null);
     setCouponSuccess(null);
 
@@ -270,25 +314,36 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       return;
     }
 
-    const activeVouchers = loadPlatformConfig().vouchers;
-    const matchedVoucher = activeVouchers.find((v) => v.code.toUpperCase() === code && v.active);
+    const discountBase = shopGroupList.length > 0 ? firstShopSubtotal : subtotal;
 
-    if (matchedVoucher) {
-      if (matchedVoucher.code.toUpperCase() === 'FITVISION50' && subtotal < 600_000) {
-        setAppliedDiscount(0);
-        setCouponError(t('checkoutW1.couponMinOrderFitvision50'));
-        return;
-      }
-      // Backend applies coupon_code on sub-order #0 (while FITVISION50 threshold uses groupTotalSubtotal)
-      const discountBase = shopGroupList.length > 0 ? firstShopSubtotal : subtotal;
-      const discount =
-        matchedVoucher.discountType === 'percent'
-          ? Math.min(discountBase, Math.round((discountBase * matchedVoucher.discountValue) / 100))
-          : Math.min(discountBase, matchedVoucher.discountValue);
+    // Validate in real time against PostgreSQL (active status, approval, shop scope, expiry window, min order, max discount, usage limit, membership)
+    const serverRes = await commerceApi.validateVoucher({
+      code,
+      subtotalVnd: subtotal,
+      discountBaseSubtotalVnd: discountBase,
+      items: items.map((ci) => {
+        const unitPrice = ci.product.sale_price && ci.product.sale_price > 0 ? ci.product.sale_price : ci.product.price;
+        return {
+          shop_id: (ci.product as any).shop_id || null,
+          brand_name: ci.product.brand_name || null,
+          quantity: ci.quantity,
+          unit_price: unitPrice,
+          line_total: unitPrice * ci.quantity,
+        };
+      }),
+    });
+
+    if (serverRes.success && serverRes.data?.valid) {
+      const matched = serverRes.data.voucher;
+      const discount = Number(serverRes.data.discountAmount || 0);
       setAppliedDiscount(discount);
       const label =
-        matchedVoucher.discountType === 'percent'
-          ? `-${matchedVoucher.discountValue}%`
+        matched.discount_type === 'percent'
+          ? `-${matched.discount_value}%${
+              matched.max_discount_amount
+                ? ` (${locale === 'en' ? 'max' : 'tối đa'} ${Number(matched.max_discount_amount).toLocaleString('vi-VN')}₫)`
+                : ''
+            }`
           : `-${discount.toLocaleString('vi-VN')} ₫`;
       const multiShopNote =
         shopGroupList.length > 1
@@ -298,20 +353,21 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
           : '';
       setCouponSuccess(
         t('checkoutW1.couponApplied', {
-          code: matchedVoucher.code,
+          code: matched.code,
           label: `${label}${multiShopNote}`,
           amount: discount.toLocaleString('vi-VN'),
         })
       );
-    } else {
-      setAppliedDiscount(0);
-      setCouponError(t('checkoutW1.couponInvalid'));
+      return;
     }
+
+    setAppliedDiscount(0);
+    setCouponError(serverRes.error?.message || t('checkoutW1.couponInvalid'));
   };
 
   const handleApplyCoupon = (e: React.FormEvent) => {
     e.preventDefault();
-    applyVoucherByCode(couponCode);
+    void applyVoucherByCode(couponCode);
   };
 
   const handleClearCoupon = () => {

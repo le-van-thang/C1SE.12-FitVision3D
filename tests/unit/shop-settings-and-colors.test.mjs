@@ -94,8 +94,9 @@ test('PR #30/PR #33 security & integrity contracts: rate limits, no public owner
   assert.match(authRoutes, /\/logout-all['"],\s*requireAuth,\s*registerRateLimiter/);
   assert.match(commerceRoutes, /\/shop\/bank-account\/request-otp['"],[\s\S]*registerRateLimiter/);
 
-  // Strict BANK_CHANGE OTP (no 123456 bypass)
-  assert.match(emailService, /type !== 'ADMIN_2FA' && type !== 'BANK_CHANGE'/);
+  // Strict OTP verification across all flows (no 123456 bypass anywhere) + verify-reset-otp rate limited
+  assert.doesNotMatch(emailService, /code\s*===\s*['"]123456['"]/);
+  assert.match(authRoutes, /\/verify-reset-otp['"],\s*loginRateLimiter/);
 
   // Google user first-time password creation allowed (aligned with PR #29)
   assert.match(authService, /isFirstTimeGooglePassword\s*=\s*isGoogleOAuthHash/);
@@ -113,8 +114,8 @@ test('PR #30/PR #33 security & integrity contracts: rate limits, no public owner
     catalogRepo.indexOf('async deleteShopProduct')
   );
   assert.match(updateProdSlice, /name_en = \$3/);
-  assert.match(updateProdSlice, /fabric_material_en = \$11/);
-  assert.match(updateProdSlice, /description_en = \$17/);
+  assert.match(updateProdSlice, /fabric_material_en = \$10/);
+  assert.match(updateProdSlice, /description_en = \$16/);
 
   // AuthContext signIn syncs authProvider
   const signInSlice = authCtx.slice(authCtx.indexOf('const signIn ='), authCtx.indexOf('// 2. Register'));

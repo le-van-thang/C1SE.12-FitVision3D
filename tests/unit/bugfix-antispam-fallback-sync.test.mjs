@@ -96,13 +96,24 @@ describe('Anti-Spam Rate Limiter & Concurrency Protection', () => {
       });
       assert.equal(nextSkipErr, null);
 
-      // x-test-suite bypass header still passes cleanly
+      // x-test-suite bypass header works in non-production environments
       const resBypass = createMockRes();
       let nextBypassErr = 'not-called';
       limiter(makeReq({ headers: { 'x-test-suite': 'true' } }), resBypass, (err) => {
         nextBypassErr = err ?? null;
       });
       assert.equal(nextBypassErr, null);
+
+      // x-test-suite bypass MUST NOT work in production
+      process.env.NODE_ENV = 'production';
+      const resProdBypass = createMockRes();
+      let prodBypassNextCalled = false;
+      limiter(makeReq({ headers: { 'x-test-suite': 'true' } }), resProdBypass, () => {
+        prodBypassNextCalled = true;
+      });
+      assert.equal(prodBypassNextCalled, false);
+      assert.equal(resProdBypass.statusCode, 429);
+      process.env.NODE_ENV = 'development';
 
       // Wait for sliding window to expire -> quota resets
       await new Promise((r) => setTimeout(r, 75));
@@ -236,6 +247,27 @@ describe('Profile UX Consolidation & Shopee-Style Checkout Address Sync', () => 
     assert.ok(bankTab.includes('savePayPalAccount'));
     assert.ok(bankTab.includes('deletePayPalAccount'));
     assert.ok(bankTab.includes('paypalAccount.paypalEmail'));
+  });
+
+  it('TC-BF-08: Production demo seeding defaults to false and rate limiters guard x-test-suite by NODE_ENV', () => {
+    const composeSrc = readRel('infra/docker-compose.yml');
+    assert.ok(composeSrc.includes('ENABLE_DEMO_SEED: ${ENABLE_DEMO_SEED:-false}'));
+
+    const envExampleSrc = readRel('infra/.env.example');
+    assert.ok(envExampleSrc.includes('ENABLE_DEMO_SEED=false'));
+
+    const aiServiceSrc = readRel('apps/web/src/services/aiService.ts');
+    assert.ok(aiServiceSrc.includes('res.status !== 404'));
+
+    for (const relPath of [
+      'packages/service-kit/src/rateLimiter.ts',
+      'services/auth-service/src/middlewares/rateLimiter.ts',
+      'services/commerce-service/src/middlewares/rateLimiter.ts',
+      'services/measurement-assistant-service/src/middlewares/aiRateLimiter.ts',
+    ]) {
+      const src = readRel(relPath);
+      assert.ok(src.includes('isRateLimitTestBypass'), `${relPath} must use isRateLimitTestBypass`);
+    }
   });
 });
 

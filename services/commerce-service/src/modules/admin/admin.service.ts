@@ -1,6 +1,9 @@
 import { adminRepository } from './admin.repository.js';
-import { AppError } from '@fitvision3d/service-kit';
-import { ErrorCode } from '@fitvision3d/service-kit';
+import {
+  assertAdminCanModifyUserRole,
+  assertAdminCanModifyUserStatus,
+} from './admin.rbac.js';
+import { AppError, ErrorCode } from '@fitvision3d/service-kit';
 
 export const adminService = {
   async getDashboardStats() {
@@ -79,21 +82,20 @@ export const adminService = {
   },
 
   async updateUserStatus(userId: string, status: string, adminUserId?: string) {
-    // Bảo vệ Super Admin không bị khóa
+    // Bảo vệ tài khoản ADMIN không bị tự khóa hoặc khóa lẫn nhau
     const all = await adminRepository.getAllUsers();
     const target = all.find((u) => u.id === userId);
-    if (target?.email === 'levanthang0166@gmail.com' && (status === 'LOCKED' || status === 'BANNED')) {
-      throw new AppError(403, ErrorCode.FORBIDDEN_INSUFFICIENT_PERMISSIONS, 'Không thể khóa tài khoản Super Administrator.');
-    }
+    const normalizedStatus = String(status || '').trim().toUpperCase();
+    assertAdminCanModifyUserStatus(target, normalizedStatus, adminUserId);
 
-    const updated = await adminRepository.updateUserStatus(userId, status);
+    const updated = await adminRepository.updateUserStatus(userId, normalizedStatus);
     if (!updated) {
       throw new AppError(404, ErrorCode.RESOURCE_NOT_FOUND, 'Không tìm thấy người dùng.');
     }
 
     await adminRepository.logAction({
       userId: adminUserId,
-      actionType: `USER_STATUS_${status}`,
+      actionType: `USER_STATUS_${normalizedStatus}`,
       executionTimeMs: 8,
     });
 
@@ -101,21 +103,20 @@ export const adminService = {
   },
 
   async updateUserRole(userId: string, role: string, adminUserId?: string) {
-    // Bảo vệ Super Admin không bị hạ quyền
+    // Bảo vệ tài khoản ADMIN không bị tự thay đổi quyền hoặc hạ quyền lẫn nhau
     const all = await adminRepository.getAllUsers();
     const target = all.find((u) => u.id === userId);
-    if (target?.email === 'levanthang0166@gmail.com' && role !== 'ADMIN') {
-      throw new AppError(403, ErrorCode.FORBIDDEN_INSUFFICIENT_PERMISSIONS, 'Không thể thay đổi quyền Super Administrator.');
-    }
+    const normalizedRole = String(role || '').trim().toUpperCase();
+    assertAdminCanModifyUserRole(target, normalizedRole, adminUserId);
 
-    const updated = await adminRepository.updateUserRole(userId, role);
+    const updated = await adminRepository.updateUserRole(userId, normalizedRole);
     if (!updated) {
       throw new AppError(404, ErrorCode.RESOURCE_NOT_FOUND, 'Không tìm thấy người dùng.');
     }
 
     await adminRepository.logAction({
       userId: adminUserId,
-      actionType: `USER_ROLE_${role}`,
+      actionType: `USER_ROLE_${normalizedRole}`,
       executionTimeMs: 9,
     });
 

@@ -29,8 +29,9 @@ authRouter.post('/resend-verification', registerRateLimiter, authController.rese
 // 5. Đăng nhập
 authRouter.post('/login', loginRateLimiter, authController.login);
 
-// 6. Quên & Đặt lại mật khẩu (Forgot / Reset Password)
+// 6. Quên & Đặt lại mật khẩu (Forgot / Verify Reset OTP / Reset Password)
 authRouter.post('/forgot-password', registerRateLimiter, authController.forgotPassword);
+authRouter.post('/verify-reset-otp', loginRateLimiter, authController.verifyResetOtp);
 authRouter.post('/reset-password', registerRateLimiter, authController.resetPassword);
 
 // 7. Đăng nhập / Đăng ký Google (Google OAuth Social Login)
@@ -60,6 +61,10 @@ authRouter.get('/admin-dashboard', requireAuth, requireRole('ADMIN'), (req, res)
     user: req.user,
   });
 });
+
+// 7b. Cấu hình bảo mật Quản trị viên (2FA Admin, giới hạn đăng nhập sai)
+authRouter.get('/admin/security-settings', requireAuth, requireRole('ADMIN'), authController.getAdminSecuritySettings);
+authRouter.put('/admin/security-settings', requireAuth, requireRole('ADMIN'), authController.updateAdminSecuritySettings);
 
 // 8. Endpoint Demo kiểm tra phân quyền SHOP_OWNER
 authRouter.get('/shop-studio', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), (req, res) => {

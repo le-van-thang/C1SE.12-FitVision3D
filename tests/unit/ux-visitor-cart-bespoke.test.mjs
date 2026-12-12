@@ -52,6 +52,6 @@ test('TC-UX-03: Visitor role gating, Free Size Picker + AI suggestion, Cart vs Q
   assert.match(drawerSrc, /onQuickBuy/);
   assert.doesNotMatch(cartSrc, /May Đo Bespoke/);
   assert.doesNotMatch(shopSrc, /newIsBespoke/);
-  assert.match(catalogRepoSrc, /const isBespoke = false/);
+  assert.doesNotMatch(catalogRepoSrc, /is_bespoke/);
 });
 

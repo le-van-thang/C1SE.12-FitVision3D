@@ -22,9 +22,12 @@ import {
   Image as ImageIcon,
   Store,
   Shirt,
+  Wand2,
+  Download,
 } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import { useAuth } from '@/context/AuthContext';
+import { requestVirtualTryOn2D } from '@/services/aiService';
 import { MannequinViewer, type GarmentOverlay3D } from '../avatar3d/MannequinViewer';
 import { processPersonCutout, type CutoutResult } from '@/utils/personSegmentation';
 import {
@@ -373,6 +376,12 @@ export const VellVirtualStudioModal: React.FC<VellVirtualStudioModalProps> = ({
   const [bgSensitivity, setBgSensitivity] = useState<number>(0.52);
   const [isCuttingOut, setIsCuttingOut] = useState<boolean>(false);
 
+  // 2D AI Virtual Try-On (CatVTON) state cached per outfit item key
+  const [tryOn2DResults, setTryOn2DResults] = useState<Record<string, string>>({});
+  const [isTryingOn2D, setIsTryingOn2D] = useState<boolean>(false);
+  const [showTryOn2DResult, setShowTryOn2DResult] = useState<boolean>(false);
+  const [tryOn2DError, setTryOn2DError] = useState<string | null>(null);
+
   // Sync gender & targeted Shop Room cleanly when opening modal or changing userBody.gender
   useEffect(() => {
     if (!isOpen) return;
@@ -583,6 +592,9 @@ export const VellVirtualStudioModal: React.FC<VellVirtualStudioModalProps> = ({
     if (!file) return;
     setUserPhotoName(file.name);
     setStageMode('photo');
+    setTryOn2DResults({});
+    setShowTryOn2DResult(false);
+    setTryOn2DError(null);
     await runCutoutForInput(file, bgSensitivity, file.name);
   };
 
@@ -591,6 +603,37 @@ export const VellVirtualStudioModal: React.FC<VellVirtualStudioModalProps> = ({
     if (cutoutResult?.originalDataUrl) {
       await runCutoutForInput(cutoutResult.originalDataUrl, nextSens, userPhotoName);
     }
+  };
+
+  const activeTryOn2DUrl = tryOn2DResults[activeItemKey] || null;
+
+  const handleRunTryOn2D = async () => {
+    if (!cutoutResult?.originalDataUrl || isTryingOn2D) return;
+    setIsTryingOn2D(true);
+    setTryOn2DError(null);
+    try {
+      const res = await requestVirtualTryOn2D({
+        personDataUrl: cutoutResult.originalDataUrl,
+        garmentImageUrl: currentLook.thumb,
+        garmentType: currentLook.garment3dType,
+      });
+      setTryOn2DResults((prev) => ({ ...prev, [activeItemKey]: res.resultDataUrl }));
+      setShowTryOn2DResult(true);
+    } catch (err) {
+      setTryOn2DError(
+        err instanceof Error ? err.message : 'Không thể ghép đồ AI 2D lúc này. Vui lòng thử lại.'
+      );
+    } finally {
+      setIsTryingOn2D(false);
+    }
+  };
+
+  const handleDownloadTryOn2D = () => {
+    if (!activeTryOn2DUrl) return;
+    const link = document.createElement('a');
+    link.href = activeTryOn2DUrl;
+    link.download = `fitvision-tryon-${activeItemKey}.png`;
+    link.click();
   };
 
   const handleSendPhotoTo3DScan = () => {
@@ -1034,20 +1077,34 @@ export const VellVirtualStudioModal: React.FC<VellVirtualStudioModalProps> = ({
                     </div>
                   ) : (
                     <div className="relative w-full h-full flex flex-col items-center justify-end pb-3">
-                      {/* Top Cutout Controls + 3D Scan Action */}
-                      <div className="absolute top-1 inset-x-1 flex flex-wrap items-center justify-between gap-2 p-2 rounded-2xl bg-stone-950/80 backdrop-blur-xl border border-white/15 text-[11px] z-20">
-                        <div className="flex items-center gap-2">
+                      {/* Top Cutout + 2D AI Try-On Controls */}
+                      <div className="absolute top-1 inset-x-1 flex flex-wrap items-center justify-between gap-1.5 p-2 rounded-2xl bg-stone-950/85 backdrop-blur-xl border border-white/15 text-[11px] z-20">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          {activeTryOn2DUrl && (
+                            <button
+                              type="button"
+                              onClick={() => setShowTryOn2DResult((v) => !v)}
+                              className={`px-2.5 py-1 rounded-lg font-extrabold cursor-pointer transition-colors ${
+                                showTryOn2DResult ? 'bg-purple-600 text-white shadow-sm' : 'bg-white/15 text-stone-200'
+                              }`}
+                            >
+                              {t('virtualStudioW1.tryOn2dResultBadge')}
+                            </button>
+                          )}
                           <button
                             type="button"
-                            onClick={() => setEnableCutout((v) => !v)}
+                            onClick={() => {
+                              setShowTryOn2DResult(false);
+                              setEnableCutout((v) => !v);
+                            }}
                             className={`px-2.5 py-1 rounded-lg font-bold cursor-pointer transition-colors ${
-                              enableCutout ? 'bg-emerald-600 text-white' : 'bg-white/15 text-stone-200'
+                              !showTryOn2DResult && enableCutout ? 'bg-emerald-600 text-white' : 'bg-white/15 text-stone-200'
                             }`}
                           >
                             {enableCutout ? (cutoutResult.engine === 'mediapipe' ? t('virtualStudioW1.cutoutAiBadge') : t('virtualStudioW1.cutoutDoneBadge')) : t('virtualStudioW1.originalPhotoBadge')}
                           </button>
-                          {enableCutout && (
-                            <label className="flex items-center gap-1.5 text-stone-200 font-semibold">
+                          {!showTryOn2DResult && enableCutout && (
+                            <label className="hidden sm:flex items-center gap-1.5 text-stone-200 font-semibold">
                               <SlidersHorizontal size={12} />
                               <span>{t('virtualStudioW1.thresholdLabel')}</span>
                               <input
@@ -1057,13 +1114,32 @@ export const VellVirtualStudioModal: React.FC<VellVirtualStudioModalProps> = ({
                                 step={0.04}
                                 value={bgSensitivity}
                                 onChange={(e) => handleSensitivityChange(parseFloat(e.target.value))}
-                                className="w-16 accent-emerald-400 cursor-pointer"
+                                className="w-14 accent-emerald-400 cursor-pointer"
                               />
                             </label>
                           )}
                         </div>
 
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <button
+                            type="button"
+                            onClick={handleRunTryOn2D}
+                            disabled={isTryingOn2D}
+                            className="px-2.5 py-1 rounded-lg bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-500 hover:to-blue-500 disabled:opacity-60 text-white font-extrabold flex items-center gap-1 cursor-pointer shadow-sm"
+                          >
+                            <Wand2 size={12} className={isTryingOn2D ? 'animate-spin' : ''} />
+                            <span>{isTryingOn2D ? t('virtualStudioW1.tryOn2dRunning') : t('virtualStudioW1.tryOn2dBtn')}</span>
+                          </button>
+                          {activeTryOn2DUrl && showTryOn2DResult && (
+                            <button
+                              type="button"
+                              onClick={handleDownloadTryOn2D}
+                              className="px-2 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white font-bold flex items-center gap-1 cursor-pointer"
+                              title={t('virtualStudioW1.downloadResultBtn')}
+                            >
+                              <Download size={12} />
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => photoInputRef.current?.click()}
@@ -1082,16 +1158,36 @@ export const VellVirtualStudioModal: React.FC<VellVirtualStudioModalProps> = ({
                         </div>
                       </div>
 
-                      {/* Scaled Person Cutout Frame Standing Tall inside Studio Loft */}
+                      {tryOn2DError && (
+                        <div className="absolute top-14 inset-x-3 z-20 px-3 py-2 rounded-xl bg-rose-950/90 border border-rose-400/40 text-rose-100 text-[11px] font-medium backdrop-blur-md">
+                          {tryOn2DError}
+                        </div>
+                      )}
+
+                      {/* Scaled Person / AI 2D Try-On Frame Standing Tall inside Studio Loft */}
                       <div className="relative h-[82%] max-h-[540px] flex items-end justify-center select-none w-full">
                         <img
-                          src={enableCutout ? cutoutResult.cutoutDataUrl : cutoutResult.originalDataUrl}
-                          alt="Personal cutout"
-                          className="h-full w-auto object-contain object-bottom drop-shadow-[0_22px_32px_rgba(0,0,0,0.85)] transition-all duration-300 pointer-events-none"
+                          src={
+                            showTryOn2DResult && activeTryOn2DUrl
+                              ? activeTryOn2DUrl
+                              : enableCutout
+                              ? cutoutResult.cutoutDataUrl
+                              : cutoutResult.originalDataUrl
+                          }
+                          alt="Personal try-on"
+                          className="h-full w-auto object-contain object-bottom rounded-2xl drop-shadow-[0_22px_32px_rgba(0,0,0,0.85)] transition-all duration-300 pointer-events-none"
                           style={{
-                            filter: isCuttingOut ? 'blur(2px) brightness(0.9)' : 'none',
+                            filter: isCuttingOut || isTryingOn2D ? 'blur(2px) brightness(0.85)' : 'none',
                           }}
                         />
+                        {isTryingOn2D && (
+                          <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                            <div className="px-4 py-2.5 rounded-2xl bg-stone-950/85 border border-purple-400/40 text-white text-xs font-bold flex items-center gap-2 shadow-2xl backdrop-blur-md">
+                              <Sparkles size={15} className="text-purple-400 animate-pulse" />
+                              <span>{t('virtualStudioW1.tryOn2dLoadingHint')}</span>
+                            </div>
+                          </div>
+                        )}
                       </div>
 
                       {/* Selected Garment Spec Floating Card Next to Cutout */}

@@ -143,6 +143,31 @@ export const measurementsController = {
         throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Yêu cầu gửi ảnh định dạng multipart/form-data.');
       }
 
+      // Kiểm tra cấu hình Admin: nếu tắt Model AI 3D (SMPLer-X), chặn đẩy job xuống ai-worker
+      if (env.COMMERCE_SERVICE_URL && env.INTERNAL_SERVICE_API_KEY) {
+        try {
+          const ctrl = new AbortController();
+          const t = setTimeout(() => ctrl.abort(), 1500);
+          const cfgRes = await fetch(`${env.COMMERCE_SERVICE_URL}/internal/commerce/system-settings`, {
+            headers: { 'x-internal-service-key': env.INTERNAL_SERVICE_API_KEY },
+            signal: ctrl.signal,
+          });
+          clearTimeout(t);
+          if (cfgRes.ok) {
+            const cfgJson = (await cfgRes.json()) as { data?: { ai_measurement_enabled?: boolean } };
+            if (cfgJson?.data?.ai_measurement_enabled === false) {
+              throw new AppError(
+                503,
+                ErrorCode.INTERNAL_SERVER_ERROR,
+                'Model AI 3D (SMPLer-X) đang được Quản trị viên tắt — vui lòng sử dụng công thức ISO 8559-1.'
+              );
+            }
+          }
+        } catch (err) {
+          if (err instanceof AppError) throw err;
+        }
+      }
+
       const rawBody = await readMultipartBuffer(req);
       if (rawBody.length === 0) {
         throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Payload hình ảnh trống.');
@@ -193,6 +218,53 @@ export const measurementsController = {
       sendSuccess(res, data);
     } catch (err) {
       next(err);
+    }
+  },
+
+  async tryOn2D(req: Request, res: Response, next: NextFunction) {
+    let rawBody: Buffer | null = null;
+    try {
+      const contentType = req.headers['content-type'] || '';
+      if (!contentType.includes('multipart/form-data')) {
+        throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Yêu cầu tải lên ảnh dạng multipart/form-data.');
+      }
+
+      rawBody = await readMultipartBuffer(req);
+      const controller = new AbortController();
+      const timeoutMs = Number(process.env.AI_WORKER_TIMEOUT_MS || 180000);
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+      try {
+        const upstream = await fetch(`${env.AI_WORKER_URL}/api/v1/try-on-2d`, {
+          method: 'POST',
+          headers: { 'content-type': contentType },
+          body: new Uint8Array(rawBody),
+          signal: controller.signal,
+        });
+        const payload: any = await upstream.json().catch(() => null);
+        if (!upstream.ok || !payload?.result_data_url) {
+          throw new AppError(
+            upstream.status >= 400 && upstream.status < 600 ? upstream.status : 502,
+            ErrorCode.INTERNAL_SERVER_ERROR,
+            payload?.detail || 'AI Try-On 2D hiện đang bận. Vui lòng thử lại sau giây lát.'
+          );
+        }
+
+        sendSuccess(res, {
+          resultDataUrl: payload.result_data_url,
+          provider: payload.provider || 'catvton',
+          clothType: payload.cloth_type || 'upper',
+          executionTimeMs: payload.execution_time_ms || 0,
+        });
+      } finally {
+        clearTimeout(timer);
+      }
+    } catch (err) {
+      next(err);
+    } finally {
+      if (rawBody) {
+        rawBody.fill(0);
+      }
     }
   },
 };

@@ -114,14 +114,30 @@ export const paypalService = {
     return Boolean(env.PAYPAL_CLIENT_ID && env.PAYPAL_CLIENT_SECRET);
   },
 
-  getPublicConfig() {
+  getPublicConfig(overrides?: {
+    vndRate?: number | null;
+    platformFeeRate?: number | null;
+    holdDays?: number | null;
+    paypal_vnd_rate?: number | null;
+    paypal_platform_fee_rate?: number | null;
+    paypal_hold_days?: number | null;
+  } | null) {
+    const rawRate = overrides?.vndRate ?? overrides?.paypal_vnd_rate;
+    const rawFee = overrides?.platformFeeRate ?? overrides?.paypal_platform_fee_rate;
+    const rawHold = overrides?.holdDays ?? overrides?.paypal_hold_days;
     return {
       configured: this.isConfigured(),
       mode: env.PAYPAL_MODE,
       clientId: env.PAYPAL_CLIENT_ID,
-      vndRate: env.PAYPAL_VND_RATE,
-      platformFeeRate: env.PAYPAL_PLATFORM_FEE_RATE,
-      holdDays: env.PAYPAL_HOLD_DAYS,
+      vndRate: rawRate !== undefined && rawRate !== null && Number(rawRate) >= 1000 ? Number(rawRate) : env.PAYPAL_VND_RATE,
+      platformFeeRate:
+        rawFee !== undefined && rawFee !== null && Number.isFinite(Number(rawFee))
+          ? Number(rawFee)
+          : env.PAYPAL_PLATFORM_FEE_RATE,
+      holdDays:
+        rawHold !== undefined && rawHold !== null && Number.isFinite(Number(rawHold))
+          ? Number(rawHold)
+          : env.PAYPAL_HOLD_DAYS,
     };
   },
 

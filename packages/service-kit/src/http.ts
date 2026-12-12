@@ -16,6 +16,13 @@ export function requireInternalServiceKey(req: Request, _res: Response, next: Ne
   next();
 }
 
+export function unwrapInternalEnvelope<T = any>(json: any): T {
+  if (json && typeof json === 'object' && 'data' in json) {
+    return json.data as T;
+  }
+  return json as T;
+}
+
 export async function callInternalService<T = any>(
   baseUrl: string,
   routePath: string,
@@ -45,7 +52,7 @@ export async function callInternalService<T = any>(
       const msg = json?.error?.message || `Internal service error (${res.status})`;
       throw new AppError(res.status, code, msg, json?.error?.details);
     }
-    return (json?.data ?? json) as T;
+    return unwrapInternalEnvelope<T>(json);
   } finally {
     clearTimeout(timer);
   }
