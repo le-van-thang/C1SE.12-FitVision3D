@@ -7,7 +7,7 @@ import { forwardHttpRequest } from './proxy/httpProxy.js';
 import { getGatewayRouteTable } from './routes/gatewayRoutes.js';
 
 const app = express();
-app.set('trust proxy', 1);
+app.set('trust proxy', true);
 
 const allowedOrigins = env.CLIENT_ORIGIN
   .split(',')

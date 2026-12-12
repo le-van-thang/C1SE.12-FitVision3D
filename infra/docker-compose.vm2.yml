@@ -1,0 +1,30 @@
+# Override Compose file for VM 2 (Stateless App Node)
+# Connects to VM 1's shared PostgreSQL (:5432) and Redis (:6379) over Azure Private VNet.
+# Usage on VM 2:
+#   docker compose -f infra/docker-compose.yml -f infra/docker-compose.vm2.yml --env-file infra/.env up -d --build
+
+services:
+  postgres:
+    profiles: ["disabled-on-vm2"]
+
+  redis:
+    profiles: ["disabled-on-vm2"]
+
+  auth-service:
+    depends_on: !reset []
+    environment:
+      DB_HOST: ${PRIMARY_PRIVATE_IP:-172.16.0.4}
+      REDIS_HOST: ${PRIMARY_PRIVATE_IP:-172.16.0.4}
+
+  commerce-service:
+    depends_on: !reset []
+    environment:
+      DB_HOST: ${PRIMARY_PRIVATE_IP:-172.16.0.4}
+      REDIS_HOST: ${PRIMARY_PRIVATE_IP:-172.16.0.4}
+
+  measurement-assistant-service:
+    depends_on: !reset []
+    environment:
+      DB_HOST: ${PRIMARY_PRIVATE_IP:-172.16.0.4}
+      REDIS_HOST: ${PRIMARY_PRIVATE_IP:-172.16.0.4}
+

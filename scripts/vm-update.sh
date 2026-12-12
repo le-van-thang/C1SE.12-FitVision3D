@@ -27,6 +27,7 @@ if [ "$#" -gt 0 ]; then
   SERVICES=("$@")
 else
   SERVICES=(
+    "redis"
     "web"
     "api-gateway"
     "auth-service"

@@ -41,3 +41,33 @@ jobs:
             sed -i 's/\r$//' scripts/vm-update.sh 2>/dev/null || true
             bash scripts/vm-update.sh ${{ github.event.inputs.services }}
 
+  deploy-vm2:
+    needs: deploy
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check Azure VM 2 SSH secrets
+        id: check_vm2_secrets
+        env:
+          VM2_HOST: ${{ secrets.AZURE_VM2_HOST }}
+          VM_SSH_KEY: ${{ secrets.AZURE_VM_SSH_KEY }}
+        run: |
+          if [ -n "$VM2_HOST" ] && [ -n "$VM_SSH_KEY" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "AZURE_VM2_HOST chưa được cấu hình trong GitHub Secrets — bỏ qua deploy VM 2."
+          fi
+
+      - name: Rolling Deploy via SSH to Azure VM 2
+        if: steps.check_vm2_secrets.outputs.configured == 'true'
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.AZURE_VM2_HOST }}
+          username: ${{ secrets.AZURE_VM_USER || 'azureuser' }}
+          key: ${{ secrets.AZURE_VM_SSH_KEY }}
+          port: 22
+          script: |
+            cd ~/C1SE.12-FitVision3D
+            sed -i 's/\r$//' scripts/vm-update-vm2.sh 2>/dev/null || true
+            bash scripts/vm-update-vm2.sh ${{ github.event.inputs.services }}
+
