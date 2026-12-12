@@ -826,26 +826,26 @@ export const FashionStoreHome: React.FC = () => {
 
         {/* ── BAND 2: PRIMARY DARK EDITORIAL HEADER ── */}
         <header className="relative z-30 bg-[#14171C] text-white border-b border-white/10">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3 sm:gap-5">
+          <div className="max-w-7xl mx-auto px-2.5 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-1.5 sm:gap-5">
             
             {/* Left: Menu Drawer Toggle (Desktop & Mobile) + Brand Wordmark */}
-            <div className="flex items-center gap-3 shrink-0">
+            <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
               <button
                 type="button"
                 onClick={() => setIsSidebarOpen(true)}
-                className="w-9 h-9 rounded-lg bg-white/10 hover:bg-white/15 text-white flex items-center justify-center transition-colors cursor-pointer"
+                className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg bg-white/10 hover:bg-white/15 text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
                 aria-label={t('storefrontW1.openMenuAria')}
                 title={t('storefrontW1.openMenuTitle')}
               >
                 <Menu size={18} />
               </button>
 
-              <a href="/" className="flex items-center gap-2.5 group">
-                <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center text-white shadow-sm group-hover:bg-blue-500 transition-colors">
-                  <Scissors size={17} strokeWidth={2.2} />
+              <a href="/" className="flex items-center gap-1.5 sm:gap-2.5 group min-w-0">
+                <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-blue-600 flex items-center justify-center text-white shadow-sm group-hover:bg-blue-500 transition-colors shrink-0">
+                  <Scissors size={16} strokeWidth={2.2} />
                 </div>
-                <div className="flex flex-col">
-                  <span className="font-black text-base sm:text-lg tracking-wider uppercase text-white leading-none">
+                <div className="flex flex-col min-w-0">
+                  <span className="font-black text-sm sm:text-lg tracking-normal sm:tracking-wider uppercase text-white leading-none truncate">
                     FitVision <span className="text-blue-400">3D</span>
                   </span>
                   <span className="text-[9px] font-mono uppercase tracking-widest text-stone-400 hidden sm:block mt-0.5">
@@ -1114,12 +1114,12 @@ export const FashionStoreHome: React.FC = () => {
                 <button
                   type="button"
                   onClick={openSignIn}
-                  className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-stone-100 hover:text-white transition-colors cursor-pointer"
+                  className="flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-stone-100 hover:text-white transition-colors cursor-pointer shrink-0"
                   title={t('storefrontW1.visitorLoginTooltip')}
                 >
-                  <UserIcon size={15} className="text-amber-300" />
+                  <UserIcon size={15} className="text-amber-300 shrink-0" />
                   <div className="text-left leading-tight">
-                    <span className="text-[9px] font-mono uppercase tracking-wider text-amber-300 block">
+                    <span className="hidden sm:block text-[9px] font-mono uppercase tracking-wider text-amber-300">
                       Visitor
                     </span>
                     <span className="text-[11px] font-bold whitespace-nowrap block">
@@ -1138,7 +1138,7 @@ export const FashionStoreHome: React.FC = () => {
                   }
                   setIsCartOpen(true);
                 }}
-                className="relative flex flex-col items-center justify-center px-2.5 py-1 rounded-lg hover:bg-white/10 text-stone-200 hover:text-white transition-colors cursor-pointer"
+                className="relative flex flex-col items-center justify-center px-1.5 sm:px-2.5 py-1 rounded-lg hover:bg-white/10 text-stone-200 hover:text-white transition-colors cursor-pointer shrink-0"
               >
                 <div className="relative">
                   <ShoppingBag size={17} />
@@ -2699,12 +2699,12 @@ export const FashionStoreHome: React.FC = () => {
                         )}
 
                         {/* Card Actions: Phân tích 3D + Thử 3D + Lưu giỏ hàng + Mua ngay 1 SP */}
-                        <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-1.5">
-                          <div className="flex items-center gap-1">
+                        <div className="pt-2 border-t border-slate-100 flex flex-wrap sm:flex-nowrap items-center justify-between gap-1.5">
+                          <div className="flex items-center gap-1 shrink-0">
                             <button
                               type="button"
                               onClick={() => handleOpenAnalysis(product)}
-                              className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors cursor-pointer"
+                              className="p-1.5 sm:p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors cursor-pointer"
                               title={t('storefrontW1.viewAnalysisShortTitle')}
                             >
                               <Ruler size={14} className="text-blue-600" />
@@ -2712,18 +2712,18 @@ export const FashionStoreHome: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => handleOpenVirtualStudio(product)}
-                              className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors cursor-pointer"
+                              className="p-1.5 sm:p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors cursor-pointer"
                               title={t('storefrontW1.tryInStudioTitle')}
                             >
                               <Sparkles size={14} className="text-purple-600" />
                             </button>
                           </div>
 
-                          <div className="flex-1 flex items-center gap-1.5 min-w-0">
+                          <div className="flex-1 flex items-center gap-1 sm:gap-1.5 min-w-[120px]">
                             <button
                               type="button"
                               onClick={() => handleAddToCart(product, cardActiveVariant, false)}
-                              className="py-2 px-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 active:scale-95 text-[#14171C] border border-slate-300 text-[11px] font-bold transition-all duration-200 flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
+                              className="py-1.5 sm:py-2 px-2 sm:px-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 active:scale-95 text-[#14171C] border border-slate-300 text-[10px] sm:text-[11px] font-bold transition-all duration-200 flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
                               title={t('storefrontW1.saveSizeToCartTitle', { size: cardActiveVariant.size_label })}
                             >
                               <Plus size={12} />
@@ -2732,11 +2732,11 @@ export const FashionStoreHome: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => handleQuickBuy(product, cardActiveVariant)}
-                              className="flex-1 py-2 px-2.5 rounded-xl bg-[#14171C] hover:bg-blue-600 active:scale-95 text-white text-[11px] font-bold transition-all duration-200 flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
+                              className="flex-1 py-1.5 sm:py-2 px-2 sm:px-2.5 rounded-xl bg-[#14171C] hover:bg-blue-600 active:scale-95 text-white text-[10px] sm:text-[11px] font-bold transition-all duration-200 flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap min-w-0"
                               title={t('storefrontW1.quickBuySizeTitle', { size: cardActiveVariant.size_label })}
                             >
-                              <ShoppingBag size={12} className="text-white" />
-                              <span>
+                              <ShoppingBag size={12} className="text-white shrink-0" />
+                              <span className="truncate">
                                 {t('storefrontW1.buySizeShort', { size: cardActiveVariant.size_label })}
                               </span>
                             </button>
@@ -2766,29 +2766,29 @@ export const FashionStoreHome: React.FC = () => {
       </div> {/* End Right Main Content Area */}
 
       {/* ── MOBILE BOTTOM THUMB NAVIGATION BAR (UI/UX PRO MAX PRIORITY 2) ── */}
-      <nav aria-label="Mobile Navigation" className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-stone-200 px-4 py-2 flex items-center justify-around shadow-lg">
+      <nav aria-label="Mobile Navigation" className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-stone-200 px-1.5 py-1.5 grid grid-cols-5 items-center shadow-lg">
         <button
           type="button"
           onClick={() => setActiveCategory('all')}
-          className="flex flex-col items-center gap-1 text-[10px] font-medium text-stone-600 hover:text-blue-600 min-w-[50px] min-h-[44px] justify-center bg-transparent border-0 cursor-pointer"
+          className="flex flex-col items-center gap-1 text-[10px] font-medium text-stone-600 hover:text-blue-600 w-full min-w-0 px-0.5 min-h-[44px] justify-center bg-transparent border-0 cursor-pointer"
         >
           <Scissors size={18} />
-          <span>{t('storefrontW1.mobileExplore')}</span>
+          <span className="truncate max-w-full">{t('storefrontW1.mobileExplore')}</span>
         </button>
 
         <button
           type="button"
           onClick={handleOpenBiometrics}
-          className="flex flex-col items-center gap-1 text-[10px] font-medium text-stone-600 hover:text-blue-600 min-w-[50px] min-h-[44px] justify-center bg-transparent border-0 cursor-pointer"
+          className="flex flex-col items-center gap-1 text-[10px] font-medium text-stone-600 hover:text-blue-600 w-full min-w-0 px-0.5 min-h-[44px] justify-center bg-transparent border-0 cursor-pointer"
         >
           <Ruler size={18} />
-          <span>{t('storefrontW1.mobileMeasurements')}</span>
+          <span className="truncate max-w-full">{t('storefrontW1.mobileMeasurements')}</span>
         </button>
 
         {/* Central Floating Action Button: 3D Camera Scan */}
         <a
           href="/dashboard"
-          className="flex flex-col items-center -mt-5 group"
+          className="flex flex-col items-center -mt-5 group w-full min-w-0"
         >
           <div
             style={{ backgroundColor: '#2563EB', color: '#FFFFFF' }}
@@ -2796,7 +2796,7 @@ export const FashionStoreHome: React.FC = () => {
           >
             <Camera size={22} className="text-white" />
           </div>
-          <span className="text-[9px] font-bold text-blue-700 mt-1">
+          <span className="text-[9px] font-bold text-blue-700 mt-1 truncate max-w-full">
             {t('storefrontW1.mobileScan3d')}
           </span>
         </a>
@@ -2809,10 +2809,10 @@ export const FashionStoreHome: React.FC = () => {
             }
             setIsCartOpen(true);
           }}
-          className="relative flex flex-col items-center gap-1 text-[10px] font-medium text-stone-600 hover:text-blue-600 min-w-[50px] min-h-[44px] justify-center bg-transparent border-0 cursor-pointer"
+          className="relative flex flex-col items-center gap-1 text-[10px] font-medium text-stone-600 hover:text-blue-600 w-full min-w-0 px-0.5 min-h-[44px] justify-center bg-transparent border-0 cursor-pointer"
         >
           <ShoppingBag size={18} />
-          <span>{t('storefrontW1.mobileCart')}</span>
+          <span className="truncate max-w-full">{t('storefrontW1.mobileCart')}</span>
           {totalCartCount > 0 && (
             <span className="absolute top-1 right-2 w-4 h-4 rounded-full bg-blue-600 text-white text-[9px] font-bold flex items-center justify-center">
               {totalCartCount}
@@ -2827,19 +2827,19 @@ export const FashionStoreHome: React.FC = () => {
               setProfileModalTab('profile');
               setIsProfileModalOpen(true);
             }}
-            className="flex flex-col items-center gap-1 text-[10px] font-medium text-stone-600 hover:text-blue-600 min-w-[50px] min-h-[44px] justify-center bg-transparent border-0 cursor-pointer"
+            className="flex flex-col items-center gap-1 text-[10px] font-medium text-stone-600 hover:text-blue-600 w-full min-w-0 px-0.5 min-h-[44px] justify-center bg-transparent border-0 cursor-pointer"
           >
             <UserIcon size={18} />
-            <span>{t('storefrontW1.mobileProfile')}</span>
+            <span className="truncate max-w-full">{t('storefrontW1.mobileProfile')}</span>
           </button>
         ) : (
           <button
             type="button"
             onClick={openSignIn}
-            className="flex flex-col items-center gap-1 text-[10px] font-medium text-stone-600 hover:text-blue-600 min-w-[50px] min-h-[44px] justify-center bg-transparent border-0 cursor-pointer"
+            className="flex flex-col items-center gap-1 text-[10px] font-medium text-stone-600 hover:text-blue-600 w-full min-w-0 px-0.5 min-h-[44px] justify-center bg-transparent border-0 cursor-pointer"
           >
             <LogIn size={18} />
-            <span>{t('storefrontW1.mobileLogin')}</span>
+            <span className="truncate max-w-full">{t('storefrontW1.mobileLogin')}</span>
           </button>
         )}
       </nav>

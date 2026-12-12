@@ -375,9 +375,9 @@ export const GeminiAssistantWidget: React.FC<GeminiAssistantWidgetProps> = ({
     <>
       {/* ── FLOATING ICON LAUNCHER + ROLE SUGGESTION PILL ── */}
       {!isOpen && (
-        <div className="gemini-assistant-container fixed bottom-20 md:bottom-5 right-4 md:right-5 z-40 flex flex-col items-end gap-2 pointer-events-auto">
+        <div className="gemini-assistant-container fixed bottom-20 md:bottom-5 right-3 sm:right-4 md:right-5 z-40 flex flex-col items-end gap-2 pointer-events-auto">
           {showFloatingHint && (
-            <div className="relative flex items-center gap-1.5 mr-2 animate-in fade-in slide-in-from-bottom-1 duration-300">
+            <div className="hidden sm:flex relative items-center gap-1.5 mr-2 animate-in fade-in slide-in-from-bottom-1 duration-300">
               <button
                 type="button"
                 onClick={() => {
