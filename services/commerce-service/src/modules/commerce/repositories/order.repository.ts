@@ -23,9 +23,17 @@ import {
 import {
   MembershipTierId,
   OFFER_COST_MAP,
+  assertValidCheckoutItems,
   expireStaleUnpaidPayPalOrders,
   matchVariantIndex,
+  parseStrictPositiveQuantity,
 } from './commerce.shared.js';
+import {
+  type PricingLineInput,
+  type VoucherPricingRule,
+  priceCheckoutCart,
+} from '../combo.helpers.js';
+import { loadActiveCombosForShops } from './combo.repository.js';
 import { membershipRepository } from './membership.repository.js';
 import { authInternalClient } from '../../../services/internalClients.js';
 
@@ -82,9 +90,11 @@ export const orderRepository = {
     await ensureCommerceTablesAndSeed();
     const orderCols = `id, customer_id, customer_name, recipient, items,
                 subtotal, shipping_fee, discount_amount, total_amount,
+                coupon_code, applied_combo_id, COALESCE(combo_discount_amount, 0) AS combo_discount_amount,
+                COALESCE(discount_source, 'NONE') AS discount_source,
                 payment_method, payment_status, status, store_name, shop_id,
                 measurement_snapshot,
-                payment_group_id, paypal_order_id, paypal_capture_id,
+                payment_group_id, paypal_order_id, paypal_capture_id, paypal_refund_id,
                 exchange_rate_vnd, paid_amount_usd::float, paypal_fee_usd::float,
                 platform_fee_rate::float, completed_at, payout_status,
                 shipping_carrier, tracking_code, shipped_at, buyer_confirmed_at,
@@ -178,7 +188,7 @@ export const orderRepository = {
 
     for (const item of order.items) {
       const productId = item?.product_id || item?.product?.id;
-      const qty = Math.max(1, Math.floor(Number(item?.quantity) || 1));
+      const qty = parseStrictPositiveQuantity(item?.quantity, item?.product?.name || productId);
       if (!productId) {
         throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Thiếu mã sản phẩm trong đơn hàng.');
       }
@@ -483,123 +493,434 @@ export const orderRepository = {
     couponCode?: string;
     estimatedDelivery?: string;
     measurementSnapshot?: any;
+    expectedPricing?: {
+      totalAmountVnd?: number;
+      comboDiscountVnd?: number;
+      appliedComboIds?: string[];
+    };
   }) {
     await ensureCommerceTablesAndSeed();
-    if (!Array.isArray(input.items) || input.items.length === 0) {
-      throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Giỏ hàng thanh toán đang trống.');
-    }
+    assertValidCheckoutItems(input.items);
 
     await expireStaleUnpaidPayPalOrders();
 
+    // Collect unique product IDs across the ENTIRE cart, sorted ascending for deadlock-free locking
     const requestedProductIds = Array.from(
       new Set(
         input.items
           .map((item) => item?.product_id || item?.product?.id)
           .filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
       )
-    );
-    const prodMetaRows =
-      requestedProductIds.length > 0
-        ? await query<{ id: string; shop_id: string | null; brand_name: string | null; price: number; sale_price: number | null }>(
-            `SELECT id, shop_id, brand_name, price, sale_price FROM products WHERE id = ANY($1::varchar[])`,
-            [requestedProductIds]
-          )
-        : [];
-    const prodMetaById = new Map(prodMetaRows.map((p) => [p.id, p]));
+    ).sort();
 
-    let groupTotalSubtotal = 0;
-    const groupedMap = new Map<string, { shopId: string | null; storeName: string; items: any[] }>();
-    for (const item of input.items) {
-      const pid = item?.product_id || item?.product?.id;
-      const qty = Math.max(1, Math.floor(Number(item?.quantity) || 1));
-      const dbMeta = pid ? prodMetaById.get(pid) : undefined;
-      if (dbMeta) {
-        groupTotalSubtotal += Number(dbMeta.sale_price ?? dbMeta.price ?? 0) * qty;
-      }
-      const resolvedShopId = dbMeta?.shop_id || item?.product?.shop_id || null;
-      const resolvedBrand = String(
-        dbMeta?.brand_name || item?.product?.brand_name || 'FitVision Store'
-      ).trim();
-      const shopKey = resolvedShopId
-        ? `shop:${resolvedShopId}`
-        : `brand:${resolvedBrand.toLowerCase()}`;
-      const existingGroup = groupedMap.get(shopKey);
-      if (existingGroup) {
-        existingGroup.items.push(item);
-      } else {
-        groupedMap.set(shopKey, {
-          shopId: resolvedShopId || null,
-          storeName: resolvedBrand || 'FitVision Store',
-          items: [item],
-        });
-      }
+    if (requestedProductIds.length === 0) {
+      throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Thiếu mã sản phẩm trong đơn hàng.');
     }
 
-    const groups = Array.from(groupedMap.values());
-    let couponTargetGroupIdx = 0;
-    if (input.couponCode && String(input.couponCode).trim()) {
-      const cleanCode = String(input.couponCode).trim().toUpperCase();
-      const vRows = await query<{
-        code: string;
-        is_active: boolean;
-        shop_id: string | null;
-        shop_name: string | null;
-        approval_status: string;
-      }>(
-        `SELECT code, is_active, shop_id, shop_name, COALESCE(approval_status, 'APPROVED') AS approval_status
-         FROM vouchers
-         WHERE UPPER(code) = UPPER($1)
-         LIMIT 1`,
-        [cleanCode]
-      );
-      assertVoucherApprovedAndActive(vRows[0], cleanCode);
-      couponTargetGroupIdx = resolveVoucherTargetGroupIndex(groups, vRows[0]);
-    }
     const paymentGroupId = `FV3DPAY-${Date.now().toString().slice(-6)}${Math.floor(10 + Math.random() * 89)}`;
-    const ppSettingsRows = await query<{ paypal_vnd_rate: number; paypal_platform_fee_rate: number }>(
-      `SELECT COALESCE(paypal_vnd_rate, $1) AS paypal_vnd_rate,
-              COALESCE(paypal_platform_fee_rate, $2)::float AS paypal_platform_fee_rate
-       FROM platform_settings WHERE id = 'default' LIMIT 1`,
-      [env.PAYPAL_VND_RATE, env.PAYPAL_PLATFORM_FEE_RATE]
-    ).catch(() => [] as Array<{ paypal_vnd_rate: number; paypal_platform_fee_rate: number }>);
-    const exchangeRateVnd = Number(ppSettingsRows[0]?.paypal_vnd_rate || env.PAYPAL_VND_RATE);
-    const platformFeeRate =
-      ppSettingsRows[0]?.paypal_platform_fee_rate !== undefined
-        ? Number(ppSettingsRows[0].paypal_platform_fee_rate)
-        : env.PAYPAL_PLATFORM_FEE_RATE;
     const estDelivery =
       input.estimatedDelivery ||
       new Date(Date.now() + 5 * 86_400_000).toLocaleDateString('vi-VN');
-
     const preloadedWallet = await membershipRepository.getMembershipWallet(input.customerId);
-    const shopCache = new Map<string, any>();
+    const cleanCoupon = input.couponCode ? String(input.couponCode).trim().toUpperCase() : '';
 
     const client = await pool.connect();
     const createdSubOrders: any[] = [];
+    let exchangeRateVnd = env.PAYPAL_VND_RATE;
     try {
       await client.query('BEGIN');
-      for (let i = 0; i < groups.length; i++) {
-        const g = groups[i];
-        const subOrderId = `FV3D-${Date.now().toString().slice(-5)}${i}${Math.floor(10 + Math.random() * 89)}`;
-        const created = await orderRepository.insertValidatedSubOrder(client, {
-          id: subOrderId,
-          customer_id: input.customerId,
-          customer_name: input.customerName,
-          recipient: input.recipient,
-          items: g.items,
-          coupon_code: i === couponTargetGroupIdx ? input.couponCode : undefined,
-          store_name: g.storeName,
-          estimated_delivery: estDelivery,
-          measurement_snapshot: input.measurementSnapshot ?? null,
-          payment_group_id: paymentGroupId,
-          exchange_rate_vnd: exchangeRateVnd,
-          platform_fee_rate: platformFeeRate,
-          group_subtotal: groupTotalSubtotal,
-          preloaded_wallet: preloadedWallet,
-          shop_cache: shopCache,
-        });
-        createdSubOrders.push(created);
+
+      // 1. Lock ALL products of the entire cart ONCE in ascending product_id order
+      const lockedProdRes = await client.query<any>(
+        `SELECT id, name, image_url, price, sale_price, variants, is_hidden, shop_id, brand_name
+         FROM products
+         WHERE id = ANY($1::varchar[])
+         ORDER BY id ASC
+         FOR UPDATE`,
+        [requestedProductIds]
+      );
+      const lockedProdById = new Map<string, any>();
+      const workingVariantsById = new Map<string, any[]>();
+      for (const row of lockedProdRes.rows) {
+        const pid = String(row.id);
+        lockedProdById.set(pid, row);
+        workingVariantsById.set(pid, Array.isArray(row.variants) ? row.variants.map((v: any) => ({ ...v })) : []);
       }
+
+      // 2. Validate every cart line, shop status, variant match, and cumulative stock deduction
+      const shopCache = new Map<string, any>();
+      const resolvedShopIds = new Set<string>();
+      const dirtyProductIds = new Set<string>();
+      const pricingLines: PricingLineInput[] = [];
+      const lineContextByKey = new Map<string, { rawItem: any; dbProd: any; matchedVariant: any; resolvedShopId: string | null }>();
+
+      for (let i = 0; i < input.items.length; i++) {
+        const item = input.items[i];
+        const productId = String(item?.product_id || item?.product?.id || '').trim();
+        const qty = parseStrictPositiveQuantity(item?.quantity, item?.product?.name || productId);
+        if (!productId) {
+          throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Thiếu mã sản phẩm trong đơn hàng.');
+        }
+
+        const dbProd = lockedProdById.get(productId);
+        if (!dbProd) {
+          throw new AppError(
+            404,
+            ErrorCode.RESOURCE_NOT_FOUND,
+            `Sản phẩm "${item?.product?.name || productId}" không tồn tại trong hệ thống.`
+          );
+        }
+        if (dbProd.is_hidden) {
+          throw new AppError(
+            400,
+            ErrorCode.VALIDATION_FAILED,
+            `Sản phẩm "${dbProd.name}" hiện đang tạm ẩn hoặc ngừng kinh doanh.`
+          );
+        }
+
+        const shopLookupKey = dbProd.shop_id
+          ? `id:${dbProd.shop_id}`
+          : `brand:${String(dbProd.brand_name || '').trim().toLowerCase()}`;
+        let ownerShop = shopCache.get(shopLookupKey);
+        if (ownerShop === undefined) {
+          const shopCheck = await client.query(
+            `SELECT id, shop_name, status, COALESCE(operational_mode, 'ACTIVE') AS operational_mode, vacation_note
+             FROM shops
+             WHERE id = $1 OR LOWER(shop_name) = LOWER($2)
+             LIMIT 1`,
+            [dbProd.shop_id, dbProd.brand_name]
+          );
+          ownerShop = shopCheck.rows[0] ?? null;
+          shopCache.set(shopLookupKey, ownerShop);
+        }
+
+        const resolvedShopId = dbProd.shop_id ? String(dbProd.shop_id) : ownerShop?.id ? String(ownerShop.id) : null;
+        if (ownerShop) {
+          if (ownerShop.status === 'SUSPENDED') {
+            throw new AppError(400, ErrorCode.VALIDATION_FAILED, `Gian hàng "${ownerShop.shop_name}" hiện đang tạm ngưng hoạt động.`);
+          }
+          if (ownerShop.status !== 'APPROVED') {
+            throw new AppError(400, ErrorCode.VALIDATION_FAILED, `Gian hàng "${ownerShop.shop_name}" chưa hoàn tất phê duyệt để nhận đơn mới.`);
+          }
+          if (ownerShop.operational_mode === 'VACATION') {
+            throw new AppError(
+              400,
+              ErrorCode.VALIDATION_FAILED,
+              ownerShop.vacation_note
+                ? `Gian hàng "${ownerShop.shop_name}" đang ở chế độ Tạm nghỉ: ${ownerShop.vacation_note}`
+                : `Gian hàng "${ownerShop.shop_name}" hiện đang tạm nghỉ nhận đơn mới.`
+            );
+          }
+        }
+        if (resolvedShopId) resolvedShopIds.add(resolvedShopId);
+
+        const variants = workingVariantsById.get(productId) || [];
+        const { index: vIdx, ambiguousColor } = matchVariantIndex(variants, item);
+        if (variants.length > 0 && ambiguousColor) {
+          throw new AppError(
+            400,
+            ErrorCode.VALIDATION_FAILED,
+            `Sản phẩm "${dbProd.name}" có nhiều màu cho cùng size, vui lòng chọn đúng biến thể màu sắc.`
+          );
+        }
+        if (variants.length > 0 && vIdx < 0) {
+          throw new AppError(400, ErrorCode.VALIDATION_FAILED, `Biến thể/size của sản phẩm "${dbProd.name}" không hợp lệ.`);
+        }
+
+        let matchedVariant = item?.variant || {};
+        if (vIdx >= 0) {
+          const currentStock = Number(variants[vIdx].stock ?? 0);
+          if (currentStock < qty) {
+            throw new AppError(
+              400,
+              ErrorCode.VALIDATION_FAILED,
+              `Sản phẩm "${dbProd.name}" (Size ${variants[vIdx].size_label}${variants[vIdx].color_name ? ` - ${variants[vIdx].color_name}` : ''}) chỉ còn ${currentStock} chiếc trong kho.`
+            );
+          }
+          variants[vIdx] = { ...variants[vIdx], stock: currentStock - qty };
+          matchedVariant = variants[vIdx];
+          dirtyProductIds.add(productId);
+        }
+
+        const authoritativePrice = Number(
+          dbProd.sale_price != null && Number(dbProd.sale_price) > 0 ? dbProd.sale_price : dbProd.price
+        );
+        const lineKey = `line-${i}`;
+        pricingLines.push({
+          lineKey,
+          productId,
+          shopId: resolvedShopId,
+          storeName: String(dbProd.brand_name || ownerShop?.shop_name || 'FitVision Store'),
+          variantId: matchedVariant?.id ? String(matchedVariant.id) : null,
+          sizeLabel: matchedVariant?.size_label ? String(matchedVariant.size_label) : item?.size_label || null,
+          unitPriceVnd: authoritativePrice,
+          quantity: qty,
+        });
+        lineContextByKey.set(lineKey, { rawItem: item, dbProd, matchedVariant, resolvedShopId });
+      }
+
+      // 3. Load platform shipping & PayPal settings inside transaction
+      const settingsRes = await client
+        .query(
+          `SELECT COALESCE(standard_shipping_fee_vnd, 30000) AS standard_shipping_fee_vnd,
+                  COALESCE(freeship_threshold_vnd, 1000000) AS freeship_threshold_vnd,
+                  COALESCE(paypal_vnd_rate, $1) AS paypal_vnd_rate,
+                  COALESCE(paypal_platform_fee_rate, $2)::float AS paypal_platform_fee_rate
+           FROM platform_settings WHERE id = 'default' LIMIT 1`,
+          [env.PAYPAL_VND_RATE, env.PAYPAL_PLATFORM_FEE_RATE]
+        )
+        .catch(() => ({ rows: [] as any[] }));
+      const policyRow = settingsRes.rows[0];
+      exchangeRateVnd = Number(policyRow?.paypal_vnd_rate || env.PAYPAL_VND_RATE);
+      const platformFeeRate =
+        policyRow?.paypal_platform_fee_rate !== undefined
+          ? Number(policyRow.paypal_platform_fee_rate)
+          : env.PAYPAL_PLATFORM_FEE_RATE;
+
+      // 4. Lock active shop combos for all shops in the cart inside the SAME transaction
+      const lockedCombos = await loadActiveCombosForShops(client, Array.from(resolvedShopIds), true);
+
+      // 5. Lock & validate voucher inside the SAME transaction (if supplied)
+      let lockedVoucherRow: any = null;
+      let voucherRule: VoucherPricingRule | null = null;
+      if (cleanCoupon) {
+        const voucherRes = await client.query(
+          `SELECT code, discount_type, discount_value, is_active,
+                  starts_at, expires_at,
+                  COALESCE(min_order_amount, 0) AS min_order_amount,
+                  max_discount_amount, usage_limit, COALESCE(used_count, 0) AS used_count,
+                  shop_id, shop_name, COALESCE(approval_status, 'APPROVED') AS approval_status
+           FROM vouchers
+           WHERE UPPER(code) = UPPER($1)
+           LIMIT 1
+           FOR UPDATE`,
+          [cleanCoupon]
+        );
+        lockedVoucherRow = voucherRes.rows[0];
+        assertVoucherApprovedAndActive(lockedVoucherRow, cleanCoupon);
+
+        const nowMs = Date.now();
+        if (lockedVoucherRow.starts_at && new Date(lockedVoucherRow.starts_at).getTime() > nowMs) {
+          throw new AppError(400, ErrorCode.VALIDATION_FAILED, `Mã giảm giá "${cleanCoupon}" chưa đến thời gian áp dụng.`);
+        }
+        if (lockedVoucherRow.expires_at && new Date(lockedVoucherRow.expires_at).getTime() < nowMs) {
+          throw new AppError(400, ErrorCode.VALIDATION_FAILED, `Mã giảm giá "${cleanCoupon}" đã hết hạn sử dụng.`);
+        }
+        if (
+          lockedVoucherRow.usage_limit !== null &&
+          Number(lockedVoucherRow.used_count || 0) >= Number(lockedVoucherRow.usage_limit)
+        ) {
+          throw new AppError(400, ErrorCode.VALIDATION_FAILED, `Mã giảm giá "${cleanCoupon}" đã hết lượt sử dụng.`);
+        }
+        if (OFFER_COST_MAP[cleanCoupon] && !preloadedWallet.unlockedCodes.includes(cleanCoupon)) {
+          throw new AppError(
+            400,
+            ErrorCode.VALIDATION_FAILED,
+            `Mã ${cleanCoupon} cần đổi bằng FitPoints trong mục Hội Viên trước khi sử dụng.`
+          );
+        }
+        if (cleanCoupon === 'FITSILVER5' && preloadedWallet.tierId === 'member') {
+          throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Mã FITSILVER5 chỉ áp dụng từ hạng Hội Viên Bạc trở lên.');
+        }
+
+        // Verify shop-scoped voucher matches at least one shop in the cart
+        if (lockedVoucherRow.shop_id) {
+          const hasMatchingShop = pricingLines.some(
+            (l) =>
+              (l.shopId && String(l.shopId) === String(lockedVoucherRow.shop_id)) ||
+              (lockedVoucherRow.shop_name &&
+                l.storeName.trim().toLowerCase() === String(lockedVoucherRow.shop_name).trim().toLowerCase())
+          );
+          if (!hasMatchingShop) {
+            throw new AppError(
+              400,
+              ErrorCode.VALIDATION_FAILED,
+              `Mã ${cleanCoupon} chỉ áp dụng cho sản phẩm của gian hàng "${lockedVoucherRow.shop_name || 'phát hành'}".`
+            );
+          }
+        }
+
+        const effectiveMinOrder = Math.max(
+          Number(lockedVoucherRow.min_order_amount || 0),
+          cleanCoupon === 'FITVISION50' ? 600_000 : 0
+        );
+        const eligibleSubtotalForMinCheck = lockedVoucherRow.shop_id
+          ? pricingLines
+              .filter(
+                (l) =>
+                  (l.shopId && String(l.shopId) === String(lockedVoucherRow.shop_id)) ||
+                  (lockedVoucherRow.shop_name &&
+                    l.storeName.trim().toLowerCase() === String(lockedVoucherRow.shop_name).trim().toLowerCase())
+              )
+              .reduce((s, l) => s + l.unitPriceVnd * l.quantity, 0)
+          : pricingLines.reduce((s, l) => s + l.unitPriceVnd * l.quantity, 0);
+
+        if (effectiveMinOrder > 0 && eligibleSubtotalForMinCheck < effectiveMinOrder) {
+          throw new AppError(
+            400,
+            ErrorCode.VALIDATION_FAILED,
+            `Mã ${cleanCoupon} yêu cầu đơn hàng tối thiểu ${effectiveMinOrder.toLocaleString('vi-VN')}₫.`
+          );
+        }
+
+        voucherRule = {
+          code: String(lockedVoucherRow.code),
+          discountType: String(lockedVoucherRow.discount_type),
+          discountValue: Number(lockedVoucherRow.discount_value || 0),
+          maxDiscountAmount:
+            lockedVoucherRow.max_discount_amount != null ? Number(lockedVoucherRow.max_discount_amount) : null,
+          minOrderAmount: Number(lockedVoucherRow.min_order_amount || 0),
+          shopId: lockedVoucherRow.shop_id ? String(lockedVoucherRow.shop_id) : null,
+          shopName: lockedVoucherRow.shop_name ? String(lockedVoucherRow.shop_name) : null,
+        };
+      }
+
+      // 6. Run the shared pure pricing engine (exact parity with previewCheckoutPricing)
+      const pricing = priceCheckoutCart({
+        lines: pricingLines,
+        combos: lockedCombos,
+        voucher: voucherRule,
+        tierId: preloadedWallet.tierId,
+        shippingPolicy: policyRow
+          ? {
+              standardShippingFeeVnd: Number(policyRow.standard_shipping_fee_vnd),
+              freeshipThresholdVnd: Number(policyRow.freeship_threshold_vnd),
+            }
+          : undefined,
+        exchangeRateVnd,
+        platformFeeRate,
+      });
+
+      // 7. Compare against client's expectedPricing (only for stale combo/price guard -> 409 + fresh pricing)
+      if (input.expectedPricing) {
+        const exp = input.expectedPricing;
+        const actualComboIds = pricing.subOrders
+          .map((s) => s.appliedComboId)
+          .filter((id): id is string => Boolean(id))
+          .sort();
+        const expectedComboIds = Array.isArray(exp.appliedComboIds)
+          ? [...exp.appliedComboIds].filter(Boolean).sort()
+          : null;
+
+        const totalChanged =
+          exp.totalAmountVnd !== undefined &&
+          Math.round(Number(exp.totalAmountVnd)) !== pricing.totalAmountVnd;
+        const comboDiscountChanged =
+          exp.comboDiscountVnd !== undefined &&
+          Math.round(Number(exp.comboDiscountVnd)) !== pricing.comboDiscountVnd;
+        const comboIdsChanged =
+          expectedComboIds !== null &&
+          (expectedComboIds.length !== actualComboIds.length ||
+            expectedComboIds.some((id, idx) => id !== actualComboIds[idx]));
+
+        if (totalChanged || comboDiscountChanged || comboIdsChanged) {
+          const conflictErr = new AppError(
+            409,
+            ErrorCode.VALIDATION_FAILED,
+            'Giá hoặc ưu đãi combo vừa thay đổi. Vui lòng xác nhận lại giá mới trước khi thanh toán.',
+            [
+              { field: 'reason', issue: 'COMBO_OR_PRICE_CHANGED' },
+              { field: 'totalAmountVnd', issue: String(pricing.totalAmountVnd) },
+              { field: 'comboDiscountVnd', issue: String(pricing.comboDiscountVnd) },
+            ]
+          );
+          (conflictErr as any).pricing = pricing;
+          (conflictErr as any).reason = 'COMBO_OR_PRICE_CHANGED';
+          throw conflictErr;
+        }
+      }
+
+      // 8. Persist stock deductions in ascending product_id order
+      for (const pid of requestedProductIds) {
+        if (!dirtyProductIds.has(pid)) continue;
+        await client.query(`UPDATE products SET variants = $2::jsonb, updated_at = NOW() WHERE id = $1`, [
+          pid,
+          JSON.stringify(workingVariantsById.get(pid)),
+        ]);
+      }
+
+      // 9. Increment voucher used_count ONLY if voucher actually won on a sub-order
+      if (pricing.voucherUsed && lockedVoucherRow) {
+        await client.query(
+          `UPDATE vouchers SET used_count = COALESCE(used_count, 0) + 1, updated_at = NOW() WHERE code = $1`,
+          [lockedVoucherRow.code]
+        );
+      }
+
+      // 10. Insert all sub-orders atomically inside the SAME transaction
+      for (let i = 0; i < pricing.subOrders.length; i++) {
+        const sub = pricing.subOrders[i];
+        const subOrderId = `FV3D-${Date.now().toString().slice(-5)}${i}${Math.floor(10 + Math.random() * 89)}`;
+
+        const normalizedItems = sub.lines.map((line) => {
+          const ctx = lineContextByKey.get(line.lineKey)!;
+          return {
+            ...ctx.rawItem,
+            quantity: line.quantity,
+            unit_price_vnd: line.unitPriceVnd,
+            bundle_quantity: line.bundleQuantity,
+            combo_id: line.comboId,
+            combo_discount_vnd: line.comboDiscountVnd,
+            line_net_vnd: line.lineNetVnd,
+            variant: ctx.matchedVariant,
+            product: {
+              ...(ctx.rawItem?.product || {}),
+              id: ctx.dbProd.id,
+              name: ctx.dbProd.name,
+              image_url: ctx.dbProd.image_url || ctx.rawItem?.product?.image_url || '',
+              brand_name: ctx.dbProd.brand_name,
+              shop_id: ctx.resolvedShopId,
+              price: Number(ctx.dbProd.price),
+              sale_price: ctx.dbProd.sale_price != null ? Number(ctx.dbProd.sale_price) : undefined,
+            },
+          };
+        });
+
+        const insRes = await client.query(
+          `INSERT INTO orders (
+             id, customer_id, customer_name, recipient, items,
+             subtotal, shipping_fee, discount_amount, total_amount,
+             coupon_code, applied_combo_id, combo_discount_amount, discount_source,
+             payment_method, payment_status, status, store_name, shop_id,
+             measurement_snapshot, payment_group_id, paypal_order_id,
+             exchange_rate_vnd, paid_amount_usd, platform_fee_rate, payout_status, estimated_delivery
+           ) VALUES (
+             $1,$2,$3,$4::jsonb,$5::jsonb,
+             $6,$7,$8,$9,
+             $10,$11,$12,$13,
+             'paypal','unpaid','pending',$14,$15,
+             $16::jsonb,$17,$18,
+             $19,$20,$21,'PENDING_DELIVERY',$22
+           )
+           RETURNING *`,
+          [
+            subOrderId,
+            input.customerId,
+            input.customerName,
+            JSON.stringify(input.recipient),
+            JSON.stringify(normalizedItems),
+            sub.subtotalVnd,
+            sub.shippingFeeVnd,
+            sub.discountAmount,
+            sub.totalAmountVnd,
+            sub.appliedCouponCode,
+            sub.appliedComboId,
+            sub.comboDiscountAmount,
+            sub.discountSource,
+            sub.storeName,
+            sub.shopId,
+            input.measurementSnapshot ? JSON.stringify(input.measurementSnapshot) : null,
+            paymentGroupId,
+            null,
+            sub.exchangeRateVnd,
+            sub.totalAmountUsd,
+            sub.platformFeeRate,
+            estDelivery,
+          ]
+        );
+        createdSubOrders.push(insRes.rows[0]);
+      }
+
       await client.query('COMMIT');
     } catch (err) {
       await client.query('ROLLBACK');
@@ -609,7 +930,9 @@ export const orderRepository = {
     }
 
     const totalVnd = createdSubOrders.reduce((s, o) => s + Number(o.total_amount || 0), 0);
-    const totalUsd = convertVndToUsd(totalVnd, exchangeRateVnd);
+    // Exact PayPal USD parity: sum of paid_amount_usd across all sub-orders
+    const totalUsd =
+      Math.round(createdSubOrders.reduce((s, o) => s + Number(o.paid_amount_usd || 0), 0) * 100) / 100;
     const storeNamesSummary = createdSubOrders.map((o) => o.store_name).join(', ');
 
     let paypalOrder: { id: string; status: string; approveUrl: string | null };
@@ -623,7 +946,7 @@ export const orderRepository = {
       for (const o of createdSubOrders) {
         await orderRepository.updateOrderStatus(o.id, 'cancelled', {
           sub: input.customerId,
-          role: 'ADMIN',
+          role: 'USER',
         }).catch(() => undefined);
       }
       throw ppErr;
@@ -754,14 +1077,17 @@ export const orderRepository = {
     }
 
     // Phase 2: Execute partial PayPal refund OUTSIDE DB lock; restore 'paid' if PayPal rejects
+    let buyerCancelRefundId: string | null = null;
     if (pendingRefundMeta) {
       try {
-        await paypalService.refundCapture({
+        const refundRes = await paypalService.refundCapture({
           captureId: pendingRefundMeta.captureId,
           orderId,
           amountUsd: pendingRefundMeta.amountUsd,
           noteToPayer: `Hoàn tiền hủy đơn hàng ${orderId}`,
+          idempotencyKey: `fv3d-refund-${orderId}`,
         });
+        buyerCancelRefundId = refundRes?.refundId || null;
       } catch (refundErr) {
         await query(
           `UPDATE orders SET payment_status = 'paid', updated_at = NOW()
@@ -833,6 +1159,7 @@ export const orderRepository = {
         `UPDATE orders
          SET status = $2::varchar,
              payment_status = CASE WHEN $3 THEN 'refunded' ELSE payment_status END,
+             paypal_refund_id = COALESCE($7::varchar, paypal_refund_id),
              payout_status = CASE
                WHEN $3 THEN 'EXCLUDED'
                WHEN $2::varchar = 'completed' AND payment_status = 'paid' AND COALESCE(payout_status, 'PENDING_DELIVERY') = 'PENDING_DELIVERY' THEN 'READY_FOR_PAYOUT'
@@ -846,7 +1173,7 @@ export const orderRepository = {
              updated_at = NOW()
          WHERE id = $1
          RETURNING *`,
-        [orderId, nextStatus, isPayPalRefundedOnCancel, cleanCarrier, cleanTracking, isBuyerConfirming]
+        [orderId, nextStatus, isPayPalRefundedOnCancel, cleanCarrier, cleanTracking, isBuyerConfirming, buyerCancelRefundId]
       );
 
       await client.query('COMMIT');
@@ -894,7 +1221,7 @@ export const orderRepository = {
     return upd[0];
   },
 
-  async buyerRequestOrderReturn(orderId: string, userId: string, reason: string) {
+  async buyerRequestOrderReturn(orderId: string, userId: string, reason: string, returnItemIds?: string[]) {
     await ensureCommerceTablesAndSeed();
     const rows = await query<any>('SELECT * FROM orders WHERE id = $1 LIMIT 1', [orderId]);
     const existing = rows[0];
@@ -909,6 +1236,29 @@ export const orderRepository = {
       );
     }
     assertBuyerCanRequestReturn(existing, reason);
+
+    // MVP Combo Return Policy: if order has an applied combo and caller requests partial items, require full combo
+    if (existing.applied_combo_id && Array.isArray(returnItemIds) && returnItemIds.length > 0) {
+      const orderItems = Array.isArray(existing.items) ? existing.items : [];
+      const comboProductIds: string[] = Array.from(
+        new Set(
+          orderItems
+            .filter((it: any) => Boolean(it?.combo_id))
+            .map((it: any) => String(it?.product_id || it?.product?.id || ''))
+            .filter((pid: string) => pid.length > 0)
+        )
+      );
+      const requestedSet = new Set(returnItemIds.map((id) => String(id).trim()));
+      const missingComboItem = comboProductIds.some((pid) => !requestedSet.has(pid));
+      if (missingComboItem) {
+        throw new AppError(
+          400,
+          ErrorCode.VALIDATION_FAILED,
+          'Đơn hàng áp dụng ưu đãi Combo bắt buộc phải hoàn trả trọn bộ sản phẩm trong combo.'
+        );
+      }
+    }
+
     const upd = await query<any>(
       `UPDATE orders
        SET return_status = 'REQUESTED',
@@ -956,8 +1306,181 @@ export const orderRepository = {
     return upd[0];
   },
 
-  async adminCompleteOrderRefund(orderId: string) {
+  async adminCompleteOrderRefund(orderId: string, staleThresholdMs = 5 * 60 * 1000) {
     await ensureCommerceTablesAndSeed();
+
+    // Phase 1: Lock order, validate payout & eligibility, reserve 'refund_pending' BEFORE PayPal HTTP call
+    let paypalRefundPlan: {
+      captureId: string;
+      amountUsd: number;
+      existingRefundId: string | null;
+      isMultiShopCapture: boolean;
+    } | null = null;
+
+    const preClient = await pool.connect();
+    try {
+      await preClient.query('BEGIN');
+      const res = await preClient.query<any>('SELECT * FROM orders WHERE id = $1 FOR UPDATE', [orderId]);
+      const existing = res.rows[0];
+      if (!existing) {
+        throw new AppError(404, ErrorCode.RESOURCE_NOT_FOUND, 'Không tìm thấy đơn hàng.');
+      }
+      assertAdminCanCompleteRefund(existing);
+
+      const isPayPalOrder =
+        String(existing.payment_method || 'paypal').trim().toLowerCase() === 'paypal' &&
+        Boolean(String(existing.paypal_capture_id || '').trim());
+
+      if (isPayPalOrder) {
+        // Guard concurrent in-flight refund unless stale (> 5 min) or we already have a refund_id to poll
+        if (existing.payment_status === 'refund_pending' && !existing.paypal_refund_id) {
+          const updatedMs = existing.updated_at ? new Date(existing.updated_at).getTime() : Date.now();
+          if (Date.now() - updatedMs < staleThresholdMs) {
+            throw new AppError(
+              409,
+              ErrorCode.VALIDATION_FAILED,
+              'Đơn hàng đang trong quá trình hoàn tiền PayPal (< 5 phút). Vui lòng đợi trước khi thử lại.'
+            );
+          }
+        }
+
+        const rate = Number(existing.exchange_rate_vnd || env.PAYPAL_VND_RATE);
+        // Strictly refund ONLY this sub-order's paid_amount_usd, NEVER the full multi-shop capture
+        const refundAmountUsd =
+          existing.paid_amount_usd != null && Number(existing.paid_amount_usd) > 0
+            ? Number(existing.paid_amount_usd)
+            : convertVndToUsd(Number(existing.total_amount || 0), rate);
+
+        const sibRes = await preClient.query<{ cnt: number }>(
+          `SELECT COUNT(*)::int AS cnt FROM orders WHERE paypal_capture_id = $1`,
+          [String(existing.paypal_capture_id)]
+        );
+        const isMultiShopCapture = Number(sibRes.rows[0]?.cnt || 1) > 1;
+
+        await preClient.query(
+          `UPDATE orders SET payment_status = 'refund_pending', updated_at = NOW() WHERE id = $1`,
+          [orderId]
+        );
+
+        paypalRefundPlan = {
+          captureId: String(existing.paypal_capture_id),
+          amountUsd: refundAmountUsd,
+          existingRefundId: existing.paypal_refund_id ? String(existing.paypal_refund_id) : null,
+          isMultiShopCapture,
+        };
+      }
+      await preClient.query('COMMIT');
+    } catch (err) {
+      await preClient.query('ROLLBACK');
+      throw err;
+    } finally {
+      preClient.release();
+    }
+
+    // Phase 2: Execute or poll PayPal refund OUTSIDE DB lock
+    let resolvedRefundId: string | null = paypalRefundPlan?.existingRefundId || null;
+    if (paypalRefundPlan) {
+      try {
+        if (paypalRefundPlan.existingRefundId) {
+          // Order already has a refund_id -> poll status instead of creating a new refund
+          const details = await paypalService.getRefundDetails(paypalRefundPlan.existingRefundId);
+          const st = String(details.status || '').toUpperCase();
+          if (st === 'PENDING') {
+            const pendRows = await query<any>('SELECT * FROM orders WHERE id = $1 LIMIT 1', [orderId]);
+            return { ...pendRows[0], refundPending: true };
+          }
+          if (st !== 'COMPLETED') {
+            const isTerminalFailed = st === 'FAILED' || st === 'CANCELLED';
+            await query(
+              `UPDATE orders
+               SET payment_status = 'refund_failed',
+                   paypal_refund_id = CASE WHEN $2 THEN NULL ELSE paypal_refund_id END,
+                   updated_at = NOW()
+               WHERE id = $1`,
+              [orderId, isTerminalFailed]
+            );
+            if (isTerminalFailed) {
+              console.error(
+                `[AdminRefund Terminal ${st}] order=${orderId} oldRefundId=${paypalRefundPlan.existingRefundId} cleared for retry`
+              );
+            }
+            throw new AppError(
+              502,
+              ErrorCode.INTERNAL_SERVER_ERROR,
+              `Hoàn tiền PayPal (${paypalRefundPlan.existingRefundId}) đang ở trạng thái ${st}. Vui lòng thử hoàn tiền lại.`
+            );
+          }
+        } else {
+          // Issue partial/sub-order refund with per-order idempotency key
+          const refundRes = await paypalService.refundCapture({
+            captureId: paypalRefundPlan.captureId,
+            orderId,
+            amountUsd: paypalRefundPlan.amountUsd,
+            noteToPayer: `Hoàn tiền đơn hàng ${orderId}`,
+            idempotencyKey: `fv3d-subrefund-${orderId}`,
+          });
+          resolvedRefundId = refundRes?.refundId || null;
+          const st = String(refundRes?.status || '').toUpperCase();
+          if (st === 'PENDING') {
+            // Save refund_id & keep refund_pending — NEVER mark refunded or restore stock/voucher yet
+            const pendRows = await query<any>(
+              `UPDATE orders
+               SET payment_status = 'refund_pending',
+                   paypal_refund_id = COALESCE($2, paypal_refund_id),
+                   updated_at = NOW()
+               WHERE id = $1
+               RETURNING *`,
+              [orderId, resolvedRefundId]
+            );
+            return { ...pendRows[0], refundPending: true };
+          }
+        }
+      } catch (refundErr: any) {
+        if (refundErr instanceof AppError && refundErr.statusCode !== 502) {
+          throw refundErr;
+        }
+        const issue = String(refundErr?.issue || '').toUpperCase();
+        const isCaptureExhausted =
+          issue === 'CAPTURE_FULLY_REFUNDED' || issue === 'REFUND_AMOUNT_EXCEEDED';
+
+        if (isCaptureExhausted && paypalRefundPlan.isMultiShopCapture) {
+          // Multi-shop capture exhausted: NEVER assume this sub-order was refunded; require manual reconciliation
+          await query(
+            `UPDATE orders SET payment_status = 'refund_failed', updated_at = NOW() WHERE id = $1`,
+            [orderId]
+          ).catch(() => undefined);
+          void authInternalClient
+            .writeAuditLog({
+              actionType: `PAYPAL_SUBREFUND_RECONCILE_REQUIRED:${orderId}`.slice(0, 120),
+              ipAddressHash: 'admin-refund',
+            })
+            .catch(() => undefined);
+          throw new AppError(
+            409,
+            ErrorCode.VALIDATION_FAILED,
+            `Capture PayPal dùng chung nhiều Shop đã hoàn hết hoặc không đủ số dư cho đơn #${orderId} ($${paypalRefundPlan.amountUsd.toFixed(2)}). Vui lòng đối chiếu trực tiếp trên PayPal Dashboard.`
+          );
+        }
+
+        if (issue === 'CAPTURE_FULLY_REFUNDED' && !paypalRefundPlan.isMultiShopCapture) {
+          // Single-shop capture already fully refunded at PayPal -> safe to finalize DB as refunded
+        } else {
+          // Any other PayPal error: mark retryable 'refund_failed', NEVER mark 'refunded' or restore stock/voucher
+          await query(
+            `UPDATE orders SET payment_status = 'refund_failed', updated_at = NOW() WHERE id = $1`,
+            [orderId]
+          ).catch(() => undefined);
+          console.error(`[AdminRefund PayPal FAILED] order=${orderId}:`, refundErr?.message || refundErr);
+          throw new AppError(
+            502,
+            ErrorCode.INTERNAL_SERVER_ERROR,
+            `Hoàn tiền PayPal cho đơn #${orderId} thất bại: ${refundErr?.message || 'Lỗi kết nối PayPal'}`
+          );
+        }
+      }
+    }
+
+    // Phase 3: Finalize DB status & restore stock + voucher EXACTLY ONCE (only when existing.status !== 'cancelled')
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
@@ -966,7 +1489,6 @@ export const orderRepository = {
       if (!existing) {
         throw new AppError(404, ErrorCode.RESOURCE_NOT_FOUND, 'Không tìm thấy đơn hàng.');
       }
-      assertAdminCanCompleteRefund(existing);
 
       if (existing.status !== 'cancelled' && Array.isArray(existing.items)) {
         for (const item of existing.items) {
@@ -989,19 +1511,28 @@ export const orderRepository = {
             ]);
           }
         }
+        if (existing.coupon_code) {
+          await client.query(
+            `UPDATE vouchers
+             SET used_count = GREATEST(0, COALESCE(used_count, 0) - 1), updated_at = NOW()
+             WHERE UPPER(code) = UPPER($1)`,
+            [String(existing.coupon_code)]
+          );
+        }
       }
 
       const upd = await client.query<any>(
         `UPDATE orders
          SET status = 'cancelled',
              payment_status = 'refunded',
+             paypal_refund_id = COALESCE($2::varchar, paypal_refund_id),
              payout_status = 'EXCLUDED',
              return_status = CASE WHEN COALESCE(return_status, 'NONE') = 'SHOP_APPROVED' THEN 'REFUNDED' ELSE COALESCE(return_status, 'NONE') END,
              return_resolved_at = COALESCE(return_resolved_at, NOW()),
              updated_at = NOW()
          WHERE id = $1
          RETURNING *`,
-        [orderId]
+        [orderId, resolvedRefundId]
       );
       await client.query('COMMIT');
       const updated = upd.rows[0];

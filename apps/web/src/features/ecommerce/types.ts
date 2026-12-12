@@ -135,7 +135,7 @@ export interface Order {
   discount_amount: number;
   total_amount: number;
   payment_method: PaymentMethod;
-  payment_status: 'unpaid' | 'paid' | 'refunded' | 'refund_pending';
+  payment_status: 'unpaid' | 'paid' | 'refunded' | 'refund_pending' | 'refund_failed';
   status: OrderStatus;
   created_at: string;
   store_name?: string;

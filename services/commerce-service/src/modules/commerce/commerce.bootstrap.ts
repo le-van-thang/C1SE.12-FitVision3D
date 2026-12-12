@@ -513,10 +513,64 @@ export async function ensureCommerceTablesAndSeed(): Promise<void> {
         ALTER TABLE orders ADD COLUMN IF NOT EXISTS return_reason TEXT NULL;
         ALTER TABLE orders ADD COLUMN IF NOT EXISTS return_requested_at TIMESTAMPTZ NULL;
         ALTER TABLE orders ADD COLUMN IF NOT EXISTS return_resolved_at TIMESTAMPTZ NULL;
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS coupon_code VARCHAR(40) NULL;
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS applied_combo_id VARCHAR(64) NULL;
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS combo_discount_amount INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS discount_source VARCHAR(20) NOT NULL DEFAULT 'NONE';
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS paypal_refund_id VARCHAR(64) NULL;
         CREATE INDEX IF NOT EXISTS idx_orders_shop_id ON orders (shop_id);
         CREATE INDEX IF NOT EXISTS idx_orders_payment_group_id ON orders (payment_group_id);
         CREATE INDEX IF NOT EXISTS idx_orders_paypal_order_id ON orders (paypal_order_id);
         CREATE INDEX IF NOT EXISTS idx_orders_payout_status ON orders (payout_status);
+        CREATE INDEX IF NOT EXISTS idx_orders_applied_combo_id ON orders (applied_combo_id);
+
+        CREATE TABLE IF NOT EXISTS shop_combos (
+          id VARCHAR(64) PRIMARY KEY,
+          shop_id UUID NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+          title_vi TEXT NOT NULL,
+          title_en TEXT NOT NULL,
+          subtitle_vi TEXT NOT NULL DEFAULT '',
+          subtitle_en TEXT NOT NULL DEFAULT '',
+          discount_amount_vnd INTEGER NOT NULL CHECK (discount_amount_vnd > 0),
+          is_active BOOLEAN NOT NULL DEFAULT TRUE,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+
+        CREATE TABLE IF NOT EXISTS shop_combo_items (
+          combo_id VARCHAR(64) NOT NULL REFERENCES shop_combos(id) ON DELETE CASCADE,
+          product_id VARCHAR(50) NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+          required_quantity INTEGER NOT NULL DEFAULT 1 CHECK (required_quantity > 0),
+          sort_order INTEGER NOT NULL DEFAULT 0,
+          PRIMARY KEY (combo_id, product_id)
+        );
+
+        CREATE OR REPLACE FUNCTION enforce_shop_combo_item_same_shop()
+        RETURNS TRIGGER AS $$
+        DECLARE
+          v_combo_shop_id UUID;
+          v_product_shop_id UUID;
+        BEGIN
+          SELECT shop_id INTO v_combo_shop_id FROM shop_combos WHERE id = NEW.combo_id;
+          SELECT shop_id INTO v_product_shop_id FROM products WHERE id = NEW.product_id;
+
+          IF v_combo_shop_id IS NULL OR v_product_shop_id IS NULL OR v_combo_shop_id <> v_product_shop_id THEN
+            RAISE EXCEPTION 'Combo item product % must belong to the same shop (%) as combo %',
+              NEW.product_id, v_combo_shop_id, NEW.combo_id;
+          END IF;
+
+          RETURN NEW;
+        END;
+        $$ LANGUAGE plpgsql;
+
+        DROP TRIGGER IF EXISTS trg_shop_combo_items_same_shop ON shop_combo_items;
+        CREATE TRIGGER trg_shop_combo_items_same_shop
+          BEFORE INSERT OR UPDATE ON shop_combo_items
+          FOR EACH ROW
+          EXECUTE FUNCTION enforce_shop_combo_item_same_shop();
+
+        CREATE INDEX IF NOT EXISTS idx_shop_combos_shop_active ON shop_combos (shop_id, is_active);
+        CREATE INDEX IF NOT EXISTS idx_shop_combo_items_product ON shop_combo_items (product_id);
 
         CREATE TABLE IF NOT EXISTS shop_payouts (
           id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -692,6 +746,61 @@ export async function ensureCommerceTablesAndSeed(): Promise<void> {
                WHERE id = ANY($3::varchar[]) AND shop_id IS NULL`,
               [shopId, s.isMall, s.productIds]
             ).catch(() => undefined);
+          }
+        }
+
+        const SEED_SHOP_COMBOS = [
+          {
+            id: 'combo-milan-office',
+            title_vi: 'Bộ Công Sở Milan Chuẩn Phom Ý',
+            title_en: 'Milan Office Signature Set',
+            subtitle_vi: 'Sơ Mi Oxford Ai Cập + Quần Tây Xếp Ly Đôi Úc',
+            subtitle_en: 'Egyptian Oxford Shirt + Australian Wool Trousers',
+            discount_amount_vnd: 175000,
+            items: [
+              { product_id: 'prod-01', required_quantity: 1, sort_order: 1 },
+              { product_id: 'prod-03', required_quantity: 1, sort_order: 2 },
+            ],
+          },
+          {
+            id: 'combo-nordic-casual',
+            title_vi: 'Bộ Smart-Casual Bắc Âu Thanh Lịch',
+            title_en: 'Nordic Smart-Casual Signature Set',
+            subtitle_vi: 'Áo Polo Lụa Piqué + Quần Chino Co Giãn 4 Chiều',
+            subtitle_en: 'Piqué Silk Blend Polo + 4-Way Stretch Chinos',
+            discount_amount_vnd: 150000,
+            items: [
+              { product_id: 'prod-02', required_quantity: 1, sort_order: 1 },
+              { product_id: 'prod-06', required_quantity: 1, sort_order: 2 },
+            ],
+          },
+        ];
+
+        for (const c of SEED_SHOP_COMBOS) {
+          const itemIds = c.items.map((it) => it.product_id);
+          const prodShops = await query<{ id: string; shop_id: string | null }>(
+            `SELECT id, shop_id FROM products WHERE id = ANY($1::varchar[])`,
+            [itemIds]
+          ).catch(() => []);
+          const distinctShopIds = new Set(prodShops.map((p) => p.shop_id).filter(Boolean));
+          if (prodShops.length === itemIds.length && distinctShopIds.size === 1) {
+            const commonShopId = Array.from(distinctShopIds)[0]!;
+            await query(
+              `INSERT INTO shop_combos (
+                 id, shop_id, title_vi, title_en, subtitle_vi, subtitle_en, discount_amount_vnd, is_active
+               ) VALUES ($1, $2, $3, $4, $5, $6, $7, TRUE)
+               ON CONFLICT (id) DO NOTHING`,
+              [c.id, commonShopId, c.title_vi, c.title_en, c.subtitle_vi, c.subtitle_en, c.discount_amount_vnd]
+            ).catch(() => undefined);
+
+            for (const it of c.items) {
+              await query(
+                `INSERT INTO shop_combo_items (combo_id, product_id, required_quantity, sort_order)
+                 VALUES ($1, $2, $3, $4)
+                 ON CONFLICT (combo_id, product_id) DO NOTHING`,
+                [c.id, it.product_id, it.required_quantity, it.sort_order]
+              ).catch(() => undefined);
+            }
           }
         }
       }

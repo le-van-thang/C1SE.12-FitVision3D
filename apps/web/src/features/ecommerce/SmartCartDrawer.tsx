@@ -1,12 +1,14 @@
-import React, { useEffect } from 'react';
-import { X, Trash2, ShoppingBag, ArrowRight, ShieldCheck, Sparkles, Truck, RotateCcw } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { X, Trash2, ShoppingBag, ArrowRight, ShieldCheck, Sparkles, Truck, RotateCcw, Tag, AlertCircle } from 'lucide-react';
 import type { CartItem } from './types';
 import { useI18n } from '@/i18n';
+import { commerceApi, type CheckoutPreviewPricing } from '@/services/commerceApi';
 
 interface SmartCartDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   items: CartItem[];
+  isAuthenticated?: boolean;
   selectedIds?: string[];
   onToggleSelectItem?: (id: string) => void;
   onToggleSelectAll?: () => void;
@@ -23,6 +25,7 @@ export const SmartCartDrawer: React.FC<SmartCartDrawerProps> = ({
   isOpen,
   onClose,
   items,
+  isAuthenticated = false,
   selectedIds,
   onToggleSelectItem,
   onToggleSelectAll,
@@ -33,6 +36,24 @@ export const SmartCartDrawer: React.FC<SmartCartDrawerProps> = ({
   onCheckout,
 }) => {
   const { t, locale } = useI18n();
+  const [preview, setPreview] = useState<CheckoutPreviewPricing | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const previewSeqRef = useRef(0);
+
+  const activeSelectedIds = selectedIds ?? items.map((i) => i.id);
+  const selectedItems = useMemo(
+    () => items.filter((i) => activeSelectedIds.includes(i.id)),
+    [items, activeSelectedIds]
+  );
+
+  const selectedPayloadKey = useMemo(
+    () =>
+      selectedItems
+        .map((i) => `${i.id}:${i.product.id}:${i.variant?.id || ''}:${i.variant?.size_label || ''}:${i.quantity}`)
+        .join('|'),
+    [selectedItems]
+  );
 
   useEffect(() => {
     if (!isOpen) return;
@@ -43,19 +64,63 @@ export const SmartCartDrawer: React.FC<SmartCartDrawerProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isOpen, onClose]);
 
+  useEffect(() => {
+    if (!isOpen || !isAuthenticated || selectedItems.length === 0) {
+      previewSeqRef.current += 1;
+      setPreview(null);
+      setPreviewLoading(false);
+      setPreviewError(null);
+      return;
+    }
+
+    const seq = ++previewSeqRef.current;
+    setPreviewLoading(true);
+    setPreviewError(null);
+
+    void commerceApi
+      .previewCheckout({
+        items: selectedItems.map((item) => ({
+          id: item.id,
+          product_id: item.product.id,
+          variant_id: item.variant.id,
+          sku: item.variant.sku,
+          color_name: item.variant.color_name,
+          size_label: item.variant.size_label,
+          quantity: item.quantity,
+        })),
+      })
+      .then((res) => {
+        if (seq !== previewSeqRef.current) return; // Discard stale late response
+        if (res.success && res.data) {
+          setPreview(res.data);
+          setPreviewError(null);
+        } else {
+          setPreview(null);
+          setPreviewError(res.error?.message || t('cartW1.pricingError'));
+        }
+      })
+      .catch(() => {
+        if (seq !== previewSeqRef.current) return;
+        setPreview(null);
+        setPreviewError(t('cartW1.pricingError'));
+      })
+      .finally(() => {
+        if (seq === previewSeqRef.current) {
+          setPreviewLoading(false);
+        }
+      });
+  }, [isOpen, isAuthenticated, selectedPayloadKey, selectedItems, t]);
+
   if (!isOpen) return null;
 
-  const activeSelectedIds = selectedIds ?? items.map((i) => i.id);
-  const selectedItems = items.filter((i) => activeSelectedIds.includes(i.id));
   const allSelected = items.length > 0 && selectedItems.length === items.length;
-
-  const totalAmount = selectedItems.reduce(
-    (sum, item) => sum + (item.product.sale_price || item.product.price) * item.quantity,
-    0
-  );
   const totalQty = selectedItems.reduce((sum, item) => sum + item.quantity, 0);
-  const remainingForFreeship = Math.max(0, FREESHIP_THRESHOLD - totalAmount);
-  const freeshipProgress = Math.min(100, Math.round((totalAmount / FREESHIP_THRESHOLD) * 100));
+  const serverSubtotal = preview?.subtotalVnd ?? 0;
+  const remainingForFreeship = preview ? Math.max(0, FREESHIP_THRESHOLD - serverSubtotal) : FREESHIP_THRESHOLD;
+  const freeshipProgress = preview ? Math.min(100, Math.round((serverSubtotal / FREESHIP_THRESHOLD) * 100)) : 0;
+  const canProceedCheckout =
+    selectedItems.length > 0 &&
+    (!isAuthenticated || (Boolean(preview) && !previewLoading && !previewError));
 
   return (
     <div className="fixed inset-0 z-50 overflow-hidden">
@@ -267,12 +332,12 @@ export const SmartCartDrawer: React.FC<SmartCartDrawerProps> = ({
                       </div>
 
                       <div className="text-right">
-                        <span className="font-black text-sm text-slate-950">
-                          {((item.product.sale_price || item.product.price) * item.quantity).toLocaleString('vi-VN')} ₫
+                        <span className="font-black text-sm text-slate-950 whitespace-nowrap">
+                          {((item.product.sale_price || item.product.price) * item.quantity).toLocaleString('vi-VN')}&nbsp;₫
                         </span>
                         {item.product.sale_price && (
-                          <span className="block text-[10px] text-slate-400 line-through">
-                            {(item.product.price * item.quantity).toLocaleString('vi-VN')} ₫
+                          <span className="block text-[10px] text-slate-400 line-through whitespace-nowrap">
+                            {(item.product.price * item.quantity).toLocaleString('vi-VN')}&nbsp;₫
                           </span>
                         )}
                       </div>
@@ -288,43 +353,75 @@ export const SmartCartDrawer: React.FC<SmartCartDrawerProps> = ({
           {/* Sticky Footer Checkout */}
           {items.length > 0 && (
             <div className="p-5 border-t border-slate-200 bg-white space-y-3 shadow-[0_-8px_24px_rgba(0,0,0,0.04)]">
-              <div className="space-y-1.5 text-xs">
-                <div className="flex justify-between text-slate-500">
-                  <span>{t('cartW1.subtotal', { count: totalQty })}</span>
-                  <span className="font-semibold text-slate-800">{totalAmount.toLocaleString('vi-VN')} ₫</span>
+              {!isAuthenticated ? (
+                <p className="text-xs font-medium text-slate-600 bg-slate-50 border border-slate-200 rounded-xl p-3">
+                  {t('cartW1.pricingSignInHint')}
+                </p>
+              ) : selectedItems.length === 0 ? null : previewLoading ? (
+                <div className="text-xs font-medium text-blue-700 bg-blue-50 border border-blue-200 rounded-xl p-3">
+                  {t('cartW1.pricingLoading')}
                 </div>
-                <div className="flex justify-between text-slate-500">
-                  <span>{t('cartW1.shippingLabel')}</span>
-                  <span className={remainingForFreeship === 0 ? 'text-emerald-700 font-bold' : 'font-semibold text-slate-800'}>
-                    {remainingForFreeship === 0
-                      ? t('cartW1.shippingFree')
-                      : t('cartW1.shippingFeeNote')}
-                  </span>
+              ) : previewError ? (
+                <div className="flex items-start gap-2 text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl p-3">
+                  <AlertCircle size={15} className="shrink-0 mt-0.5" />
+                  <span>{previewError}</span>
                 </div>
-                <div className="flex justify-between text-sm font-black text-slate-950 pt-2 border-t border-slate-200">
-                  <span>{t('cartW1.totalAmountLabel')}</span>
-                  <span className="text-base text-rose-600">
-                    {(totalAmount + (selectedItems.length > 0 && remainingForFreeship > 0 ? 30_000 : 0)).toLocaleString('vi-VN')} ₫
-                  </span>
+              ) : preview ? (
+                <div className="space-y-1.5 text-xs">
+                  <div className="flex justify-between gap-2 text-slate-500">
+                    <span>{t('cartW1.subtotal', { count: totalQty })}</span>
+                    <span className="font-semibold text-slate-800 whitespace-nowrap">
+                      {preview.subtotalVnd.toLocaleString('vi-VN')}&nbsp;₫
+                    </span>
+                  </div>
+                  {preview.comboDiscountVnd > 0 && (
+                    <div className="flex justify-between gap-2 text-emerald-700 font-bold">
+                      <span className="inline-flex items-center gap-1">
+                        <Tag size={12} className="shrink-0" />
+                        <span>{t('cartW1.comboDiscountLabel')}</span>
+                      </span>
+                      <span className="whitespace-nowrap">
+                        -{preview.comboDiscountVnd.toLocaleString('vi-VN')}&nbsp;₫
+                      </span>
+                    </div>
+                  )}
+                  <div className="flex justify-between gap-2 text-slate-500">
+                    <span>{t('cartW1.shippingLabel')}</span>
+                    <span
+                      className={`whitespace-nowrap ${
+                        preview.shippingFeeVnd === 0 ? 'text-emerald-700 font-bold' : 'font-semibold text-slate-800'
+                      }`}
+                    >
+                      {preview.shippingFeeVnd === 0
+                        ? t('cartW1.shippingFree')
+                        : `${preview.shippingFeeVnd.toLocaleString('vi-VN')}\u00A0₫`}
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-2 text-sm font-black text-slate-950 pt-2 border-t border-slate-200">
+                    <span>{t('cartW1.totalAmountLabel')}</span>
+                    <span className="text-base text-rose-600 whitespace-nowrap">
+                      {preview.totalAmountVnd.toLocaleString('vi-VN')}&nbsp;₫
+                    </span>
+                  </div>
                 </div>
-              </div>
+              ) : null}
 
               <button
                 type="button"
-                disabled={selectedItems.length === 0}
+                disabled={!canProceedCheckout}
                 onClick={onCheckout}
                 className={`w-full py-3.5 px-4 rounded-xl font-bold text-sm shadow-md flex items-center justify-center gap-2 transition-all ${
-                  selectedItems.length > 0
+                  canProceedCheckout
                     ? 'bg-[#14171C] hover:bg-blue-600 active:scale-[0.98] text-white cursor-pointer'
                     : 'bg-slate-200 text-slate-400 cursor-not-allowed'
                 }`}
               >
-                <span>
+                <span className="whitespace-nowrap">
                   {selectedItems.length > 0
                     ? t('cartW1.checkoutBtnCount', { count: selectedItems.length })
                     : t('cartW1.selectAtLeastOne')}
                 </span>
-                <ArrowRight size={16} />
+                <ArrowRight size={16} className="shrink-0" />
               </button>
 
               <div className="flex items-center justify-center gap-3 text-[11px] text-slate-500">

@@ -85,6 +85,95 @@ export interface DbProduct extends FashionProduct {
   video_url?: string | null;
 }
 
+export interface DbPublicComboItem {
+  productId: string;
+  requiredQuantity: number;
+  sortOrder: number;
+  name: string;
+  nameEn: string | null;
+  imageUrl: string;
+  brandName: string;
+  category: string;
+  price: number;
+  salePrice: number | null;
+  unitPriceVnd: number;
+  hasStock: boolean;
+  variants: any[];
+}
+
+export interface DbPublicCombo {
+  id: string;
+  shopId: string;
+  shopName: string;
+  titleVi: string;
+  titleEn: string;
+  subtitleVi: string;
+  subtitleEn: string;
+  discountAmountVnd: number;
+  effectiveDiscountVnd: number;
+  originalTotalVnd: number;
+  comboPriceVnd: number;
+  isActive: boolean;
+  isAvailable: boolean;
+  items: DbPublicComboItem[];
+}
+
+export interface CheckoutExpectedPricing {
+  totalAmountVnd: number;
+  comboDiscountVnd: number;
+  appliedComboIds: string[];
+}
+
+export interface CheckoutPreviewSubOrder {
+  shopKey: string;
+  shopId: string | null;
+  storeName: string;
+  subtotalVnd: number;
+  discountSource: 'NONE' | 'COMBO' | 'VOUCHER';
+  discountAmount: number;
+  appliedComboId: string | null;
+  appliedComboTitleVi: string | null;
+  appliedComboTitleEn: string | null;
+  comboBundleCount: number;
+  comboDiscountAmount: number;
+  appliedCouponCode: string | null;
+  voucherDiscountAmount: number;
+  shippingFeeVnd: number;
+  totalAmountVnd: number;
+  exchangeRateVnd: number;
+  totalAmountUsd: number;
+  lines: Array<{
+    lineKey: string;
+    productId: string;
+    variantId: string | null;
+    sizeLabel: string | null;
+    unitPriceVnd: number;
+    quantity: number;
+    lineSubtotalVnd: number;
+    bundleQuantity: number;
+    comboId: string | null;
+    comboDiscountVnd: number;
+    lineNetVnd: number;
+  }>;
+}
+
+export interface CheckoutPreviewPricing {
+  subtotalVnd: number;
+  comboDiscountVnd: number;
+  voucherDiscountVnd: number;
+  discountAmountVnd: number;
+  shippingFeeVnd: number;
+  totalAmountVnd: number;
+  exchangeRateVnd: number;
+  totalAmountUsd: number;
+  voucherUsed: boolean;
+  appliedCouponCode: string | null;
+  voucherTargetShopKey: string | null;
+  voucherWarning?: string | null;
+  subOrders: CheckoutPreviewSubOrder[];
+  expectedPricing: CheckoutExpectedPricing;
+}
+
 export interface DbProductReview {
   id: number;
   product_id: string;
@@ -314,6 +403,28 @@ export const commerceApi = {
     return commerceRequest<PayPalPublicConfig>('/paypal/config');
   },
 
+  listCombos() {
+    return commerceRequest<DbPublicCombo[]>('/combos');
+  },
+
+  previewCheckout(payload: {
+    items: Array<{
+      id?: string;
+      product_id: string;
+      variant_id?: string;
+      sku?: string;
+      color_name?: string;
+      size_label?: string;
+      quantity: number;
+    }>;
+    coupon_code?: string;
+  }) {
+    return commerceRequest<CheckoutPreviewPricing>('/checkout/preview', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
   createPayPalOrder(payload: {
     customer_name: string;
     recipient: any;
@@ -321,15 +432,18 @@ export const commerceApi = {
     coupon_code?: string;
     estimated_delivery?: string;
     measurement_snapshot?: any;
+    expected_pricing?: CheckoutExpectedPricing;
   }) {
     return commerceRequest<{
-      paypalOrderId: string;
-      approveUrl: string | null;
-      paymentGroupId: string;
-      totalVnd: number;
-      totalUsd: number;
-      exchangeRateVnd: number;
-      orders: Order[];
+      paypalOrderId?: string;
+      approveUrl?: string | null;
+      paymentGroupId?: string;
+      totalVnd?: number;
+      totalUsd?: number;
+      exchangeRateVnd?: number;
+      orders?: Order[];
+      reason?: string;
+      pricing?: CheckoutPreviewPricing;
     }>('/paypal/create-order', {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -412,6 +526,22 @@ export const commerceApi = {
 
   adminRefundOrder(orderId: string) {
     return commerceRequest<Order>(`/orders/${encodeURIComponent(orderId)}/admin-refund`, {
+      method: 'POST',
+    });
+  },
+
+  adminRetryAutoRefund(orderId: string) {
+    return commerceRequest<{
+      order: Order;
+      autoRefund: {
+        attempted: boolean;
+        refunded: boolean;
+        pending?: boolean;
+        alreadyRefunded?: boolean;
+        alreadyRefundedAtPayPal?: boolean;
+        inFlight?: boolean;
+      };
+    }>(`/orders/${encodeURIComponent(orderId)}/retry-auto-refund`, {
       method: 'POST',
     });
   },

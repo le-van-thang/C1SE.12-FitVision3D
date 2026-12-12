@@ -94,6 +94,42 @@ export function matchVariantIndex(variants: any[], item: any): { index: number; 
   return { index: -1, ambiguousColor: false };
 }
 
+export const MAX_CHECKOUT_ITEMS = 50;
+export const MAX_ITEM_QUANTITY = 99;
+
+export function parseStrictPositiveQuantity(raw: unknown, itemLabel = 'sản phẩm'): number {
+  const num = typeof raw === 'string' && raw.trim() === '' ? NaN : Number(raw);
+  if (!Number.isFinite(num) || !Number.isInteger(num) || num < 1 || num > MAX_ITEM_QUANTITY) {
+    throw new AppError(
+      400,
+      ErrorCode.VALIDATION_FAILED,
+      `Số lượng của ${itemLabel} phải là số nguyên dương từ 1 đến ${MAX_ITEM_QUANTITY}.`
+    );
+  }
+  return num;
+}
+
+export function assertValidCheckoutItems(items: unknown): any[] {
+  if (!Array.isArray(items) || items.length === 0) {
+    throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Giỏ hàng thanh toán đang trống.');
+  }
+  if (items.length > MAX_CHECKOUT_ITEMS) {
+    throw new AppError(
+      400,
+      ErrorCode.VALIDATION_FAILED,
+      `Mỗi lần thanh toán chỉ hỗ trợ tối đa ${MAX_CHECKOUT_ITEMS} dòng sản phẩm.`
+    );
+  }
+  for (const item of items) {
+    const pid = String((item as any)?.product_id || (item as any)?.product?.id || '').trim();
+    if (!pid) {
+      throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Thiếu mã sản phẩm trong đơn hàng.');
+    }
+    parseStrictPositiveQuantity((item as any)?.quantity, (item as any)?.product?.name || pid);
+  }
+  return items;
+}
+
 export async function expireStaleUnpaidPayPalOrders(force = false): Promise<void> {
   const now = Date.now();
   if (!force && now - lastExpiredSweepMs < 60_000) return;
@@ -103,7 +139,7 @@ export async function expireStaleUnpaidPayPalOrders(force = false): Promise<void
   try {
     await client.query('BEGIN');
     const staleRes = await client.query<any>(
-      `SELECT id, items
+      `SELECT id, items, coupon_code
        FROM orders
        WHERE payment_method = 'paypal'
          AND payment_status = 'unpaid'
@@ -135,6 +171,14 @@ export async function expireStaleUnpaidPayPalOrders(force = false): Promise<void
             ]);
           }
         }
+      }
+      if (ord.coupon_code) {
+        await client.query(
+          `UPDATE vouchers
+           SET used_count = GREATEST(0, COALESCE(used_count, 0) - 1), updated_at = NOW()
+           WHERE UPPER(code) = UPPER($1)`,
+          [String(ord.coupon_code)]
+        );
       }
       await client.query(`UPDATE orders SET status = 'cancelled', updated_at = NOW() WHERE id = $1`, [ord.id]);
     }

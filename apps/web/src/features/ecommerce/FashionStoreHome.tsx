@@ -60,6 +60,7 @@ import { MaisonVellRunwayModal } from './MaisonVellRunwayModal';
 import { NowhereThermalSlipModal } from './NowhereThermalSlipModal';
 import { FashionSidebarNav } from './FashionSidebarNav';
 import { StoreLookbookComboSection } from './StoreLookbookComboSection';
+import { commerceApi, type DbPublicCombo } from '@/services/commerceApi';
 import { StoreTechnologyAndFooter } from './StoreTechnologyAndFooter';
 import { CustomerProfileModal } from './CustomerProfileModal';
 import { CheckoutModal } from './CheckoutModal';
@@ -338,6 +339,32 @@ export const FashionStoreHome: React.FC = () => {
   const [selectedCartIds, setSelectedCartIds] = useState<string[]>([]);
   const [quickBuyItems, setQuickBuyItems] = useState<CartItem[] | null>(null);
   const [selectedSizeByProduct, setSelectedSizeByProduct] = useState<Record<string, string>>({});
+  const [publicCombos, setPublicCombos] = useState<DbPublicCombo[]>([]);
+  const [combosLoading, setCombosLoading] = useState<boolean>(true);
+
+  useEffect(() => {
+    let active = true;
+    setCombosLoading(true);
+    void commerceApi
+      .listCombos()
+      .then((res) => {
+        if (!active) return;
+        if (res.success && Array.isArray(res.data)) {
+          setPublicCombos(res.data);
+        } else {
+          setPublicCombos([]);
+        }
+      })
+      .catch(() => {
+        if (active) setPublicCombos([]);
+      })
+      .finally(() => {
+        if (active) setCombosLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Reload/clear cart whenever authenticated account changes or signs out
   useEffect(() => {
@@ -720,46 +747,92 @@ export const FashionStoreHome: React.FC = () => {
     );
   };
 
-  const handleAddComboToCart = (productIds: string[]) => {
+  const handleAddComboToCart = (combo: DbPublicCombo) => {
     if (!requireAuthenticatedAction('storefrontW1.signInRequiredCombo')) {
       return;
     }
-    const sourceCatalog = visibleCatalogProducts.length > 0 ? visibleCatalogProducts : MOCK_PRODUCTS;
-    const toAdd = sourceCatalog.filter((p) => productIds.includes(p.id));
-    if (toAdd.length === 0) return;
+
+    if (!combo.isAvailable || !Array.isArray(combo.items) || combo.items.length === 0) {
+      showGlobalToast({
+        type: 'warning',
+        title: t('storefrontW1.comboUnavailableTitle'),
+        message: t('storefrontW1.comboUnavailableMsg'),
+      });
+      return;
+    }
+
+    // All-or-nothing validation: resolve EVERY product and a stocked variant before mutating cart
+    const resolvedEntries: Array<{
+      product: FashionProduct;
+      variant: ProductVariant;
+      requiredQty: number;
+      fitScore: number;
+      isAiRecommended: boolean;
+    }> = [];
+
+    for (const ci of combo.items) {
+      const product = visibleCatalogProducts.find((p) => p.id === ci.productId);
+      if (!product) {
+        showGlobalToast({
+          type: 'warning',
+          title: t('storefrontW1.comboUnavailableTitle'),
+          message: t('storefrontW1.comboUnavailableMsg'),
+        });
+        return;
+      }
+      const reqQty = Math.max(1, Number(ci.requiredQuantity || 1));
+      const fit = calculateProductFit(userBody, product, easePref);
+      const recVariant =
+        product.variants.find(
+          (v) => v.size_label === fit.recommended_size && Number(v.stock ?? 0) >= reqQty
+        ) || product.variants.find((v) => Number(v.stock ?? 0) >= reqQty);
+
+      if (!recVariant) {
+        showGlobalToast({
+          type: 'warning',
+          title: t('storefrontW1.comboUnavailableTitle'),
+          message: t('storefrontW1.comboOutOfStockItemMsg', {
+            name: locale === 'en' && product.name_en ? product.name_en : product.name,
+          }),
+        });
+        return;
+      }
+
+      resolvedEntries.push({
+        product,
+        variant: recVariant,
+        requiredQty: reqQty,
+        fitScore: fit.match_percentage,
+        isAiRecommended: recVariant.size_label === fit.recommended_size,
+      });
+    }
 
     const addedOrUpdatedIds: string[] = [];
 
     setCartItems((prev) => {
       const next = [...prev];
-      toAdd.forEach((product) => {
-        const fit = calculateProductFit(userBody, product, easePref);
-        const recVariant =
-          product.variants.find((v) => v.size_label === fit.recommended_size && Number(v.stock ?? 0) > 0) ||
-          product.variants.find((v) => Number(v.stock ?? 0) > 0);
-        if (!recVariant) return;
-
+      resolvedEntries.forEach(({ product, variant, requiredQty, fitScore, isAiRecommended }) => {
         const existingIdx = next.findIndex(
-          (ci) => ci.product.id === product.id && ci.variant.id === recVariant.id
+          (ci) => ci.product.id === product.id && ci.variant.id === variant.id
         );
         if (existingIdx >= 0) {
-          const maxStock = Number(recVariant.stock ?? 99);
+          const maxStock = Number(variant.stock ?? 99);
           const updated = {
             ...next[existingIdx],
-            quantity: Math.min(maxStock, next[existingIdx].quantity + 1),
+            quantity: Math.min(maxStock, next[existingIdx].quantity + requiredQty),
           };
           addedOrUpdatedIds.push(updated.id);
           next[existingIdx] = updated;
         } else {
-          const newId = `cart-${Date.now()}-${product.id}-${Math.random().toString(36).substr(2, 4)}`;
+          const newId = `cart-${Date.now()}-${product.id}-${Math.random().toString(36).slice(2, 6)}`;
           addedOrUpdatedIds.push(newId);
           next.unshift({
             id: newId,
             product,
-            variant: recVariant,
-            quantity: 1,
-            fit_score: fit.match_percentage,
-            is_ai_recommended: recVariant.size_label === fit.recommended_size,
+            variant,
+            quantity: requiredQty,
+            fit_score: fitScore,
+            is_ai_recommended: isAiRecommended,
           });
         }
       });
@@ -769,6 +842,13 @@ export const FashionStoreHome: React.FC = () => {
     if (addedOrUpdatedIds.length > 0) {
       setSelectedCartIds((prev) => Array.from(new Set([...addedOrUpdatedIds, ...prev])));
     }
+    showGlobalToast({
+      type: 'success',
+      title: t('storefrontW1.comboAddedTitle'),
+      message: t('storefrontW1.comboAddedMsg', {
+        amount: combo.effectiveDiscountVnd.toLocaleString('vi-VN'),
+      }),
+    });
     setIsCartOpen(true);
   };
 
@@ -2881,6 +2961,8 @@ export const FashionStoreHome: React.FC = () => {
             )}
             <StoreLookbookComboSection
               locale={locale}
+              combos={publicCombos}
+              loading={combosLoading}
               onOpenVirtualStudio={() => handleOpenVirtualStudio()}
               onAddComboToCart={handleAddComboToCart}
             />
@@ -3015,6 +3097,7 @@ export const FashionStoreHome: React.FC = () => {
         isOpen={isCartOpen}
         onClose={() => setIsCartOpen(false)}
         items={cartItems}
+        isAuthenticated={isAuthenticated}
         selectedIds={selectedCartIds}
         onToggleSelectItem={(id) =>
           setSelectedCartIds((prev) =>
