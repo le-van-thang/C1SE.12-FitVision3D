@@ -350,5 +350,10 @@ describe('Strict 3-Party Escrow Order Lifecycle, Dual-Proof Completion & Return/
     assert.doesNotMatch(enJson, /"policyTitle":\s*"Automatic VietQR refund/);
     assert.match(viJson, /"policyTitle":\s*"Quy định đối soát hoàn tiền về tài khoản ngân hàng"/);
     assert.match(enJson, /"policyTitle":\s*"Bank refund reconciliation policy"/);
+
+    // ShopPortal sidebar replaces looping back-to-home link with public storefront preview
+    const shopPortalSrc = read('apps/web/src/pages/ShopPortal.tsx');
+    assert.doesNotMatch(shopPortalSrc, /shopPortal\.navBackHome/);
+    assert.match(shopPortalSrc, /shop\.status === 'APPROVED' && \(shop\.brand_slug \|\| shop\.shop_name\)/);
   });
 });

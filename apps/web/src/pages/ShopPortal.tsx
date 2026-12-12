@@ -1187,12 +1187,14 @@ export const ShopPortal: React.FC = () => {
                   </span>
                 )}
               </button>
-              <Link
-                to="/"
-                className="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-bold text-blue-700 bg-blue-50/70 hover:bg-blue-100 transition-colors"
-              >
-                <ArrowLeft size={15} /> {t('shopPortal.navBackHome')}
-              </Link>
+              {shop && shop.status === 'APPROVED' && (shop.brand_slug || shop.shop_name) && (
+                <Link
+                  to={`/stores/${encodeURIComponent(shop.brand_slug || shop.shop_name)}`}
+                  className="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-bold text-blue-700 bg-blue-50/70 hover:bg-blue-100 transition-colors"
+                >
+                  <ExternalLink size={15} /> {t('shopPortal.viewStorefront')}
+                </Link>
+              )}
             </div>
           </nav>
         </div>
