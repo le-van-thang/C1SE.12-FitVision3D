@@ -1432,42 +1432,57 @@ export const ShopPortal: React.FC = () => {
               {/* TAB 1: OVERVIEW & EDIT SHOP PROFILE */}
               {activeTab === 'OVERVIEW' && (
                 <div className="space-y-6">
-                  <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                    <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                    <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs min-w-0 overflow-hidden">
                       <p className="text-[11px] font-bold uppercase text-slate-400">{t('shopPortal.kpiProducts')}</p>
-                      <p className="text-2xl font-black text-slate-950 mt-2 font-mono tabular-nums">{products.length}</p>
+                      <p className="text-xl 2xl:text-2xl font-black text-slate-950 mt-2 font-mono tabular-nums">{products.length}</p>
                       <p className="text-[11px] text-slate-500 mt-1">{t('shopPortal.kpiProductsSub')}</p>
                     </div>
-                    <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs">
+                    <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs min-w-0 overflow-hidden">
                       <p className="text-[11px] font-bold uppercase text-slate-400">{t('shopPortal.kpiOrders')}</p>
-                      <p className="text-2xl font-black text-slate-950 mt-2 font-mono tabular-nums">{orders.length}</p>
+                      <p className="text-xl 2xl:text-2xl font-black text-slate-950 mt-2 font-mono tabular-nums">{orders.length}</p>
                       <p className="text-[11px] text-slate-500 mt-1">{t('shopPortal.kpiOrdersSub')}</p>
                     </div>
-                    <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs">
-                      <p className="text-[11px] font-bold uppercase text-slate-400">{t('shopPortal.kpiRevenue')}</p>
-                      <p className="text-2xl font-black text-emerald-700 mt-2 font-mono tabular-nums">{formatCurrency(totalRevenue)}</p>
-                      <p className="text-[11px] text-slate-500 mt-1">{t('shopPortal.kpiRevenueSub')}</p>
-                      {payoutData?.summary && (
-                        <button
-                          type="button"
-                          onClick={() => setActiveTab('PAYOUTS')}
-                          className="mt-2 pt-2 border-t border-slate-100 w-full text-left flex items-center justify-between text-[11px] font-bold text-blue-700 hover:text-blue-900 cursor-pointer bg-transparent"
-                        >
-                          <span>{locale === 'vi' ? 'Thực nhận (Net):' : 'Net payout:'}</span>
-                          <span className="font-mono">
-                            {formatCurrency(
-                              (payoutData.summary.readyVnd || 0) +
-                                (payoutData.summary.escrowHoldVnd || 0) +
-                                (payoutData.summary.paidOutVnd || 0)
-                            )}{' '}
-                            →
-                          </span>
-                        </button>
-                      )}
+                    <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs min-w-0 overflow-hidden">
+                      <p className="text-[11px] font-bold uppercase text-slate-400">
+                        {locale === 'vi' ? 'Tổng doanh thu đơn (Gross)' : 'Gross Order Revenue'}
+                      </p>
+                      <p className="text-xl 2xl:text-2xl font-black text-emerald-700 mt-2 font-mono tabular-nums break-words">
+                        {formatCurrency(totalRevenue)}
+                      </p>
+                      <p className="text-[11px] text-slate-500 mt-1">
+                        {locale === 'vi' ? 'Đơn đã thanh toán · Chưa trừ phí sàn & PayPal' : 'Paid orders · Before platform & PayPal fees'}
+                      </p>
+                      {payoutData?.summary && (() => {
+                        const totalNetVnd =
+                          (payoutData.summary.readyVnd || 0) +
+                          (payoutData.summary.processingVnd || 0) +
+                          (payoutData.summary.escrowHoldVnd || 0) +
+                          (payoutData.summary.paidOutVnd || 0);
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => setActiveTab('PAYOUTS')}
+                            className="mt-2.5 pt-2.5 border-t border-slate-100 w-full text-left flex flex-col gap-0.5 text-[11px] text-blue-700 hover:text-blue-900 cursor-pointer bg-transparent"
+                          >
+                            <span className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 font-bold">
+                              <span>{locale === 'vi' ? 'Thực nhận sau phí (Net):' : 'Net after fees:'}</span>
+                              <span className="font-mono tabular-nums whitespace-nowrap">
+                                {formatCurrency(totalNetVnd)} →
+                              </span>
+                            </span>
+                            <span className="text-[10px] font-medium text-slate-500">
+                              {locale === 'vi'
+                                ? 'Từ tổng doanh thu trên sau phí sàn & PayPal · Xem sao kê'
+                                : 'Net of gross revenue above after fees · View ledger'}
+                            </span>
+                          </button>
+                        );
+                      })()}
                     </div>
-                    <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs">
+                    <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs min-w-0 overflow-hidden">
                       <p className="text-[11px] font-bold uppercase text-slate-400">{t('shopPortal.kpiReviews')}</p>
-                      <p className="text-2xl font-black text-amber-600 mt-2 font-mono tabular-nums">{pendingReviewsCount}</p>
+                      <p className="text-xl 2xl:text-2xl font-black text-amber-600 mt-2 font-mono tabular-nums">{pendingReviewsCount}</p>
                       <p className="text-[11px] text-slate-500 mt-1">
                         {t('shopPortal.kpiReviewsTotal').replace('{count}', String(reviews.length))}
                       </p>
@@ -2528,14 +2543,16 @@ export const ShopPortal: React.FC = () => {
                             )}
                             {order.return_status === 'SHOP_APPROVED' && (
                               <p className="text-[11px] font-bold text-blue-800 bg-blue-50 border border-blue-200 px-3 py-1.5 rounded-lg">
-                                ✓ Shop đã đồng ý hoàn hàng — Chờ Quản trị viên hoàn tiền về STK của khách hàng.
+                                {locale === 'en'
+                                  ? '✓ Return approved — Awaiting FitVision 3D refund to customer bank account.'
+                                  : '✓ Gian hàng đã đồng ý hoàn hàng — Đang chờ hệ thống FitVision 3D hoàn tiền về tài khoản khách hàng.'}
                               </p>
                             )}
                             {(order.payment_status === 'refunded' || order.return_status === 'REFUNDED') && (
                               <p className="text-[11px] font-bold text-teal-800 bg-teal-50 border border-teal-200 px-3 py-1.5 rounded-lg">
                                 {locale === 'en'
-                                  ? '✓ Refunded to customer — Order finalized.'
-                                  : '✓ Quản trị viên đã hoàn tiền về STK khách hàng — Đơn đã chốt hoàn tất.'}
+                                  ? '✓ FitVision 3D has refunded the customer — Transaction finalized.'
+                                  : '✓ Hệ thống FitVision 3D đã hoàn tiền về tài khoản khách hàng — Giao dịch hoàn tất.'}
                               </p>
                             )}
                             <p className="text-xs text-slate-500">
@@ -2769,35 +2786,41 @@ export const ShopPortal: React.FC = () => {
                   </form>
 
                   {/* 4 Financial KPIs */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                    <div className="bg-white p-5 rounded-2xl border border-emerald-200 shadow-2xs">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                    <div className="bg-white p-5 rounded-2xl border border-emerald-200 shadow-2xs min-w-0 overflow-hidden">
                       <p className="text-[11px] font-bold uppercase text-slate-400">{t('shopPayPalW2.kpiReadyTitle')}</p>
-                      <p className="text-xl font-black text-emerald-700 mt-2">
+                      <p className="text-xl font-black text-emerald-700 mt-2 font-mono tabular-nums break-words">
                         {formatCurrency(payoutData?.summary?.readyVnd || 0)}
                       </p>
                       <p className="text-[11px] font-mono text-emerald-600 mt-1">
                         ≈ ${(payoutData?.summary?.readyUsd || 0).toFixed(2)} USD
                       </p>
                     </div>
-                    <div className="bg-white p-5 rounded-2xl border border-amber-200 shadow-2xs">
+                    <div className="bg-white p-5 rounded-2xl border border-amber-200 shadow-2xs min-w-0 overflow-hidden">
                       <p className="text-[11px] font-bold uppercase text-slate-400">{t('shopPayPalW2.kpiEscrowTitle')}</p>
-                      <p className="text-xl font-black text-amber-700 mt-2">
+                      <p className="text-xl font-black text-amber-700 mt-2 font-mono tabular-nums break-words">
                         {formatCurrency(payoutData?.summary?.escrowHoldVnd || 0)}
                       </p>
                       <p className="text-[11px] text-slate-500 mt-1">
                         {t('shopPayPalW2.kpiEscrowSub', { days: payoutData?.policy?.holdDays ?? 0 })}
                       </p>
                     </div>
-                    <div className="bg-white p-5 rounded-2xl border border-blue-200 shadow-2xs">
+                    <div className="bg-white p-5 rounded-2xl border border-blue-200 shadow-2xs min-w-0 overflow-hidden">
                       <p className="text-[11px] font-bold uppercase text-slate-400">{t('shopPayPalW2.kpiPaidOutTitle')}</p>
-                      <p className="text-xl font-black text-blue-700 mt-2">
+                      <p className="text-xl font-black text-blue-700 mt-2 font-mono tabular-nums break-words">
                         {formatCurrency(payoutData?.summary?.paidOutVnd || 0)}
                       </p>
                       <p className="text-[11px] text-slate-500 mt-1">{t('shopPayPalW2.kpiPaidOutSub')}</p>
+                      {(payoutData?.summary?.processingVnd || 0) > 0 && (
+                        <p className="text-[10.5px] font-mono font-bold text-amber-700 mt-1">
+                          {locale === 'vi' ? 'Đang chuyển PayPal: ' : 'Processing via PayPal: '}
+                          {formatCurrency(payoutData?.summary?.processingVnd || 0)}
+                        </p>
+                      )}
                     </div>
-                    <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs">
+                    <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs min-w-0 overflow-hidden">
                       <p className="text-[11px] font-bold uppercase text-slate-400">{t('shopPayPalW2.kpiFeesTitle')}</p>
-                      <p className="text-xl font-black text-slate-800 mt-2">
+                      <p className="text-xl font-black text-slate-800 mt-2 font-mono tabular-nums break-words">
                         {formatCurrency(
                           (payoutData?.summary?.totalPlatformFeeVnd || 0) +
                             (payoutData?.summary?.totalPaypalFeeVnd || 0)

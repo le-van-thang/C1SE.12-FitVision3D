@@ -1023,26 +1023,26 @@ export const AdminPortal: React.FC = () => {
           {mainTab === 'PAYOUTS' && (
             <div className="space-y-5">
               {/* 4 KPI Summary Cards */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="bg-white rounded-2xl border border-amber-200 p-4 shadow-2xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                <div className="bg-white rounded-2xl border border-amber-200 p-4 shadow-2xs min-w-0 overflow-hidden">
                   <p className="text-[11px] font-bold uppercase text-slate-400">{t('adminPortalW3.payoutKpiHold')}</p>
-                  <p className="text-xl font-black text-amber-700 mt-1.5 font-mono">
+                  <p className="text-xl font-black text-amber-700 mt-1.5 font-mono tabular-nums break-words">
                     {(payoutOverview?.summary?.totalEscrowHoldVnd || 0).toLocaleString('vi-VN')} ₫
                   </p>
                   <p className="text-[11px] text-slate-500 mt-1">{t('adminPortalW3.payoutKpiHoldSub', { days: payoutOverview?.policy?.holdDays ?? 0 })}</p>
                 </div>
-                <div className="bg-white rounded-2xl border border-emerald-200 p-4 shadow-2xs">
+                <div className="bg-white rounded-2xl border border-emerald-200 p-4 shadow-2xs min-w-0 overflow-hidden">
                   <p className="text-[11px] font-bold uppercase text-slate-400">{t('adminPortalW3.payoutKpiReady')}</p>
-                  <p className="text-xl font-black text-emerald-700 mt-1.5 font-mono">
+                  <p className="text-xl font-black text-emerald-700 mt-1.5 font-mono tabular-nums break-words">
                     {(payoutOverview?.summary?.totalReadyDisburseVnd || 0).toLocaleString('vi-VN')} ₫
                   </p>
                   <p className="text-[11px] text-emerald-700 mt-1">{t('adminPortalW3.payoutKpiReadySub')}</p>
                 </div>
-                <div className="bg-white rounded-2xl border border-indigo-200 p-4 shadow-2xs">
+                <div className="bg-white rounded-2xl border border-indigo-200 p-4 shadow-2xs min-w-0 overflow-hidden">
                   <p className="text-[11px] font-bold uppercase text-slate-400">
                     {t('adminPortalW3.payoutKpiCommission', { rate: Math.round((payoutOverview?.policy?.platformFeeRate ?? 0.05) * 100) })}
                   </p>
-                  <p className="text-xl font-black text-indigo-700 mt-1.5 font-mono">
+                  <p className="text-xl font-black text-indigo-700 mt-1.5 font-mono tabular-nums break-words">
                     {(payoutOverview?.summary?.totalPlatformCommissionVnd || 0).toLocaleString('vi-VN')} ₫
                   </p>
                   <p className="text-[11px] text-slate-500 mt-1">
@@ -1055,12 +1055,18 @@ export const AdminPortal: React.FC = () => {
                     )}
                   </p>
                 </div>
-                <div className="bg-white rounded-2xl border border-blue-200 p-4 shadow-2xs">
+                <div className="bg-white rounded-2xl border border-blue-200 p-4 shadow-2xs min-w-0 overflow-hidden">
                   <p className="text-[11px] font-bold uppercase text-slate-400">{t('adminPortalW3.payoutKpiPaid')}</p>
-                  <p className="text-xl font-black text-blue-700 mt-1.5 font-mono">
+                  <p className="text-xl font-black text-blue-700 mt-1.5 font-mono tabular-nums break-words">
                     {(payoutOverview?.summary?.totalPaidOutVnd || 0).toLocaleString('vi-VN')} ₫
                   </p>
                   <p className="text-[11px] text-slate-500 mt-1">{t('adminPortalW3.payoutKpiPaidSub')}</p>
+                  {(payoutOverview?.summary?.totalProcessingVnd || 0) > 0 && (
+                    <p className="text-[10.5px] font-mono font-bold text-amber-700 mt-1">
+                      {locale === 'vi' ? 'Đang chuyển PayPal: ' : 'Processing via PayPal: '}
+                      {(payoutOverview?.summary?.totalProcessingVnd || 0).toLocaleString('vi-VN')} ₫
+                    </p>
+                  )}
                 </div>
               </div>
 

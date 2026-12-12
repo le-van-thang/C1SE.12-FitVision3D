@@ -180,6 +180,7 @@ export interface ShopPayoutLedgerResponse {
   summary: {
     readyVnd: number;
     readyUsd: number;
+    processingVnd?: number;
     escrowHoldVnd: number;
     paidOutVnd: number;
     totalPlatformFeeVnd: number;
@@ -193,6 +194,7 @@ export interface AdminPayoutOverviewResponse {
   policy: PayPalPublicConfig;
   summary: {
     totalEscrowHoldVnd: number;
+    totalProcessingVnd?: number;
     totalReadyDisburseVnd: number;
     totalPlatformCommissionVnd: number;
     totalPayPalFeeVnd?: number;

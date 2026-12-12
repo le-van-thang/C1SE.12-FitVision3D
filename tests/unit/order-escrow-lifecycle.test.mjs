@@ -316,10 +316,12 @@ describe('Strict 3-Party Escrow Order Lifecycle, Dual-Proof Completion & Return/
     assert.match(adminOpsSrc, /const showRefundBank =\s*!isRefunded &&/);
     assert.match(adminOpsSrc, /✓ Đã hoàn tiền cho khách/);
 
-    // Shop hides STK hoàn tiền when already refunded or unpaid cancelled, and shows refunded badge
+    // Shop hides STK hoàn tiền when already refunded or unpaid cancelled, and shows professional FitVision 3D refunded badge
     assert.match(shopSrc, /!\(order\.payment_status === 'refunded' \|\| order\.return_status === 'REFUNDED'\) &&/);
     assert.match(shopSrc, /\(order\.status === 'cancelled' && order\.payment_status === 'paid'\)/);
-    assert.match(shopSrc, /Quản trị viên đã hoàn tiền về STK khách hàng/);
+    assert.match(shopSrc, /Hệ thống FitVision 3D đã hoàn tiền về tài khoản khách hàng/);
+    assert.match(shopSrc, /\(payoutData\.summary\.processingVnd \|\| 0\)/);
+    assert.match(shopSrc, /grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4/);
 
     // Customer shows refunded payment badge
     assert.match(profileSrc, /order\.payment_status === 'refunded' \|\| order\.return_status === 'REFUNDED'/);
