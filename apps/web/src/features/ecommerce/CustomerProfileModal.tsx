@@ -830,14 +830,18 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                             <div className="flex items-center gap-1.5">
                               <span
                                 className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                                  order.payment_status === 'paid'
-                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                    : 'bg-amber-50 text-amber-800 border-amber-200'
+                                  order.payment_status === 'refunded' || order.return_status === 'REFUNDED'
+                                    ? 'bg-teal-50 text-teal-800 border-teal-200'
+                                    : order.payment_status === 'paid'
+                                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                      : 'bg-amber-50 text-amber-800 border-amber-200'
                                 }`}
                               >
-                                {order.payment_status === 'paid'
-                                  ? t('profileW1.paymentPaid')
-                                  : t('profileW1.paymentUnpaid')}
+                                {order.payment_status === 'refunded' || order.return_status === 'REFUNDED'
+                                  ? (locale === 'en' ? '✓ Refunded' : '✓ Đã hoàn tiền')
+                                  : order.payment_status === 'paid'
+                                    ? t('profileW1.paymentPaid')
+                                    : t('profileW1.paymentUnpaid')}
                               </span>
                               <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border shadow-2xs ${badge.cls}`}>
                                 {badge.label}

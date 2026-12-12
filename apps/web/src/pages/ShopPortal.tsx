@@ -2464,18 +2464,25 @@ export const ShopPortal: React.FC = () => {
                                   </span>
                                 )}
                                 <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                  order.payment_status === 'paid'
-                                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                    : 'bg-amber-50 text-amber-700 border border-amber-200'
+                                  order.payment_status === 'refunded' || order.return_status === 'REFUNDED'
+                                    ? 'bg-teal-50 text-teal-800 border border-teal-200'
+                                    : order.payment_status === 'paid'
+                                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                      : 'bg-amber-50 text-amber-700 border border-amber-200'
                                 }`}>
-                                  {order.payment_status === 'paid' ? t('shopPortal.paidBadge') : t('shopPortal.unpaidBadge')}
+                                  {order.payment_status === 'refunded' || order.return_status === 'REFUNDED'
+                                    ? (locale === 'en' ? 'Refunded' : '✓ Đã hoàn tiền')
+                                    : order.payment_status === 'paid'
+                                      ? t('shopPortal.paidBadge')
+                                      : t('shopPortal.unpaidBadge')}
                                 </span>
                                 <span className="text-xs font-mono font-black text-emerald-700">
                                   {formatCurrency(order.total_amount)}
                                 </span>
-                                {(order.status === 'cancelled' ||
-                                  order.payment_status === 'refund_pending' ||
-                                  order.payment_status === 'refunded') && (
+                                {!(order.payment_status === 'refunded' || order.return_status === 'REFUNDED') &&
+                                  (order.return_status === 'SHOP_APPROVED' ||
+                                    order.payment_status === 'refund_pending' ||
+                                    (order.status === 'cancelled' && order.payment_status === 'paid')) && (
                                   <button
                                     type="button"
                                     onClick={() => setRefundBankOrderId(order.id)}
@@ -2522,6 +2529,13 @@ export const ShopPortal: React.FC = () => {
                             {order.return_status === 'SHOP_APPROVED' && (
                               <p className="text-[11px] font-bold text-blue-800 bg-blue-50 border border-blue-200 px-3 py-1.5 rounded-lg">
                                 ✓ Shop đã đồng ý hoàn hàng — Chờ Quản trị viên hoàn tiền về STK của khách hàng.
+                              </p>
+                            )}
+                            {(order.payment_status === 'refunded' || order.return_status === 'REFUNDED') && (
+                              <p className="text-[11px] font-bold text-teal-800 bg-teal-50 border border-teal-200 px-3 py-1.5 rounded-lg">
+                                {locale === 'en'
+                                  ? '✓ Refunded to customer — Order finalized.'
+                                  : '✓ Quản trị viên đã hoàn tiền về STK khách hàng — Đơn đã chốt hoàn tất.'}
                               </p>
                             )}
                             <p className="text-xs text-slate-500">

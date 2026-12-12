@@ -430,8 +430,16 @@ export const AdminOrdersSection: React.FC<OrdersProps> = ({
                         <span className="font-black text-emerald-700 block">
                           {order.total_amount.toLocaleString('vi-VN')} ₫
                         </span>
-                        <span className="text-[10px] text-slate-500 font-semibold uppercase">
-                          {order.payment_status === 'paid' ? t('adminOpsW3.paymentPaid') : t('adminOpsW3.paymentCodUnpaid')}
+                        <span className={`text-[10px] font-semibold uppercase ${
+                          order.payment_status === 'refunded' || order.return_status === 'REFUNDED'
+                            ? 'text-teal-700'
+                            : 'text-slate-500'
+                        }`}>
+                          {order.payment_status === 'refunded' || order.return_status === 'REFUNDED'
+                            ? t('adminOpsW3.paymentRefunded')
+                            : order.payment_status === 'paid'
+                              ? t('adminOpsW3.paymentPaid')
+                              : t('adminOpsW3.paymentCodUnpaid')}
                         </span>
                       </td>
                       <td className="py-3.5 px-4 align-top">
@@ -440,6 +448,7 @@ export const AdminOrdersSection: React.FC<OrdersProps> = ({
                           const hasBuyerConfirm = Boolean(order.buyer_confirmed_at);
                           const isReturnPending = order.return_status === 'REQUESTED';
                           const isReturnApproved = order.return_status === 'SHOP_APPROVED';
+                          const isRefunded = order.payment_status === 'refunded' || order.return_status === 'REFUNDED';
                           const canAdminConfirmCompletion =
                             order.status === 'shipping' &&
                             hasTracking &&
@@ -447,13 +456,13 @@ export const AdminOrdersSection: React.FC<OrdersProps> = ({
                             !isReturnPending &&
                             !isReturnApproved;
                           const showRefundBank =
-                            order.status === 'cancelled' ||
-                            order.payment_status === 'refund_pending' ||
-                            order.payment_status === 'refunded' ||
-                            isReturnApproved;
+                            !isRefunded &&
+                            (isReturnApproved ||
+                              order.payment_status === 'refund_pending' ||
+                              (order.status === 'cancelled' && order.payment_status === 'paid'));
                           const canAdminMarkRefunded =
                             Boolean(onAdminRefund) &&
-                            order.payment_status !== 'refunded' &&
+                            !isRefunded &&
                             (isReturnApproved || (order.status === 'cancelled' && order.payment_status === 'paid'));
 
                           return (
@@ -509,6 +518,10 @@ export const AdminOrdersSection: React.FC<OrdersProps> = ({
                               ) : order.status === 'pending' || order.status === 'confirmed' ? (
                                 <span className="text-[10.5px] text-slate-500 font-medium">
                                   {order.status === 'pending' ? 'Chờ Shop xác nhận đơn' : 'Chờ Shop gửi vận đơn'}
+                                </span>
+                              ) : isRefunded ? (
+                                <span className="inline-flex w-fit items-center gap-1 px-2 py-0.5 rounded bg-teal-50 border border-teal-200 text-[10px] font-bold text-teal-800">
+                                  ✓ Đã hoàn tiền cho khách
                                 </span>
                               ) : (
                                 <span className="text-[10px] text-slate-400 font-medium">

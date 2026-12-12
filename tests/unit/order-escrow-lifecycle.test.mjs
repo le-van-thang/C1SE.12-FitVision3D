@@ -297,4 +297,31 @@ describe('Strict 3-Party Escrow Order Lifecycle, Dual-Proof Completion & Return/
     assert.match(adminOpsSrc, /meta\.isExpired \|\| meta\.isDepleted[\s\S]*?Đã kết thúc/);
     assert.match(shopVoucherSrc, /meta\.isExpired \|\| meta\.isDepleted[\s\S]*?Đã kết thúc/);
   });
+
+  it('TC-ESCROW-07: removes legacy COD wording and hides STK hoàn tiền on unpaid or already-refunded orders across Admin, Shop & Customer', () => {
+    const viJson = read('apps/web/src/i18n/vi.json');
+    const enJson = read('apps/web/src/i18n/en.json');
+    const adminOpsSrc = read('apps/web/src/components/admin/AdminOperationsTabs.tsx');
+    const shopSrc = read('apps/web/src/pages/ShopPortal.tsx');
+    const profileSrc = read('apps/web/src/features/ecommerce/CustomerProfileModal.tsx');
+
+    // No COD wording for unpaid orders
+    assert.doesNotMatch(viJson, /"paymentCodUnpaid":\s*"COD/);
+    assert.doesNotMatch(enJson, /"paymentCodUnpaid":\s*"COD/);
+    assert.match(viJson, /"paymentRefunded":\s*"Đã hoàn tiền"/);
+    assert.match(enJson, /"paymentRefunded":\s*"Refunded"/);
+
+    // Admin hides STK hoàn tiền when already refunded or unpaid cancelled, and shows refunded badge
+    assert.match(adminOpsSrc, /const isRefunded = order\.payment_status === 'refunded' \|\| order\.return_status === 'REFUNDED';/);
+    assert.match(adminOpsSrc, /const showRefundBank =\s*!isRefunded &&/);
+    assert.match(adminOpsSrc, /✓ Đã hoàn tiền cho khách/);
+
+    // Shop hides STK hoàn tiền when already refunded or unpaid cancelled, and shows refunded badge
+    assert.match(shopSrc, /!\(order\.payment_status === 'refunded' \|\| order\.return_status === 'REFUNDED'\) &&/);
+    assert.match(shopSrc, /\(order\.status === 'cancelled' && order\.payment_status === 'paid'\)/);
+    assert.match(shopSrc, /Quản trị viên đã hoàn tiền về STK khách hàng/);
+
+    // Customer shows refunded payment badge
+    assert.match(profileSrc, /order\.payment_status === 'refunded' \|\| order\.return_status === 'REFUNDED'/);
+  });
 });
