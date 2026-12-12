@@ -356,4 +356,27 @@ describe('Strict 3-Party Escrow Order Lifecycle, Dual-Proof Completion & Return/
     assert.doesNotMatch(shopPortalSrc, /shopPortal\.navBackHome/);
     assert.match(shopPortalSrc, /shop\.status === 'APPROVED' && \(shop\.brand_slug \|\| shop\.shop_name\)/);
   });
+
+  it('TC-SIZE-01: Shop size chart supports all 6 sizes (XS-XXL), merges legacy 4-size specs, syncs to all products, and displays live specs to customers', () => {
+    const shopPortalSrc = read('apps/web/src/pages/ShopPortal.tsx');
+    const fitDrawerSrc = read('apps/web/src/features/ecommerce/FitAnalysisDrawer.tsx');
+    const shopRepoSrc = read('services/commerce-service/src/modules/commerce/repositories/shop.repository.ts');
+    const catalogRepoSrc = read('services/commerce-service/src/modules/commerce/repositories/settingsCatalog.repository.ts');
+
+    // ShopPortal has canonical 6-size defaults and merge helper
+    assert.match(shopPortalSrc, /CANONICAL_SIZE_ORDER: SizeCode\[\] = \['XS', 'S', 'M', 'L', 'XL', 'XXL'\]/);
+    assert.match(shopPortalSrc, /function mergeWithDefaultSizeSpecs/);
+    assert.match(shopPortalSrc, /size: 'XS'/);
+    assert.match(shopPortalSrc, /size: 'XXL'/);
+
+    // Backend propagates sizeSpecs to all existing products on save and applies on create/update product
+    assert.match(shopRepoSrc, /resolveShopSizeSpec\(nextSizeSpecs,\s*prod\.category,\s*v\.size_label/);
+    assert.match(catalogRepoSrc, /resolveShopSizeSpec\(\s*shop\.size_specs/);
+
+    // Customer FitAnalysisDrawer renders live variant specs & shop publication badge
+    assert.match(fitDrawerSrc, /Công bố bởi \$\{product\.brand_name\}/);
+    assert.match(fitDrawerSrc, /sv\.spec\.chest_cm/);
+    assert.match(fitDrawerSrc, /sv\.spec\.waist_cm/);
+    assert.match(fitDrawerSrc, /sv\.spec\.length_cm/);
+  });
 });

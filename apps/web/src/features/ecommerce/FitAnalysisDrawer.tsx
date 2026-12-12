@@ -682,12 +682,16 @@ export const FitAnalysisDrawer: React.FC<FitAnalysisDrawerProps> = ({
 
             {/* 4.5 Bảng Gợi Ý Kích Thước & Giới Thiệu Chọn Size */}
             <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-1.5">
                   <Ruler size={14} className="text-blue-600" />
                   <span>{t('fitDrawerW1.sizeGuideTitle')}</span>
                 </h4>
-                <span className="text-[10px] text-slate-400">{t('fitDrawerW1.isoStandard')}</span>
+                <span className="text-[10px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full">
+                  {locale === 'en'
+                    ? `Published by ${product.brand_name}`
+                    : `Công bố bởi ${product.brand_name}`}
+                </span>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse text-[11px]">

@@ -169,8 +169,12 @@ type ShopTab = 'OVERVIEW' | 'PRODUCTS' | 'ORDERS' | 'PAYOUTS' | 'VOUCHERS' | 'SI
 
 type GarmentCategoryKey = 'shirt' | 'polo' | 'pants' | 'dress';
 
+type SizeCode = 'XS' | 'S' | 'M' | 'L' | 'XL' | 'XXL';
+
+const CANONICAL_SIZE_ORDER: SizeCode[] = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
+
 interface SizeSpecRow {
-  size: 'S' | 'M' | 'L' | 'XL';
+  size: SizeCode;
   chest_min: number;
   chest_max: number;
   shoulder: number;
@@ -182,30 +186,57 @@ interface SizeSpecRow {
 
 const DEFAULT_SIZE_SPECS: Record<GarmentCategoryKey, SizeSpecRow[]> = {
   shirt: [
+    { size: 'XS', chest_min: 80, chest_max: 85, shoulder: 40, waist_min: 66, waist_max: 71, hip_max: 89, length: 68 },
     { size: 'S', chest_min: 86, chest_max: 91, shoulder: 42, waist_min: 72, waist_max: 77, hip_max: 94, length: 70 },
     { size: 'M', chest_min: 92, chest_max: 97, shoulder: 44, waist_min: 78, waist_max: 83, hip_max: 99, length: 72 },
     { size: 'L', chest_min: 98, chest_max: 103, shoulder: 46, waist_min: 84, waist_max: 89, hip_max: 104, length: 74 },
     { size: 'XL', chest_min: 104, chest_max: 110, shoulder: 48, waist_min: 90, waist_max: 96, hip_max: 110, length: 76 },
+    { size: 'XXL', chest_min: 111, chest_max: 118, shoulder: 50, waist_min: 97, waist_max: 104, hip_max: 116, length: 78 },
   ],
   polo: [
+    { size: 'XS', chest_min: 82, chest_max: 87, shoulder: 40, waist_min: 67, waist_max: 72, hip_max: 89, length: 66 },
     { size: 'S', chest_min: 88, chest_max: 93, shoulder: 42, waist_min: 73, waist_max: 78, hip_max: 94, length: 68 },
     { size: 'M', chest_min: 94, chest_max: 99, shoulder: 44, waist_min: 79, waist_max: 84, hip_max: 99, length: 70 },
     { size: 'L', chest_min: 100, chest_max: 105, shoulder: 46, waist_min: 85, waist_max: 90, hip_max: 104, length: 72 },
     { size: 'XL', chest_min: 106, chest_max: 112, shoulder: 48, waist_min: 91, waist_max: 97, hip_max: 110, length: 74 },
+    { size: 'XXL', chest_min: 113, chest_max: 120, shoulder: 50, waist_min: 98, waist_max: 105, hip_max: 116, length: 76 },
   ],
   pants: [
+    { size: 'XS', chest_min: 0, chest_max: 0, shoulder: 0, waist_min: 65, waist_max: 69, hip_max: 88, length: 95 },
     { size: 'S', chest_min: 0, chest_max: 0, shoulder: 0, waist_min: 70, waist_max: 74, hip_max: 92, length: 97 },
     { size: 'M', chest_min: 0, chest_max: 0, shoulder: 0, waist_min: 75, waist_max: 79, hip_max: 97, length: 99 },
     { size: 'L', chest_min: 0, chest_max: 0, shoulder: 0, waist_min: 80, waist_max: 85, hip_max: 102, length: 101 },
     { size: 'XL', chest_min: 0, chest_max: 0, shoulder: 0, waist_min: 86, waist_max: 92, hip_max: 108, length: 103 },
+    { size: 'XXL', chest_min: 0, chest_max: 0, shoulder: 0, waist_min: 93, waist_max: 100, hip_max: 114, length: 105 },
   ],
   dress: [
+    { size: 'XS', chest_min: 76, chest_max: 79, shoulder: 35, waist_min: 58, waist_max: 61, hip_max: 86, length: 92 },
     { size: 'S', chest_min: 80, chest_max: 84, shoulder: 36, waist_min: 62, waist_max: 66, hip_max: 90, length: 94 },
     { size: 'M', chest_min: 85, chest_max: 89, shoulder: 37, waist_min: 67, waist_max: 71, hip_max: 95, length: 96 },
     { size: 'L', chest_min: 90, chest_max: 95, shoulder: 38, waist_min: 72, waist_max: 77, hip_max: 100, length: 98 },
     { size: 'XL', chest_min: 96, chest_max: 102, shoulder: 40, waist_min: 78, waist_max: 84, hip_max: 106, length: 100 },
+    { size: 'XXL', chest_min: 103, chest_max: 110, shoulder: 42, waist_min: 85, waist_max: 92, hip_max: 112, length: 102 },
   ],
 };
+
+function mergeWithDefaultSizeSpecs(
+  raw: Partial<Record<GarmentCategoryKey, SizeSpecRow[]>> | null | undefined
+): Record<GarmentCategoryKey, SizeSpecRow[]> {
+  const result = {} as Record<GarmentCategoryKey, SizeSpecRow[]>;
+  (['shirt', 'polo', 'pants', 'dress'] as GarmentCategoryKey[]).forEach((cat) => {
+    const incoming = Array.isArray(raw?.[cat]) ? raw![cat]! : [];
+    const bySize = new Map<string, SizeSpecRow>();
+    for (const row of incoming) {
+      if (row?.size) bySize.set(String(row.size).toUpperCase(), row);
+    }
+    result[cat] = CANONICAL_SIZE_ORDER.map((sz) => {
+      const def = DEFAULT_SIZE_SPECS[cat].find((d) => d.size === sz)!;
+      const existing = bySize.get(sz);
+      return existing ? { ...def, ...existing, size: sz } : { ...def };
+    });
+  });
+  return result;
+}
 
 const SIZE_SPECS_STORAGE_KEY = 'fitvision_shop_size_specs_v1';
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024; // 2MB
@@ -305,7 +336,7 @@ export const ShopPortal: React.FC = () => {
   const [sizeSpecs, setSizeSpecs] = useState<Record<GarmentCategoryKey, SizeSpecRow[]>>(() => {
     try {
       const saved = localStorage.getItem(SIZE_SPECS_STORAGE_KEY);
-      if (saved) return JSON.parse(saved);
+      if (saved) return mergeWithDefaultSizeSpecs(JSON.parse(saved));
     } catch {
       // Fallback to defaults
     }
@@ -339,10 +370,7 @@ export const ShopPortal: React.FC = () => {
         setProfileAddress(s.shop_address || '');
         setProfilePaypalEmail(s.paypal_payout_email || '');
         if (s.size_specs && typeof s.size_specs === 'object') {
-          setSizeSpecs((prev) => ({
-            ...prev,
-            ...(s.size_specs as Record<GarmentCategoryKey, SizeSpecRow[]>),
-          }));
+          setSizeSpecs(mergeWithDefaultSizeSpecs(s.size_specs as Partial<Record<GarmentCategoryKey, SizeSpecRow[]>>));
         }
       }
     } else if (res.error?.code === 'AUTH_UNAUTHORIZED') {
@@ -1885,16 +1913,16 @@ export const ShopPortal: React.FC = () => {
                               </div>
                             </div>
 
-                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2">
                               {selectedSizes.map((sz) => (
                                 <label
                                   key={sz}
-                                  className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 focus-within:border-slate-950"
+                                  className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 focus-within:border-slate-950 min-w-0 overflow-hidden"
                                 >
-                                  <span className="text-[11px] font-mono font-black text-slate-900">
+                                  <span className="text-[11px] font-mono font-black text-slate-900 whitespace-nowrap shrink-0">
                                     {t('shopPortalW2.sizePrefix', { size: sz })}
                                   </span>
-                                  <div className="flex items-center gap-1">
+                                  <div className="flex items-center gap-1 min-w-0">
                                     <input
                                       type="text"
                                       inputMode="numeric"
@@ -1911,9 +1939,9 @@ export const ShopPortal: React.FC = () => {
                                           [sz]: String(parseStockDraft(prev[sz], 0)),
                                         }))
                                       }
-                                      className="w-12 text-right bg-transparent font-mono text-xs font-bold text-slate-950 outline-none"
+                                      className="w-10 min-w-0 text-right bg-transparent font-mono text-xs font-bold text-slate-950 outline-none"
                                     />
-                                    <span className="text-[10px] text-slate-400">{t('shopPortal.stockUnit')}</span>
+                                    <span className="text-[10px] text-slate-400 whitespace-nowrap shrink-0">{t('shopPortal.stockUnit')}</span>
                                   </div>
                                 </label>
                               ))}
@@ -3027,9 +3055,16 @@ export const ShopPortal: React.FC = () => {
                   </div>
 
                   {/* Explanation Banner */}
-                  <div className="bg-blue-50/80 border border-blue-200 rounded-2xl p-4 text-xs text-slate-700 leading-relaxed">
-                    <b className="text-blue-900">{t('shopPortal.sizeExplainTitle')}</b>{' '}
-                    {t('shopPortal.sizeExplainDesc')}
+                  <div className="bg-blue-50/80 border border-blue-200 rounded-2xl p-4 text-xs text-slate-700 leading-relaxed space-y-1">
+                    <div>
+                      <b className="text-blue-900">{t('shopPortal.sizeExplainTitle')}</b>{' '}
+                      {t('shopPortal.sizeExplainDesc')}
+                    </div>
+                    <p className="text-[11px] font-semibold text-emerald-800">
+                      {locale === 'en'
+                        ? '✓ Live sync: Saving updates all 6 sizes (XS → XXL) and immediately publishes these specs to every product of your shop on the storefront.'
+                        : '✓ Đồng bộ công khai: Khi bấm Lưu, đủ 6 cỡ (XS → XXL) sẽ được cập nhật và đồng bộ ngay lập tức vào bảng thông số size của toàn bộ sản phẩm đang mở bán cho khách hàng xem.'}
+                    </p>
                   </div>
 
                   <div className="bg-white rounded-3xl border border-slate-200 p-5 space-y-4 shadow-2xs">
