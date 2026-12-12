@@ -440,6 +440,27 @@ export const ShopPortal: React.FC = () => {
     }
   };
 
+  const handleReviewOrderReturn = async (orderId: string, decision: 'APPROVE' | 'REJECT') => {
+    const res = await commerceApi.reviewOrderReturn(orderId, decision);
+    if (res.success && res.data) {
+      setOrders((prev) => prev.map((o) => (o.id === orderId ? res.data! : o)));
+      showGlobalToast({
+        type: 'success',
+        title: decision === 'APPROVE' ? `Đã đồng ý hoàn hàng #${orderId}` : `Đã từ chối hoàn hàng #${orderId}`,
+        message:
+          decision === 'APPROVE'
+            ? 'Sàn (Admin) sẽ dựa vào STK hoàn tiền của Khách để hoàn tiền ký quỹ.'
+            : 'Đã gửi phản hồi từ chối yêu cầu hoàn hàng.',
+      });
+    } else {
+      showGlobalToast({
+        type: 'error',
+        title: 'Không thể xử lý yêu cầu hoàn hàng',
+        message: res.error?.message || t('shopPortalW2.tryAgain'),
+      });
+    }
+  };
+
   const handleRequestPayPalOtp = async () => {
     setIsSendingPaypalOtp(true);
     const res = await commerceApi.requestShopBankOtp();
@@ -2427,7 +2448,11 @@ export const ShopPortal: React.FC = () => {
                                   </select>
                                 ) : order.status === 'shipping' ? (
                                   <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-blue-50 text-blue-800 border border-blue-200">
-                                    {t('shopPortal.orderStatusShipping')} · {locale === 'en' ? 'Awaiting buyer confirm' : 'Chờ khách nhận hàng'}
+                                    {order.buyer_confirmed_at
+                                      ? locale === 'en'
+                                        ? 'Buyer received · Awaiting Admin'
+                                        : '✓ Khách đã nhận · Chờ Sàn duyệt'
+                                      : `${t('shopPortal.orderStatusShipping')} · ${locale === 'en' ? 'Awaiting buyer confirm' : 'Chờ khách nhận hàng'}`}
                                   </span>
                                 ) : order.status === 'completed' ? (
                                   <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
@@ -2466,6 +2491,37 @@ export const ShopPortal: React.FC = () => {
                               <p className="text-[11px] font-mono font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 px-3 py-1 rounded-lg w-fit">
                                 {order.shipping_carrier ? `${order.shipping_carrier} · ` : ''}
                                 {locale === 'en' ? 'Tracking:' : 'Mã vận đơn:'} {order.tracking_code}
+                              </p>
+                            )}
+                            {order.return_status === 'REQUESTED' && (
+                              <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                                <div className="text-xs text-amber-950">
+                                  <div className="font-black">⚠ Khách hàng yêu cầu hoàn hàng / hoàn tiền</div>
+                                  {order.return_reason && (
+                                    <p className="text-[11px] text-amber-900 mt-0.5">Lý do: {order.return_reason}</p>
+                                  )}
+                                </div>
+                                <div className="flex items-center gap-2 shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleReviewOrderReturn(order.id, 'APPROVE')}
+                                    className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer"
+                                  >
+                                    ✓ Đồng ý hoàn hàng
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleReviewOrderReturn(order.id, 'REJECT')}
+                                    className="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-[11px] font-bold cursor-pointer"
+                                  >
+                                    Từ chối
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                            {order.return_status === 'SHOP_APPROVED' && (
+                              <p className="text-[11px] font-bold text-blue-800 bg-blue-50 border border-blue-200 px-3 py-1.5 rounded-lg">
+                                ✓ Shop đã đồng ý hoàn hàng — Chờ Quản trị viên hoàn tiền về STK của khách hàng.
                               </p>
                             )}
                             <p className="text-xs text-slate-500">

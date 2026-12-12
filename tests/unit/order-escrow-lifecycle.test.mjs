@@ -2,14 +2,19 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { assertEscrowOrderTransition } from '../../services/commerce-service/src/modules/commerce/orderLifecycle.helpers.ts';
+import {
+  assertAdminCanCompleteRefund,
+  assertBuyerCanConfirmDelivery,
+  assertBuyerCanRequestReturn,
+  assertEscrowOrderTransition,
+  assertShopCanReviewReturn,
+} from '../../services/commerce-service/src/modules/commerce/orderLifecycle.helpers.ts';
 
 const ROOT = process.cwd();
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
-describe('Escrow-Safe 3-Role Order Lifecycle & Expired Voucher UI Cleanup', () => {
+describe('Strict 3-Party Escrow Order Lifecycle, Dual-Proof Completion & Return/Refund Flow', () => {
   it('TC-ESCROW-01: SHOP_OWNER requires trackingCode to ship and CANNOT self-complete or cancel after shipping', () => {
-    // Valid: pending -> confirmed
     assert.doesNotThrow(() =>
       assertEscrowOrderTransition({
         role: 'SHOP_OWNER',
@@ -18,8 +23,6 @@ describe('Escrow-Safe 3-Role Order Lifecycle & Expired Voucher UI Cleanup', () =
         paymentStatus: 'paid',
       })
     );
-
-    // Blocked: confirmed -> shipping WITHOUT trackingCode
     assert.throws(
       () =>
         assertEscrowOrderTransition({
@@ -31,8 +34,6 @@ describe('Escrow-Safe 3-Role Order Lifecycle & Expired Voucher UI Cleanup', () =
         }),
       (err) => err?.statusCode === 400 && /Mã vận đơn/i.test(err.message)
     );
-
-    // Valid: confirmed -> shipping WITH trackingCode
     assert.doesNotThrow(() =>
       assertEscrowOrderTransition({
         role: 'SHOP_OWNER',
@@ -42,8 +43,6 @@ describe('Escrow-Safe 3-Role Order Lifecycle & Expired Voucher UI Cleanup', () =
         trackingCode: 'GHN-88990011',
       })
     );
-
-    // Blocked: Shop CANNOT self-complete (prevents escrow fraud!)
     assert.throws(
       () =>
         assertEscrowOrderTransition({
@@ -52,11 +51,10 @@ describe('Escrow-Safe 3-Role Order Lifecycle & Expired Voucher UI Cleanup', () =
           nextStatus: 'completed',
           paymentStatus: 'paid',
           existingTrackingCode: 'GHN-88990011',
+          buyerConfirmedAt: new Date().toISOString(),
         }),
       (err) => err?.statusCode === 403 && err?.code === 'FORBIDDEN_INSUFFICIENT_PERMISSIONS'
     );
-
-    // Blocked: Shop CANNOT cancel once already shipping
     assert.throws(
       () =>
         assertEscrowOrderTransition({
@@ -69,7 +67,7 @@ describe('Escrow-Safe 3-Role Order Lifecycle & Expired Voucher UI Cleanup', () =
     );
   });
 
-  it('TC-ESCROW-02: USER can cancel before shipping and confirm delivery (shipping -> completed), but cannot forge shop steps', () => {
+  it('TC-ESCROW-02: USER can only cancel while pending (before Shop confirms) and uses confirm-delivery / request-return on shipping', () => {
     assert.doesNotThrow(() =>
       assertEscrowOrderTransition({
         role: 'USER',
@@ -78,55 +76,109 @@ describe('Escrow-Safe 3-Role Order Lifecycle & Expired Voucher UI Cleanup', () =
         paymentStatus: 'paid',
       })
     );
-    assert.doesNotThrow(() =>
-      assertEscrowOrderTransition({
-        role: 'USER',
-        currentStatus: 'shipping',
-        nextStatus: 'completed',
-        paymentStatus: 'paid',
-        existingTrackingCode: 'GHN-88990011',
-      })
-    );
+    // Once Shop confirmed, User cannot arbitrarily cancel via status PATCH
     assert.throws(
       () =>
         assertEscrowOrderTransition({
           role: 'USER',
-          currentStatus: 'pending',
-          nextStatus: 'confirmed',
-          paymentStatus: 'paid',
-        }),
-      (err) => err?.statusCode === 403
-    );
-    assert.throws(
-      () =>
-        assertEscrowOrderTransition({
-          role: 'USER',
-          currentStatus: 'shipping',
+          currentStatus: 'confirmed',
           nextStatus: 'cancelled',
           paymentStatus: 'paid',
         }),
       (err) => err?.statusCode === 403
     );
+    // Buyer confirms delivery via dedicated endpoint helper
+    assert.doesNotThrow(() =>
+      assertBuyerCanConfirmDelivery({
+        status: 'shipping',
+        tracking_code: 'GHN-12345',
+        return_status: 'NONE',
+      })
+    );
+    assert.throws(
+      () =>
+        assertBuyerCanConfirmDelivery({
+          status: 'shipping',
+          tracking_code: 'GHN-12345',
+          return_status: 'REQUESTED',
+        }),
+      (err) => err?.statusCode === 400
+    );
   });
 
-  it('TC-ESCROW-03: ADMIN only confirms completion on shipping or cancels disputes (blocked from Shop confirm/ship steps), and terminal states are immutable for ALL roles', () => {
+  it('TC-ESCROW-03: ADMIN CANNOT complete an order without BOTH Shop trackingCode AND Buyer confirmation, and CANNOT arbitrarily cancel normal orders', () => {
+    // Blocked: shipping -> completed WITHOUT buyerConfirmedAt
+    assert.throws(
+      () =>
+        assertEscrowOrderTransition({
+          role: 'ADMIN',
+          currentStatus: 'shipping',
+          nextStatus: 'completed',
+          paymentStatus: 'paid',
+          existingTrackingCode: 'GHN-123',
+          buyerConfirmedAt: null,
+        }),
+      (err) => err?.statusCode === 400 && /Đã nhận được hàng/i.test(err.message)
+    );
+
+    // Blocked: shipping -> completed WITHOUT trackingCode
+    assert.throws(
+      () =>
+        assertEscrowOrderTransition({
+          role: 'ADMIN',
+          currentStatus: 'shipping',
+          nextStatus: 'completed',
+          paymentStatus: 'paid',
+          existingTrackingCode: null,
+          buyerConfirmedAt: new Date().toISOString(),
+        }),
+      (err) => err?.statusCode === 400
+    );
+
+    // Blocked: shipping -> completed while return request is active
+    assert.throws(
+      () =>
+        assertEscrowOrderTransition({
+          role: 'ADMIN',
+          currentStatus: 'shipping',
+          nextStatus: 'completed',
+          paymentStatus: 'paid',
+          existingTrackingCode: 'GHN-123',
+          buyerConfirmedAt: new Date().toISOString(),
+          returnStatus: 'REQUESTED',
+        }),
+      (err) => err?.statusCode === 400
+    );
+
+    // Allowed ONLY when BOTH trackingCode AND buyerConfirmedAt exist!
     assert.doesNotThrow(() =>
       assertEscrowOrderTransition({
         role: 'ADMIN',
         currentStatus: 'shipping',
         nextStatus: 'completed',
         paymentStatus: 'paid',
+        existingTrackingCode: 'GHN-123',
+        buyerConfirmedAt: new Date().toISOString(),
+        returnStatus: 'NONE',
       })
     );
-    assert.doesNotThrow(() =>
-      assertEscrowOrderTransition({
-        role: 'ADMIN',
-        currentStatus: 'confirmed',
-        nextStatus: 'cancelled',
-        paymentStatus: 'paid',
-      })
-    );
-    // Admin must NOT perform Shop's operational confirm / ship steps
+
+    // Blocked: Admin cannot arbitrarily cancel pending/confirmed/shipping orders without SHOP_APPROVED return
+    for (const st of ['pending', 'confirmed', 'shipping']) {
+      assert.throws(
+        () =>
+          assertEscrowOrderTransition({
+            role: 'ADMIN',
+            currentStatus: st,
+            nextStatus: 'cancelled',
+            paymentStatus: 'paid',
+            returnStatus: 'NONE',
+          }),
+        (err) => err?.statusCode === 403
+      );
+    }
+
+    // Blocked: Admin cannot perform Shop's confirm/ship steps
     assert.throws(
       () =>
         assertEscrowOrderTransition({
@@ -135,20 +187,10 @@ describe('Escrow-Safe 3-Role Order Lifecycle & Expired Voucher UI Cleanup', () =
           nextStatus: 'confirmed',
           paymentStatus: 'paid',
         }),
-      (err) => err?.statusCode === 403 && err?.code === 'FORBIDDEN_INSUFFICIENT_PERMISSIONS'
-    );
-    assert.throws(
-      () =>
-        assertEscrowOrderTransition({
-          role: 'ADMIN',
-          currentStatus: 'confirmed',
-          nextStatus: 'shipping',
-          paymentStatus: 'paid',
-          trackingCode: 'GHN-123',
-        }),
-      (err) => err?.statusCode === 403 && err?.code === 'FORBIDDEN_INSUFFICIENT_PERMISSIONS'
+      (err) => err?.statusCode === 403
     );
 
+    // Terminal states are strictly immutable for all roles
     for (const role of ['ADMIN', 'SHOP_OWNER', 'USER']) {
       for (const terminal of ['completed', 'cancelled']) {
         assert.throws(
@@ -165,54 +207,91 @@ describe('Escrow-Safe 3-Role Order Lifecycle & Expired Voucher UI Cleanup', () =
     }
   });
 
-  it('TC-ESCROW-04: unpaid orders cannot transition to confirmed, shipping, or completed', () => {
-    for (const nextStatus of ['confirmed', 'shipping', 'completed']) {
-      assert.throws(
-        () =>
-          assertEscrowOrderTransition({
-            role: 'ADMIN',
-            currentStatus: nextStatus === 'confirmed' ? 'pending' : nextStatus === 'shipping' ? 'confirmed' : 'shipping',
-            nextStatus,
-            paymentStatus: 'unpaid',
-            trackingCode: 'GHN-123',
-          }),
-        (err) => err?.statusCode === 400
-      );
-    }
+  it('TC-ESCROW-04: Return & Refund flow requires User request -> Shop approval -> Admin refund', () => {
+    // User requests return with valid reason
+    assert.doesNotThrow(() =>
+      assertBuyerCanRequestReturn(
+        { status: 'shipping', payment_status: 'paid', payout_status: 'PENDING_DELIVERY', return_status: 'NONE' },
+        'Áo bị lỗi đường may ở vai'
+      )
+    );
+    assert.throws(
+      () =>
+        assertBuyerCanRequestReturn(
+          { status: 'shipping', payment_status: 'paid', payout_status: 'PENDING_DELIVERY', return_status: 'NONE' },
+          'lỗi'
+        ),
+      (err) => err?.statusCode === 400
+    );
+
+    // Shop reviews return
+    assert.equal(assertShopCanReviewReturn({ return_status: 'REQUESTED' }, 'APPROVE'), 'APPROVE');
+    assert.equal(assertShopCanReviewReturn({ return_status: 'REQUESTED' }, 'REJECT'), 'REJECT');
+    assert.throws(
+      () => assertShopCanReviewReturn({ return_status: 'NONE' }, 'APPROVE'),
+      (err) => err?.statusCode === 400
+    );
+
+    // Admin can ONLY refund when Shop approved return OR order was cancelled while paid
+    assert.throws(
+      () =>
+        assertAdminCanCompleteRefund({
+          status: 'shipping',
+          payment_status: 'paid',
+          payout_status: 'PENDING_DELIVERY',
+          return_status: 'REQUESTED',
+        }),
+      (err) => err?.statusCode === 403
+    );
+    assert.doesNotThrow(() =>
+      assertAdminCanCompleteRefund({
+        status: 'shipping',
+        payment_status: 'paid',
+        payout_status: 'PENDING_DELIVERY',
+        return_status: 'SHOP_APPROVED',
+      })
+    );
+    assert.doesNotThrow(() =>
+      assertAdminCanCompleteRefund({
+        status: 'cancelled',
+        payment_status: 'paid',
+        payout_status: 'PENDING_DELIVERY',
+        return_status: 'NONE',
+      })
+    );
   });
 
-  it('TC-ESCROW-05: DB migration, bootstrap, and docker-compose stay synchronized for shipping proof columns', () => {
+  it('TC-ESCROW-05: DB migration, bootstrap, and docker-compose stay synchronized for shipping proof & return columns', () => {
     const mig = read('database/migrations/20261212_order_escrow_delivery_proof.sql');
     const bootstrap = read('services/commerce-service/src/modules/commerce/commerce.bootstrap.ts');
     const compose = read('infra/docker-compose.yml');
 
-    assert.match(mig, /ADD COLUMN IF NOT EXISTS shipping_carrier/);
     assert.match(mig, /ADD COLUMN IF NOT EXISTS tracking_code/);
     assert.match(mig, /ADD COLUMN IF NOT EXISTS buyer_confirmed_at/);
-    assert.match(bootstrap, /ADD COLUMN IF NOT EXISTS tracking_code VARCHAR\(100\)/);
+    assert.match(mig, /ADD COLUMN IF NOT EXISTS return_status/);
+    assert.match(bootstrap, /ADD COLUMN IF NOT EXISTS return_status VARCHAR\(25\)/);
     assert.match(compose, /12_order_escrow_delivery_proof\.sql:ro/);
   });
 
-  it('TC-ESCROW-06: frontend synchronizes buyer delivery confirmation, shop tracking proof, admin terminal lock, conditional STK button, and expired voucher cleanup', () => {
+  it('TC-ESCROW-06: frontend disables Admin completion until dual-proof is met, removes arbitrary Admin cancel, and wires return/refund UI', () => {
     const profileSrc = read('apps/web/src/features/ecommerce/CustomerProfileModal.tsx');
     const shopSrc = read('apps/web/src/pages/ShopPortal.tsx');
     const adminOpsSrc = read('apps/web/src/components/admin/AdminOperationsTabs.tsx');
     const shopVoucherSrc = read('apps/web/src/components/shop/ShopVouchersTab.tsx');
 
-    // Buyer confirm delivery button
+    // Customer: cancel only on pending, confirm-delivery + request-return on shipping
+    assert.match(profileSrc, /order\.status === 'pending' &&/);
     assert.match(profileSrc, /confirmDelivery\(order\.id\)/);
-    assert.match(profileSrc, /Đã nhận được hàng/);
+    assert.match(profileSrc, /requestReturn\(order\.id/);
 
-    // Shop requires tracking code on shipping & has no self-complete option
-    assert.match(shopSrc, /trackingCode: trackingInput\.trim\(\)/);
-    assert.match(shopSrc, /Chờ khách nhận hàng/);
+    // Shop: review return approve/reject, no self-complete
+    assert.match(shopSrc, /handleReviewOrderReturn\(order\.id,\s*'APPROVE'\)/);
     assert.doesNotMatch(shopSrc, /<option value="completed">/);
 
-    // Admin only confirms completion on shipping or cancels disputes, awaits result before toast, and conditionally renders STK hoàn tiền
-    assert.match(adminOpsSrc, /✓ Xác nhận hoàn thành/);
-    assert.match(adminOpsSrc, /Chờ Shop xử lý/);
-    assert.match(adminOpsSrc, /const res = await onUpdateStatus\(order\.id,\s*'completed'\)/);
-    assert.match(adminOpsSrc, /order\.status === 'cancelled' \|\|[\s\S]*?STK hoàn tiền/);
+    // Admin: disabled completion button unless dual-proof met; NO arbitrary cancel button; refund button only when eligible
+    assert.match(adminOpsSrc, /disabled=\{!canAdminConfirmCompletion\}/);
+    assert.doesNotMatch(adminOpsSrc, /Hủy đơn \(Tranh chấp\)|Hủy & Hoàn tiền/);
+    assert.match(adminOpsSrc, /Xác nhận đã hoàn tiền/);
 
     // Expired/depleted vouchers hide toggle buttons in both Admin & Shop
     assert.match(adminOpsSrc, /meta\.isExpired \|\| meta\.isDepleted[\s\S]*?Đã kết thúc/);

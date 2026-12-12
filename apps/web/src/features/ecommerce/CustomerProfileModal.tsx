@@ -63,7 +63,7 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
     getUserProfileDetails,
     defaultAddress,
   } = useAuth();
-  const { getUserOrders, cancelOrder, confirmDelivery } = useOrders();
+  const { getUserOrders, cancelOrder, confirmDelivery, requestReturn } = useOrders();
 
   const [activeTab, setActiveTab] = useState<'profile' | 'membership' | 'measurements' | 'orders' | 'merchant'>(initialTab);
   const [easePref, setEasePref] = useState<'slim' | 'standard' | 'loose'>('standard');
@@ -71,6 +71,8 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
   const [selectedOrderDetails, setSelectedOrderDetails] = useState<string | null>(null);
   const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
   const [confirmDeliveryId, setConfirmDeliveryId] = useState<string | null>(null);
+  const [returnOrderId, setReturnOrderId] = useState<string | null>(null);
+  const [returnReasonInput, setReturnReasonInput] = useState<string>('');
 
   useEffect(() => {
     if (!isOpen) return;
@@ -924,41 +926,81 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                                   Mã vận đơn: {order.tracking_code}
                                 </span>
                               )}
+                              {order.buyer_confirmed_at && order.status === 'shipping' && (
+                                <span className="block text-[10px] text-emerald-700 font-bold mt-0.5">
+                                  ✓ Bạn đã xác nhận nhận hàng · Chờ Sàn duyệt hoàn tất
+                                </span>
+                              )}
+                              {order.return_status === 'REQUESTED' && (
+                                <span className="block text-[10px] text-amber-700 font-bold mt-0.5">
+                                  ⏳ Đang chờ Shop duyệt yêu cầu hoàn hàng
+                                </span>
+                              )}
+                              {order.return_status === 'SHOP_APPROVED' && (
+                                <span className="block text-[10px] text-blue-700 font-bold mt-0.5">
+                                  ✓ Shop đã đồng ý hoàn hàng · Chờ Sàn hoàn tiền về STK
+                                </span>
+                              )}
+                              {order.return_status === 'SHOP_REJECTED' && (
+                                <span className="block text-[10px] text-rose-700 font-bold mt-0.5">
+                                  ✗ Shop đã từ chối yêu cầu hoàn hàng
+                                </span>
+                              )}
                             </div>
 
                             <div className="flex gap-2 flex-wrap">
-                              {order.status === 'shipping' && (
-                                confirmDeliveryId === order.id ? (
-                                  <div className="flex items-center gap-1">
+                              {order.status === 'shipping' &&
+                                !order.buyer_confirmed_at &&
+                                order.return_status !== 'REQUESTED' &&
+                                order.return_status !== 'SHOP_APPROVED' && (
+                                  <>
+                                    {confirmDeliveryId === order.id ? (
+                                      <div className="flex items-center gap-1">
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            void confirmDelivery(order.id);
+                                            setConfirmDeliveryId(null);
+                                          }}
+                                          className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer"
+                                        >
+                                          Xác nhận đã nhận
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => setConfirmDeliveryId(null)}
+                                          className="px-2 py-1 rounded-lg bg-stone-100 text-stone-700 text-[11px] font-bold cursor-pointer"
+                                        >
+                                          Chưa
+                                        </button>
+                                      </div>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setReturnOrderId(null);
+                                          setConfirmDeliveryId(order.id);
+                                        }}
+                                        className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer shadow-2xs transition"
+                                      >
+                                        ✓ Đã nhận được hàng
+                                      </button>
+                                    )}
+
                                     <button
                                       type="button"
                                       onClick={() => {
-                                        void confirmDelivery(order.id);
                                         setConfirmDeliveryId(null);
+                                        setReturnOrderId(returnOrderId === order.id ? null : order.id);
+                                        setReturnReasonInput('');
                                       }}
-                                      className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer"
+                                      className="px-2.5 py-1 rounded-lg border border-amber-300 text-amber-800 bg-amber-50 hover:bg-amber-100 text-[11px] font-bold cursor-pointer"
                                     >
-                                      Xác nhận đã nhận
+                                      Yêu cầu hoàn hàng
                                     </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => setConfirmDeliveryId(null)}
-                                      className="px-2 py-1 rounded-lg bg-stone-100 text-stone-700 text-[11px] font-bold cursor-pointer"
-                                    >
-                                      Chưa
-                                    </button>
-                                  </div>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    onClick={() => setConfirmDeliveryId(order.id)}
-                                    className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer shadow-2xs transition"
-                                  >
-                                    ✓ Đã nhận được hàng
-                                  </button>
-                                )
-                              )}
-                              {(order.status === 'pending' || order.status === 'confirmed') && (
+                                  </>
+                                )}
+                              {order.status === 'pending' && (
                                 confirmCancelId === order.id ? (
                                   <div className="flex items-center gap-1">
                                     <button
@@ -999,6 +1041,36 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                               </button>
                             </div>
                           </div>
+
+                          {returnOrderId === order.id && (
+                            <div className="mt-2 p-3 rounded-xl bg-amber-50 border border-amber-200 space-y-2">
+                              <p className="text-[11px] font-bold text-amber-900">
+                                Nhập lý do hoàn hàng / sai sót sản phẩm (gửi Shop xác nhận):
+                              </p>
+                              <div className="flex gap-2">
+                                <input
+                                  type="text"
+                                  value={returnReasonInput}
+                                  onChange={(e) => setReturnReasonInput(e.target.value)}
+                                  placeholder="VD: Sản phẩm bị rách / sai size so với bảng đo..."
+                                  className="flex-1 h-8 px-2.5 rounded-lg bg-white border border-amber-300 text-xs text-slate-900 focus:outline-none focus:border-amber-500"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    const res = await requestReturn(order.id, returnReasonInput);
+                                    if (res.success) {
+                                      setReturnOrderId(null);
+                                      setReturnReasonInput('');
+                                    }
+                                  }}
+                                  className="px-3 h-8 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold cursor-pointer shrink-0"
+                                >
+                                  Gửi Shop duyệt
+                                </button>
+                              </div>
+                            </div>
+                          )}
                         </div>
                       );
                     })}

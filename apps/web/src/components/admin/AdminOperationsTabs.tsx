@@ -308,12 +308,14 @@ export const AdminOverviewSection: React.FC<OverviewProps> = ({
 interface OrdersProps {
   orders: Order[];
   onUpdateStatus: (orderId: string, status: OrderStatus) => Promise<{ success: boolean; error?: string }> | void;
+  onAdminRefund?: (orderId: string) => Promise<{ success: boolean; error?: string }>;
   onToast: (type: 'success' | 'error', text: string) => void;
 }
 
 export const AdminOrdersSection: React.FC<OrdersProps> = ({
   orders,
   onUpdateStatus,
+  onAdminRefund,
   onToast,
 }) => {
   const { t } = useI18n();
@@ -433,79 +435,115 @@ export const AdminOrdersSection: React.FC<OrdersProps> = ({
                         </span>
                       </td>
                       <td className="py-3.5 px-4 align-top">
-                        <div className="flex flex-col gap-1.5">
-                          <span className={`inline-flex w-fit px-2.5 py-0.5 rounded-full border text-[10px] font-bold whitespace-nowrap ${meta.badgeCls}`}>
-                            {t(meta.labelKey)}
-                          </span>
-                          {order.tracking_code && (
-                            <span className="text-[10px] font-mono text-indigo-700 font-semibold">
-                              {order.shipping_carrier ? `${order.shipping_carrier}: ` : ''}
-                              {order.tracking_code}
-                            </span>
-                          )}
-                          {order.status === 'shipping' ? (
-                            <div className="flex flex-col gap-1">
-                              <button
-                                type="button"
-                                onClick={async () => {
-                                  const res = await onUpdateStatus(order.id, 'completed');
-                                  if (!res || res.success) {
-                                    onToast('success', t('adminOpsW3.toastOrderUpdated', { id: order.id, status: t(ORDER_STATUS_META.completed.labelKey) }));
-                                  }
-                                }}
-                                className="h-7 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition cursor-pointer whitespace-nowrap"
-                              >
-                                ✓ Xác nhận hoàn thành
-                              </button>
-                              <button
-                                type="button"
-                                onClick={async () => {
-                                  const res = await onUpdateStatus(order.id, 'cancelled');
-                                  if (!res || res.success) {
-                                    onToast('success', t('adminOpsW3.toastOrderUpdated', { id: order.id, status: t(ORDER_STATUS_META.cancelled.labelKey) }));
-                                  }
-                                }}
-                                className="h-7 px-2 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-[10.5px] font-bold transition cursor-pointer whitespace-nowrap"
-                              >
-                                Hủy & Hoàn tiền
-                              </button>
-                            </div>
-                          ) : order.status === 'pending' || order.status === 'confirmed' ? (
-                            <div className="flex flex-col gap-1">
-                              <span className="text-[10.5px] text-slate-500 font-medium">
-                                Chờ Shop xử lý
-                              </span>
-                              <button
-                                type="button"
-                                onClick={async () => {
-                                  const res = await onUpdateStatus(order.id, 'cancelled');
-                                  if (!res || res.success) {
-                                    onToast('success', t('adminOpsW3.toastOrderUpdated', { id: order.id, status: t(ORDER_STATUS_META.cancelled.labelKey) }));
-                                  }
-                                }}
-                                className="h-7 px-2 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-[10.5px] font-bold transition cursor-pointer whitespace-nowrap"
-                              >
-                                Hủy đơn (Tranh chấp)
-                              </button>
-                            </div>
-                          ) : (
-                            <span className="text-[10px] text-slate-400 font-medium">
-                              {order.status === 'completed' ? 'Đơn đã hoàn tất' : 'Đơn đã kết thúc'}
-                            </span>
-                          )}
-                          {(order.status === 'cancelled' ||
+                        {(() => {
+                          const hasTracking = Boolean(String(order.tracking_code || '').trim());
+                          const hasBuyerConfirm = Boolean(order.buyer_confirmed_at);
+                          const isReturnPending = order.return_status === 'REQUESTED';
+                          const isReturnApproved = order.return_status === 'SHOP_APPROVED';
+                          const canAdminConfirmCompletion =
+                            order.status === 'shipping' &&
+                            hasTracking &&
+                            hasBuyerConfirm &&
+                            !isReturnPending &&
+                            !isReturnApproved;
+                          const showRefundBank =
+                            order.status === 'cancelled' ||
                             order.payment_status === 'refund_pending' ||
-                            order.payment_status === 'refunded') && (
-                            <button
-                              type="button"
-                              onClick={() => setRefundBankOrderId(order.id)}
-                              className="inline-flex items-center justify-center gap-1 h-7 px-2 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-[11px] font-bold text-blue-800 transition cursor-pointer"
-                            >
-                              <CreditCard size={12} />
-                              <span>STK hoàn tiền</span>
-                            </button>
-                          )}
-                        </div>
+                            order.payment_status === 'refunded' ||
+                            isReturnApproved;
+                          const canAdminMarkRefunded =
+                            Boolean(onAdminRefund) &&
+                            order.payment_status !== 'refunded' &&
+                            (isReturnApproved || (order.status === 'cancelled' && order.payment_status === 'paid'));
+
+                          return (
+                            <div className="flex flex-col gap-1.5">
+                              <span className={`inline-flex w-fit px-2.5 py-0.5 rounded-full border text-[10px] font-bold whitespace-nowrap ${meta.badgeCls}`}>
+                                {t(meta.labelKey)}
+                              </span>
+                              {order.tracking_code && (
+                                <span className="text-[10px] font-mono text-indigo-700 font-semibold">
+                                  ✓ {order.shipping_carrier ? `${order.shipping_carrier}: ` : ''}
+                                  {order.tracking_code}
+                                </span>
+                              )}
+
+                              {order.status === 'shipping' ? (
+                                <div className="flex flex-col gap-1">
+                                  <span className={`text-[10px] font-semibold ${hasBuyerConfirm ? 'text-emerald-700' : 'text-amber-700'}`}>
+                                    {hasBuyerConfirm ? '✓ Khách đã bấm nhận hàng' : '⏳ Chờ khách bấm nhận hàng'}
+                                  </span>
+
+                                  {isReturnPending && (
+                                    <span className="text-[10px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded">
+                                      ⏳ Khách yêu cầu hoàn hàng (Chờ Shop duyệt)
+                                    </span>
+                                  )}
+
+                                  {isReturnApproved ? (
+                                    <span className="text-[10px] font-bold text-blue-800 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded">
+                                      ✓ Shop đã đồng ý hoàn hàng
+                                    </span>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      disabled={!canAdminConfirmCompletion}
+                                      title={
+                                        canAdminConfirmCompletion
+                                          ? 'Đủ 2 bằng chứng (Mã vận đơn + Khách đã nhận hàng) — bấm để hoàn tất & mở khóa giải ngân'
+                                          : 'Bị khóa: Chỉ bật khi Shop có mã vận đơn VÀ Khách hàng đã bấm "Đã nhận được hàng"'
+                                      }
+                                      onClick={async () => {
+                                        if (!canAdminConfirmCompletion) return;
+                                        const res = await onUpdateStatus(order.id, 'completed');
+                                        if (!res || res.success) {
+                                          onToast('success', t('adminOpsW3.toastOrderUpdated', { id: order.id, status: t(ORDER_STATUS_META.completed.labelKey) }));
+                                        }
+                                      }}
+                                      className="h-7 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed text-white text-[11px] font-bold transition cursor-pointer whitespace-nowrap"
+                                    >
+                                      ✓ Xác nhận hoàn thành
+                                    </button>
+                                  )}
+                                </div>
+                              ) : order.status === 'pending' || order.status === 'confirmed' ? (
+                                <span className="text-[10.5px] text-slate-500 font-medium">
+                                  {order.status === 'pending' ? 'Chờ Shop xác nhận đơn' : 'Chờ Shop gửi vận đơn'}
+                                </span>
+                              ) : (
+                                <span className="text-[10px] text-slate-400 font-medium">
+                                  {order.status === 'completed' ? 'Đơn đã hoàn tất' : 'Đơn đã kết thúc'}
+                                </span>
+                              )}
+
+                              {showRefundBank && (
+                                <button
+                                  type="button"
+                                  onClick={() => setRefundBankOrderId(order.id)}
+                                  className="inline-flex items-center justify-center gap-1 h-7 px-2 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-[11px] font-bold text-blue-800 transition cursor-pointer"
+                                >
+                                  <CreditCard size={12} />
+                                  <span>STK hoàn tiền</span>
+                                </button>
+                              )}
+
+                              {canAdminMarkRefunded && (
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    const res = await onAdminRefund!(order.id);
+                                    if (res.success) {
+                                      onToast('success', `Đã xác nhận hoàn tiền cho đơn #${order.id}.`);
+                                    }
+                                  }}
+                                  className="h-7 px-2.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[10.5px] font-bold transition cursor-pointer whitespace-nowrap"
+                                >
+                                  ✓ Xác nhận đã hoàn tiền
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })()}
                       </td>
                     </tr>
                   );

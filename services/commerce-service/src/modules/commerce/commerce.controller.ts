@@ -218,6 +218,57 @@ export const commerceController = {
     }
   },
 
+  async confirmOrderDelivery(req: Request, res: Response, next: NextFunction) {
+    try {
+      if (!req.user) {
+        throw new AppError(401, ErrorCode.AUTH_UNAUTHORIZED, 'Vui lòng đăng nhập.');
+      }
+      const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+      const updated = await commerceRepository.buyerConfirmOrderDelivery(id, req.user.sub);
+      sendSuccess(res, updated);
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  async requestOrderReturn(req: Request, res: Response, next: NextFunction) {
+    try {
+      if (!req.user) {
+        throw new AppError(401, ErrorCode.AUTH_UNAUTHORIZED, 'Vui lòng đăng nhập.');
+      }
+      const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+      const reason = String(req.body?.reason || '');
+      const updated = await commerceRepository.buyerRequestOrderReturn(id, req.user.sub, reason);
+      sendSuccess(res, updated);
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  async reviewOrderReturn(req: Request, res: Response, next: NextFunction) {
+    try {
+      if (!req.user) {
+        throw new AppError(401, ErrorCode.AUTH_UNAUTHORIZED, 'Vui lòng đăng nhập tài khoản Shop.');
+      }
+      const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+      const decision = String(req.body?.decision || '');
+      const updated = await commerceRepository.shopReviewOrderReturn(id, req.user.sub, decision);
+      sendSuccess(res, updated);
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  async adminRefundOrder(req: Request, res: Response, next: NextFunction) {
+    try {
+      const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+      const updated = await commerceRepository.adminCompleteOrderRefund(id);
+      sendSuccess(res, updated);
+    } catch (err) {
+      next(err);
+    }
+  },
+
   async markOrderPaid(req: Request, res: Response, next: NextFunction) {
     try {
       if (!req.user) {

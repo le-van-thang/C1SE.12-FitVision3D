@@ -22,6 +22,8 @@ interface OrderContextType {
     proof?: { shippingCarrier?: string; trackingCode?: string }
   ) => Promise<{ success: boolean; error?: string }>;
   confirmDelivery: (orderId: string) => Promise<{ success: boolean; error?: string }>;
+  requestReturn: (orderId: string, reason: string) => Promise<{ success: boolean; error?: string }>;
+  adminCompleteRefund: (orderId: string) => Promise<{ success: boolean; error?: string }>;
   cancelOrder: (orderId: string) => void;
   markPaymentCompleted: (orderId: string) => void;
   getUserOrders: (customerId?: string) => Order[];
@@ -180,17 +182,67 @@ export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const confirmDelivery = useCallback(
     async (orderId: string): Promise<{ success: boolean; error?: string }> => {
-      const res = await updateOrderStatus(orderId, 'completed');
-      if (res.success) {
+      const res = await commerceApi.confirmOrderDelivery(orderId);
+      if (res.success && res.data) {
+        setOrders((prev) => prev.map((o) => (o.id === orderId ? res.data! : o)));
         showGlobalToast({
           type: 'success',
           title: `Đã xác nhận nhận hàng #${orderId}`,
-          message: 'Cảm ơn bạn! Đơn hàng đã hoàn tất và tích điểm FitPoints.',
+          message: 'Đã ghi nhận xác nhận từ bạn. Sàn (Admin) sẽ duyệt hoàn tất đơn và giải ngân cho Shop.',
         });
+        return { success: true };
       }
-      return res;
+      const errMsg = res.error?.message || translate('orderCtxW3.invalidAction');
+      showGlobalToast({
+        type: 'error',
+        title: translate('orderCtxW3.updateStatusFailedTitle'),
+        message: errMsg,
+      });
+      return { success: false, error: errMsg };
     },
-    [updateOrderStatus]
+    []
+  );
+
+  const requestReturn = useCallback(
+    async (orderId: string, reason: string): Promise<{ success: boolean; error?: string }> => {
+      const res = await commerceApi.requestOrderReturn(orderId, reason);
+      if (res.success && res.data) {
+        setOrders((prev) => prev.map((o) => (o.id === orderId ? res.data! : o)));
+        showGlobalToast({
+          type: 'success',
+          title: `Đã gửi yêu cầu hoàn hàng #${orderId}`,
+          message: 'Chủ Shop sẽ xem xét yêu cầu hoàn hàng. Sau khi Shop đồng ý, Sàn sẽ hoàn tiền về STK của bạn.',
+        });
+        return { success: true };
+      }
+      const errMsg = res.error?.message || translate('orderCtxW3.invalidAction');
+      showGlobalToast({
+        type: 'error',
+        title: 'Không thể gửi yêu cầu hoàn hàng',
+        message: errMsg,
+      });
+      return { success: false, error: errMsg };
+    },
+    []
+  );
+
+  const adminCompleteRefund = useCallback(
+    async (orderId: string): Promise<{ success: boolean; error?: string }> => {
+      const res = await commerceApi.adminRefundOrder(orderId);
+      if (res.success && res.data) {
+        setOrders((prev) => prev.map((o) => (o.id === orderId ? res.data! : o)));
+        window.dispatchEvent(new Event('fv3d-membership-updated'));
+        return { success: true };
+      }
+      const errMsg = res.error?.message || translate('orderCtxW3.invalidAction');
+      showGlobalToast({
+        type: 'error',
+        title: 'Không thể xác nhận hoàn tiền',
+        message: errMsg,
+      });
+      return { success: false, error: errMsg };
+    },
+    []
   );
 
   const cancelOrder = useCallback((orderId: string) => {
@@ -274,6 +326,8 @@ export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         refreshOrders,
         updateOrderStatus,
         confirmDelivery,
+        requestReturn,
+        adminCompleteRefund,
         cancelOrder,
         markPaymentCompleted,
         getUserOrders,
@@ -295,6 +349,8 @@ export const useOrders = (): OrderContextType => {
       refreshOrders: async () => [],
       updateOrderStatus: async () => ({ success: false, error: 'OrderProvider missing' }),
       confirmDelivery: async () => ({ success: false, error: 'OrderProvider missing' }),
+      requestReturn: async () => ({ success: false, error: 'OrderProvider missing' }),
+      adminCompleteRefund: async () => ({ success: false, error: 'OrderProvider missing' }),
       cancelOrder: () => {},
       markPaymentCompleted: () => {},
       getUserOrders: () => [],

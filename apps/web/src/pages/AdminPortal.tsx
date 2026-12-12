@@ -83,7 +83,7 @@ export const AdminPortal: React.FC = () => {
   const navigate = useNavigate();
   const { t, locale } = useI18n();
   const { currentUser, isAuthenticated, userRole, signOut, openSignIn } = useAuth();
-  const { orders, updateOrderStatus } = useOrders();
+  const { orders, updateOrderStatus, adminCompleteRefund } = useOrders();
 
   // Navigation tabs & Responsive Sidebar Drawer
   const [mainTab, setMainTab] = useState<AdminMainTab>('OVERVIEW');
@@ -995,7 +995,24 @@ export const AdminPortal: React.FC = () => {
           {mainTab === 'ORDERS' && (
             <AdminOrdersSection
               orders={orders}
-              onUpdateStatus={updateOrderStatus}
+              onUpdateStatus={async (id, st) => {
+                const res = await updateOrderStatus(id, st);
+                if (res.success) {
+                  void commerceApi.getAdminPayouts().then((p) => {
+                    if (p.success && p.data) setPayoutOverview(p.data);
+                  });
+                }
+                return res;
+              }}
+              onAdminRefund={async (id) => {
+                const res = await adminCompleteRefund(id);
+                if (res.success) {
+                  void commerceApi.getAdminPayouts().then((p) => {
+                    if (p.success && p.data) setPayoutOverview(p.data);
+                  });
+                }
+                return res;
+              }}
               onToast={showToast}
             />
           )}

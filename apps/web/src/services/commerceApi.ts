@@ -388,6 +388,32 @@ export const commerceApi = {
     });
   },
 
+  confirmOrderDelivery(orderId: string) {
+    return commerceRequest<Order>(`/orders/${encodeURIComponent(orderId)}/confirm-delivery`, {
+      method: 'POST',
+    });
+  },
+
+  requestOrderReturn(orderId: string, reason: string) {
+    return commerceRequest<Order>(`/orders/${encodeURIComponent(orderId)}/request-return`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    });
+  },
+
+  reviewOrderReturn(orderId: string, decision: 'APPROVE' | 'REJECT') {
+    return commerceRequest<Order>(`/orders/${encodeURIComponent(orderId)}/review-return`, {
+      method: 'POST',
+      body: JSON.stringify({ decision }),
+    });
+  },
+
+  adminRefundOrder(orderId: string) {
+    return commerceRequest<Order>(`/orders/${encodeURIComponent(orderId)}/admin-refund`, {
+      method: 'POST',
+    });
+  },
+
   markOrderPaid(orderId: string) {
     return commerceRequest<Order>(`/orders/${encodeURIComponent(orderId)}/pay`, {
       method: 'PATCH',

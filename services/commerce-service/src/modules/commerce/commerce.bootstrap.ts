@@ -509,6 +509,10 @@ export async function ensureCommerceTablesAndSeed(): Promise<void> {
         ALTER TABLE orders ADD COLUMN IF NOT EXISTS tracking_code VARCHAR(100) NULL;
         ALTER TABLE orders ADD COLUMN IF NOT EXISTS shipped_at TIMESTAMPTZ NULL;
         ALTER TABLE orders ADD COLUMN IF NOT EXISTS buyer_confirmed_at TIMESTAMPTZ NULL;
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS return_status VARCHAR(25) NOT NULL DEFAULT 'NONE';
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS return_reason TEXT NULL;
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS return_requested_at TIMESTAMPTZ NULL;
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS return_resolved_at TIMESTAMPTZ NULL;
         CREATE INDEX IF NOT EXISTS idx_orders_shop_id ON orders (shop_id);
         CREATE INDEX IF NOT EXISTS idx_orders_payment_group_id ON orders (payment_group_id);
         CREATE INDEX IF NOT EXISTS idx_orders_paypal_order_id ON orders (paypal_order_id);

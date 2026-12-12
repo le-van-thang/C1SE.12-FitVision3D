@@ -92,41 +92,56 @@ Ngày: 12/12/2026
     hiển thị nhãn "Riêng: <Shop>" / "Toàn sàn", ngày hết hạn và tự ẩn voucher hết hạn.
 - Unit test: tests/unit/shop-vouchers-approval.test.mjs (8 test cases).
 
-5. CHUẨN HÓA LUỒNG TRẠNG THÁI ĐƠN HÀNG 3 VAI TRÒ CHUẨN ESCROW
+5. CHUẨN HÓA LUỒNG TRẠNG THÁI ĐƠN HÀNG 3 VAI TRÒ CHUẨN ESCROW & HOÀN HÀNG/HOÀN TIỀN
 --------------------------------------------------------------------------------
 - Vấn đề trước đây:
   + Shop có thể tự bấm "Hoàn thành" (completed) để mở khóa tiền ký quỹ mà không cần
     minh chứng gửi hàng hay xác nhận từ Khách.
   + Admin hiện dropdown 5 trạng thái mở toang (kể cả đơn đã Hoàn thành / Đã hủy),
-    bắn toast xanh giả khi Backend từ chối, và hiện nút "STK hoàn tiền" tràn lan.
+    có thể tùy ý bấm "Xác nhận hoàn thành" khi Khách chưa nhận hàng hoặc tùy ý hủy
+    đơn bình thường, bắn toast xanh giả khi Backend từ chối, và hiện nút "STK hoàn
+    tiền" tràn lan.
 - Đã sửa đồng bộ:
   + Database: Migration database/migrations/20261212_order_escrow_delivery_proof.sql
     (đồng bộ với commerce.bootstrap.ts & infra/docker-compose.yml): thêm
-    shipping_carrier, tracking_code, shipped_at, buyer_confirmed_at.
+    shipping_carrier, tracking_code, shipped_at, buyer_confirmed_at, return_status,
+    return_reason, return_requested_at, return_resolved_at.
   + Backend: Helper services/commerce-service/src/modules/commerce/orderLifecycle.helpers.ts
+    + 4 endpoint mới trong commerce.routes.ts / commerce.controller.ts / order.repository.ts:
     - SHOP_OWNER: xác nhận đơn (pending->confirmed), gửi hàng (confirmed->shipping,
-      bắt buộc nhập Mã vận đơn >= 3 ký tự), hủy trước khi giao. CHẶN tự hoàn thành (403).
-    - USER: hủy đơn (pending/confirmed) và bấm "Đã nhận được hàng" (shipping->completed).
-    - ADMIN: chỉ xác nhận hoàn thành (shipping->completed) sau khi xác thực vận đơn
-      từ Shop hoặc hủy xử lý tranh chấp (cancelled); CHẶN thao tác các bước vận hành
-      của Shop (pending->confirmed, confirmed->shipping trả 403).
+      bắt buộc nhập Mã vận đơn >= 3 ký tự), hủy trước khi giao, duyệt yêu cầu hoàn
+      hàng từ Khách (POST /orders/:id/review-return: APPROVE / REJECT). CHẶN tự
+      hoàn thành (403).
+    - USER: chỉ hủy đơn khi Shop chưa xác nhận (pending); khi đơn đang giao
+      (shipping) có thể bấm "✓ Đã nhận được hàng" (POST /orders/:id/confirm-delivery,
+      ghi buyer_confirmed_at — KHÔNG tự set completed) hoặc gửi "Yêu cầu hoàn hàng"
+      (POST /orders/:id/request-return, ghi return_status = REQUESTED).
+    - ADMIN: chỉ được bấm "✓ Xác nhận hoàn thành" (shipping->completed) khi có ĐỦ
+      2 BẰNG CHỨNG (Shop có tracking_code + Khách đã xác nhận nhận hàng
+      buyer_confirmed_at) và không có yêu cầu hoàn hàng đang mở; CHẶN thao tác
+      bước vận hành của Shop và CHẶN hủy đơn tùy tiện (403). Chỉ thực hiện hoàn
+      tiền qua STK khách (POST /orders/:id/admin-refund) khi đơn đã hủy (đã thanh
+      toán) hoặc Shop đã đồng ý hoàn hàng (return_status = SHOP_APPROVED).
     - Trạng thái cuối (completed / cancelled) khóa cứng cho cả 3 role.
   + Frontend:
-    - CustomerProfileModal.tsx + OrderContext.tsx: hiển thị Mã vận đơn & nút inline
-      2 bước "✓ Đã nhận được hàng" khi đơn đang giao.
+    - CustomerProfileModal.tsx + OrderContext.tsx: hủy đơn chỉ hiện ở pending;
+      đơn đang giao hiện Mã vận đơn + nút inline 2 bước "✓ Đã nhận được hàng" +
+      form inline "Yêu cầu hoàn hàng" và badge trạng thái xác nhận/hoàn hàng.
     - ShopPortal.tsx: bắt nhập ĐVVC + Mã vận đơn khi chuyển Đang giao, ẩn nút tự
-      Hoàn thành, chỉ hiện "STK hoàn tiền" cho đơn hủy/hoàn tiền.
-    - AdminOperationsTabs.tsx: bỏ dropdown cũ, hiện nút "✓ Xác nhận hoàn thành" trên
-      đơn đang giao, nhãn "Chờ Shop xử lý" trên đơn chờ/xác nhận, chờ Backend trả về
-      rồi mới hiện toast thật, chỉ hiện "STK hoàn tiền" cho đơn hủy/hoàn tiền.
+      Hoàn thành, hiện thẻ duyệt/từ chối yêu cầu hoàn hàng khi return_status = REQUESTED.
+    - AdminOperationsTabs.tsx + AdminPortal.tsx: bỏ dropdown cũ & bỏ nút hủy đơn
+      tùy tiện; nút "✓ Xác nhận hoàn thành" bị disable kèm checklist 2 bằng chứng
+      cho đến khi đủ cả vận đơn Shop và xác nhận nhận hàng của Khách; chỉ hiện
+      "STK hoàn tiền" + "✓ Xác nhận đã hoàn tiền" khi đơn hủy (đã thanh toán) hoặc
+      Shop đã đồng ý hoàn hàng (SHOP_APPROVED).
 - Unit test: tests/unit/order-escrow-lifecycle.test.mjs (6 test cases) + cập nhật
-  tests/unit/sepay-and-cancel-order.test.mjs.
+  tests/unit/sepay-and-cancel-order.test.mjs & tests/unit/wave1-ux-and-p0-fixes.test.mjs.
 
 ================================================================================
 KIỂM CHỨNG TỔNG THỂ
 --------------------------------------------------------------------------------
-- Unit tests (node --test tests/unit/*.test.mjs): 125/125 PASS (0 fail, 18 suites).
+- Unit tests (node --test tests/unit/*.test.mjs): 130/130 PASS (0 fail, 19 suites).
 - TypeScript & Vite build: service-kit, commerce-service, auth-service, apps/web PASS.
 - Docker rebuild & live API verification: PASS.
-- Xung đột với origin/develop (9b4d08e): 0 xung đột (tách nhánh trực tiếp từ HEAD develop).
+- Xung đột với origin/develop (9b4d08e): 0 xung đột (git merge-tree --write-tree exit 0).
 ================================================================================

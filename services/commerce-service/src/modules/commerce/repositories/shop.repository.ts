@@ -513,6 +513,8 @@ export const shopRepository = {
                 exchange_rate_vnd, paid_amount_usd::float, paypal_fee_usd::float,
                 platform_fee_rate::float, completed_at, payout_status,
                 shipping_carrier, tracking_code, shipped_at, buyer_confirmed_at,
+                COALESCE(return_status, 'NONE') AS return_status,
+                return_reason, return_requested_at, return_resolved_at,
                 estimated_delivery, created_at, updated_at
          FROM orders
          WHERE shop_id = $1

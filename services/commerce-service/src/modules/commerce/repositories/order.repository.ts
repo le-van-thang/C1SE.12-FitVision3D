@@ -13,7 +13,13 @@ import {
   assertVoucherApprovedAndActive,
   resolveVoucherTargetGroupIndex,
 } from '../voucher.helpers.js';
-import { assertEscrowOrderTransition } from '../orderLifecycle.helpers.js';
+import {
+  assertAdminCanCompleteRefund,
+  assertBuyerCanConfirmDelivery,
+  assertBuyerCanRequestReturn,
+  assertEscrowOrderTransition,
+  assertShopCanReviewReturn,
+} from '../orderLifecycle.helpers.js';
 import {
   MembershipTierId,
   OFFER_COST_MAP,
@@ -34,6 +40,8 @@ export const orderRepository = {
                 exchange_rate_vnd, paid_amount_usd::float, paypal_fee_usd::float,
                 platform_fee_rate::float, completed_at, payout_status,
                 shipping_carrier, tracking_code, shipped_at, buyer_confirmed_at,
+                COALESCE(return_status, 'NONE') AS return_status,
+                return_reason, return_requested_at, return_resolved_at,
                 estimated_delivery, created_at, updated_at`;
 
     if (actor.role === 'ADMIN') {
@@ -646,6 +654,8 @@ export const orderRepository = {
         paymentStatus: existing.payment_status,
         trackingCode: proof?.trackingCode,
         existingTrackingCode: existing.tracking_code,
+        buyerConfirmedAt: existing.buyer_confirmed_at,
+        returnStatus: existing.return_status,
       });
 
       const needsPayPalRefund =
@@ -796,6 +806,148 @@ export const orderRepository = {
         await membershipRepository.syncMembershipSpend(updated.customer_id);
       }
       return updated || null;
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  },
+
+  async buyerConfirmOrderDelivery(orderId: string, userId: string) {
+    await ensureCommerceTablesAndSeed();
+    const rows = await query<any>('SELECT * FROM orders WHERE id = $1 LIMIT 1', [orderId]);
+    const existing = rows[0];
+    if (!existing) {
+      throw new AppError(404, ErrorCode.RESOURCE_NOT_FOUND, 'Không tìm thấy đơn hàng.');
+    }
+    if (existing.customer_id !== userId) {
+      throw new AppError(403, ErrorCode.FORBIDDEN_INSUFFICIENT_PERMISSIONS, 'Bạn không có quyền xác nhận đơn hàng này.');
+    }
+    assertBuyerCanConfirmDelivery(existing);
+    const upd = await query<any>(
+      `UPDATE orders
+       SET buyer_confirmed_at = COALESCE(buyer_confirmed_at, NOW()),
+           updated_at = NOW()
+       WHERE id = $1
+       RETURNING *`,
+      [orderId]
+    );
+    return upd[0];
+  },
+
+  async buyerRequestOrderReturn(orderId: string, userId: string, reason: string) {
+    await ensureCommerceTablesAndSeed();
+    const rows = await query<any>('SELECT * FROM orders WHERE id = $1 LIMIT 1', [orderId]);
+    const existing = rows[0];
+    if (!existing) {
+      throw new AppError(404, ErrorCode.RESOURCE_NOT_FOUND, 'Không tìm thấy đơn hàng.');
+    }
+    if (existing.customer_id !== userId) {
+      throw new AppError(403, ErrorCode.FORBIDDEN_INSUFFICIENT_PERMISSIONS, 'Bạn không có quyền thao tác đơn hàng này.');
+    }
+    assertBuyerCanRequestReturn(existing, reason);
+    const upd = await query<any>(
+      `UPDATE orders
+       SET return_status = 'REQUESTED',
+           return_reason = $2,
+           return_requested_at = NOW(),
+           return_resolved_at = NULL,
+           updated_at = NOW()
+       WHERE id = $1
+       RETURNING *`,
+      [orderId, String(reason).trim().slice(0, 600)]
+    );
+    return upd[0];
+  },
+
+  async shopReviewOrderReturn(orderId: string, shopOwnerId: string, decision: string) {
+    await ensureCommerceTablesAndSeed();
+    const rows = await query<any>('SELECT * FROM orders WHERE id = $1 LIMIT 1', [orderId]);
+    const existing = rows[0];
+    if (!existing) {
+      throw new AppError(404, ErrorCode.RESOURCE_NOT_FOUND, 'Không tìm thấy đơn hàng.');
+    }
+    const shopRows = await query<{ id: string; shop_name: string }>(
+      'SELECT id, shop_name FROM shops WHERE owner_id = $1::uuid LIMIT 1',
+      [shopOwnerId]
+    );
+    const shop = shopRows[0];
+    const ownsOrder =
+      shop &&
+      (existing.shop_id === shop.id ||
+        String(existing.store_name || '').toLowerCase() === shop.shop_name.toLowerCase());
+    if (!ownsOrder) {
+      throw new AppError(403, ErrorCode.FORBIDDEN_INSUFFICIENT_PERMISSIONS, 'Bạn không có quyền duyệt hoàn hàng cho đơn của gian hàng khác.');
+    }
+    const normalized = assertShopCanReviewReturn(existing, decision);
+    const nextReturnStatus = normalized === 'APPROVE' ? 'SHOP_APPROVED' : 'SHOP_REJECTED';
+    const upd = await query<any>(
+      `UPDATE orders
+       SET return_status = $2::varchar,
+           return_resolved_at = NOW(),
+           updated_at = NOW()
+       WHERE id = $1
+       RETURNING *`,
+      [orderId, nextReturnStatus]
+    );
+    return upd[0];
+  },
+
+  async adminCompleteOrderRefund(orderId: string) {
+    await ensureCommerceTablesAndSeed();
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const res = await client.query<any>('SELECT * FROM orders WHERE id = $1 FOR UPDATE', [orderId]);
+      const existing = res.rows[0];
+      if (!existing) {
+        throw new AppError(404, ErrorCode.RESOURCE_NOT_FOUND, 'Không tìm thấy đơn hàng.');
+      }
+      assertAdminCanCompleteRefund(existing);
+
+      if (existing.status !== 'cancelled' && Array.isArray(existing.items)) {
+        for (const item of existing.items) {
+          const productId = item?.product_id || item?.product?.id;
+          const qty = Math.max(1, Math.floor(Number(item?.quantity) || 1));
+          if (!productId) continue;
+          const prodRes = await client.query<{ id: string; variants: any[] }>(
+            'SELECT id, variants FROM products WHERE id = $1 FOR UPDATE',
+            [productId]
+          );
+          const dbProd = prodRes.rows[0];
+          if (!dbProd || !Array.isArray(dbProd.variants)) continue;
+          const variants = [...dbProd.variants];
+          const { index: vIdx } = matchVariantIndex(variants, item);
+          if (vIdx >= 0) {
+            variants[vIdx] = { ...variants[vIdx], stock: Number(variants[vIdx].stock ?? 0) + qty };
+            await client.query('UPDATE products SET variants = $2::jsonb, updated_at = NOW() WHERE id = $1', [
+              dbProd.id,
+              JSON.stringify(variants),
+            ]);
+          }
+        }
+      }
+
+      const upd = await client.query<any>(
+        `UPDATE orders
+         SET status = 'cancelled',
+             payment_status = 'refunded',
+             payout_status = 'EXCLUDED',
+             return_status = CASE WHEN COALESCE(return_status, 'NONE') = 'SHOP_APPROVED' THEN 'REFUNDED' ELSE COALESCE(return_status, 'NONE') END,
+             return_resolved_at = COALESCE(return_resolved_at, NOW()),
+             updated_at = NOW()
+         WHERE id = $1
+         RETURNING *`,
+        [orderId]
+      );
+      await client.query('COMMIT');
+      const updated = upd.rows[0];
+      if (updated?.customer_id) {
+        await membershipRepository.reconcileCancelledOrderPoints(updated);
+        await membershipRepository.syncMembershipSpend(updated.customer_id);
+      }
+      return updated;
     } catch (err) {
       await client.query('ROLLBACK');
       throw err;

@@ -54,9 +54,9 @@ test('TC-W1-02: Cart is scoped per authenticated user, enforces variant stock, t
   assert.match(drawerSrc, /disabled=\{isOutOfStock\}/);
   assert.match(drawerSrc, /hasBodyProfile \?/);
 
-  // ProfileModal guards unmeasured measurements tab & allows cancel on confirmed orders without window.confirm
+  // ProfileModal guards unmeasured measurements tab & allows cancel on pending orders (before shop confirms) without window.confirm
   assert.match(profileSrc, /!hasBodyProfile/);
-  assert.match(profileSrc, /order\.status === 'pending' \|\| order\.status === 'confirmed'/);
+  assert.match(profileSrc, /order\.status === 'pending'/);
   assert.doesNotMatch(profileSrc, /confirm\(/);
 });
 
