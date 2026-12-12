@@ -1148,7 +1148,10 @@ export const settingsCatalogRepository = {
     const purchased = await query<{ cnt: string }>(
       `SELECT COUNT(*)::text AS cnt
        FROM orders
-       WHERE customer_id = $1 AND status <> 'cancelled' AND (status = 'completed' OR payment_status = 'paid')
+       WHERE customer_id = $1
+         AND status <> 'cancelled'
+         AND (status = 'completed' OR buyer_confirmed_at IS NOT NULL)
+         AND COALESCE(return_status, 'NONE') NOT IN ('REQUESTED', 'SHOP_APPROVED', 'REFUNDED')
          AND EXISTS (
            SELECT 1 FROM jsonb_array_elements(items) AS el
            WHERE el->'product'->>'id' = $2
@@ -1160,7 +1163,7 @@ export const settingsCatalogRepository = {
       throw new AppError(
         403,
         ErrorCode.FORBIDDEN_INSUFFICIENT_PERMISSIONS,
-        'Bạn cần mua và thanh toán hoặc hoàn tất đơn hàng chứa sản phẩm này trước khi gửi đánh giá.'
+        'Chỉ khách hàng đã mua và xác nhận nhận sản phẩm này mới có thể gửi đánh giá & bình luận.'
       );
     }
 

@@ -387,4 +387,19 @@ describe('Strict 3-Party Escrow Order Lifecycle, Dual-Proof Completion & Return/
     assert.match(viJson, /XS \/ S \/ M \/ L \/ XL \/ XXL/);
     assert.match(enJson, /XS \/ S \/ M \/ L \/ XL \/ XXL/);
   });
+
+  it('TC-REVIEW-01: restricts product reviews to buyers who confirmed delivery (BE + FE) and makes size guide interactive without fake AI star', () => {
+    const catalogRepoSrc = read('services/commerce-service/src/modules/commerce/repositories/settingsCatalog.repository.ts');
+    const fitDrawerSrc = read('apps/web/src/features/ecommerce/FitAnalysisDrawer.tsx');
+
+    // Backend requires completed OR buyer_confirmed_at IS NOT NULL and excludes returned orders
+    assert.match(catalogRepoSrc, /\(status = 'completed' OR buyer_confirmed_at IS NOT NULL\)/);
+    assert.match(catalogRepoSrc, /COALESCE\(return_status, 'NONE'\) NOT IN \('REQUESTED', 'SHOP_APPROVED', 'REFUNDED'\)/);
+
+    // Frontend hides fake AI star when !hasBodyProfile, allows clicking rows to select size, and gates review form
+    assert.match(fitDrawerSrc, /const isRec = hasBodyProfile && sv\.size_label === fitResult\.recommended_size;/);
+    assert.match(fitDrawerSrc, /onClick=\{\(\) => onSelectSize\(sv\)\}/);
+    assert.match(fitDrawerSrc, /const hasVerifiedDelivery = userOrders\.some/);
+    assert.match(fitDrawerSrc, /if \(!hasVerifiedDelivery\)/);
+  });
 });

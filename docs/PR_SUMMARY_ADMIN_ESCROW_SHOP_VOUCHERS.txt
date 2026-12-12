@@ -140,7 +140,7 @@ Ngày: 12/12/2026
 ================================================================================
 KIỂM CHỨNG TỔNG THỂ
 --------------------------------------------------------------------------------
-- Unit tests (node --test tests/unit/*.test.mjs): 132/132 PASS (0 fail, 19 suites).
+- Unit tests (node --test tests/unit/*.test.mjs): 134/134 PASS (0 fail, 19 suites).
 - TypeScript & Vite build: service-kit, commerce-service, auth-service, apps/web PASS.
 - Docker rebuild & live API verification: PASS.
 - Xung đột với origin/develop (9b4d08e): 0 xung đột (git merge-tree --write-tree exit 0).
