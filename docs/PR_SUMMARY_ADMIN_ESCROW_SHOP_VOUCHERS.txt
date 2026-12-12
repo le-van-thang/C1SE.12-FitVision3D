@@ -1,0 +1,147 @@
+================================================================================
+FITVISION 3D - TỔNG HỢP CÁC LỖI ĐÃ SỬA & TÍNH NĂNG ĐỒNG BỘ TOÀN HỆ THỐNG
+Nhánh: fix/admin-rbac-payouts-shop-vouchers-escrow -> develop (base: 9b4d08e)
+Ngày: 12/12/2026
+================================================================================
+
+1. BẢO MẬT PHÂN QUYỀN ADMIN (CHỐNG TỰ KHÓA & KHÓA LẪN NHAU)
+--------------------------------------------------------------------------------
+- Vấn đề trước đây:
+  + Code chỉ hardcode bảo vệ duy nhất email levanthang0166@gmail.com.
+  + Các tài khoản ADMIN khác (như admin@fitvision3d.com) có thể tự khóa chính mình
+    và các tài khoản ADMIN có thể khóa / hạ quyền lẫn nhau, hoặc hạ quyền ADMIN
+    qua chức năng provisionShopForUser (PROMOTE_CURRENT).
+- Đã sửa đồng bộ:
+  + Backend: Tạo rule tập trung tại services/commerce-service/src/modules/admin/admin.rbac.ts
+    (chặn tự khóa/tự đổi quyền target.id === actorAdminId, chặn thao tác lên mọi
+    tài khoản ADMIN ngang cấp, bảo vệ case-insensitive cả levanthang0166@gmail.com
+    và admin@fitvision3d.com, chặn PROMOTE_CURRENT trên ADMIN).
+  + Tích hợp vào admin.service.ts và admin.repository.ts.
+  + Frontend: Cập nhật AdminPortal.tsx, vi.json, en.json ẩn nút khóa/đổi quyền
+    và hiển thị nhãn [Bảo vệ Quản trị viên] cho mọi dòng ADMIN & tài khoản đang đăng nhập.
+- Unit test: tests/unit/admin-rbac-protection.test.mjs (7 test cases).
+
+2. SỬA LỖI POPUP "STK HOÀN TIỀN" HIỆN NHẦM "ĐÃ LIÊN KẾT" RỖNG + KPI ADMIN
+--------------------------------------------------------------------------------
+- Vấn đề trước đây:
+  + packages/service-kit/src/http.ts dùng `json?.data ?? json`. Khi auth-service
+    trả về `{ success: true, data: null }` (khách chưa liên kết ngân hàng), toán
+    tử `??` trả nguyên envelope object thay vì `null`, khiến OrderRefundBankModal
+    hiển thị nhầm thẻ xanh "Đã liên kết" nhưng bỏ trống số tài khoản / chủ TK.
+  + Thẻ KPI "Sản phẩm & Khuyến mãi (2/2 SP - 9 mã giảm giá)" trên Admin Overview
+    bấm vào chỉ trỏ sang tab CMS mà không vào được tab CATALOG để xem sản phẩm.
+- Đã sửa đồng bộ:
+  + Backend/Shared: Thêm unwrapInternalEnvelope() trong packages/service-kit/src/http.ts
+    kiểm tra `'data' in json` để bảo toàn đúng giá trị null/false/0/"".
+  + Frontend: OrderRefundBankModal.tsx kiểm tra chặt `accountNumber.trim().length > 0`.
+  + Frontend: AdminOperationsTabs.tsx tách 2 nút bấm trực tiếp trên thẻ KPI:
+    bấm `2/2 SP ->` sang tab CATALOG (Sản Phẩm & Giá), bấm `9 mã giảm giá ->` sang CMS.
+- Unit test: tests/unit/admin-overview-and-refund-bank.test.mjs (4 test cases).
+
+3. MINH BẠCH GIẢI NGÂN PAYPAL ESCROW, TỶ GIÁ LIVE & SỬA LỖI SQL 42P08
+--------------------------------------------------------------------------------
+- Vấn đề trước đây:
+  + Bấm "Giải Ngân Tất Cả" bị lỗi 500 PostgreSQL (42P08: inconsistent types
+    deduced for parameter $1 - uuid versus character varying) do câu INSERT INTO
+    shop_payouts tái sử dụng $1 cho cả cột id (uuid) và sender_item_id (varchar).
+  + Lưu tỷ giá USD/VND mới trong Admin Settings (platform_settings) không đồng bộ
+    sang tab Giải Ngân PayPal / Bootstrap vì paypalService.getPublicConfig() chỉ
+    đọc biến môi trường tĩnh env.PAYPAL_VND_RATE (25400).
+  + Bảng giải ngân Admin thiếu cột/dòng Phí cổng PayPal và thiếu công thức giải thích,
+    còn trang Tổng quan Shop (/shop -> OVERVIEW) chỉ hiện doanh thu gộp (Gross),
+    chưa hiện số tiền thực nhận (Net).
+- Đã sửa đồng bộ:
+  + Sửa SQL INSERT INTO shop_payouts (payout.repository.ts) tách riêng $1::uuid
+    và $13::varchar (đã rà soát toàn bộ query tái sử dụng $N trên tất cả service).
+  + Cập nhật paypalService.getPublicConfig(overrides) nhận cấu hình động từ
+    platform_settings và áp dụng thống nhất cho getAdminPayoutOverview, getBootstrap,
+    getPayPalConfig; AdminPortal.tsx tự đồng bộ lại payoutOverview ngay khi Lưu Settings.
+  + Thêm API GET /api/v1/commerce/admin/exchange-rate/live (open.er-api.com kèm biên
+    an toàn 15.000-40.000đ & fallback) + nút "Tỷ giá live" trong AdminSettingsTab.tsx.
+  + Thêm công thức tính tiền thực nhận (Net = Gross - Phí sàn - Phí PayPal) ở cả
+    AdminPortal.tsx & ShopPortal.tsx, hiển thị Phí PayPal trong đối soát Admin, và
+    thêm dòng "Thực nhận (Net) ->" ngay trên thẻ KPI Tổng quan của ShopPortal.tsx.
+- Unit test: tests/unit/payout-transparency-and-fx-sync.test.mjs (7 test cases).
+
+4. TÍNH NĂNG VOUCHER GIAN HÀNG (SHOP TẠO -> ADMIN DUYỆT -> CHỈ ÁP DỤNG ĐÚNG SHOP)
+   & TÁI SỬ DỤNG LOGIC VOUCHER DÙNG CHUNG (DRY)
+--------------------------------------------------------------------------------
+- Database:
+  + Migration: database/migrations/20261212_shop_vouchers_approval.sql
+    (đồng bộ với commerce.bootstrap.ts & infra/docker-compose.yml): thêm shop_id,
+    shop_name, approval_status (PENDING/APPROVED/REJECTED), rejection_reason,
+    reviewed_by, reviewed_at.
+- Backend:
+  + Helper dùng chung: services/commerce-service/src/modules/commerce/voucher.helpers.ts
+    (assertVoucherApprovedAndActive, computeScopedVoucherSubtotal, resolveVoucherTargetGroupIndex).
+  + Shop API (/shop/vouchers): tạo voucher luôn ở trạng thái PENDING & active=false;
+    chặn IDOR chéo shop (shop_id = $2::uuid); chỉ bật/tắt sau khi Admin duyệt.
+  + Admin API (/admin/vouchers/:code/approve & /reject): duyệt hoặc từ chối kèm lý do.
+  + Checkout & Validate (/vouchers/validate, createPayPalCheckoutGroup, insertValidatedSubOrder):
+    chặn voucher PENDING/REJECTED; với voucher của Shop, chỉ áp dụng và tính giảm
+    trên đúng sản phẩm/sub-order thuộc Shop phát hành (kể cả khi giỏ mua nhiều Shop).
+- Frontend (DRY - dùng chung 1 nguồn):
+  + Tách module dùng chung apps/web/src/utils/voucherDisplay.ts và component
+    apps/web/src/components/commerce/VoucherMetaSummary.tsx dùng cho cả Admin, Shop,
+    và Trang chủ (hiển thị đầy đủ ngày giờ hết hạn, badge Còn hạn / Hết hạn / Hết lượt,
+    và ẩn nút Bật/Tắt + Hiện trang chủ với các voucher đã kết thúc).
+  + Thêm tab "Voucher Gian Hàng" (ShopVouchersTab.tsx) trong ShopPortal.tsx.
+  + Bổ sung nút Duyệt mã / Từ chối / Duyệt lại trong AdminOperationsTabs.tsx + badge
+    số voucher chờ duyệt trên menu trái AdminPortal.tsx.
+  + CheckoutModal.tsx gửi kèm danh sách items khi validateVoucher; FashionStoreHome.tsx
+    hiển thị nhãn "Riêng: <Shop>" / "Toàn sàn", ngày hết hạn và tự ẩn voucher hết hạn.
+- Unit test: tests/unit/shop-vouchers-approval.test.mjs (8 test cases).
+
+5. CHUẨN HÓA LUỒNG TRẠNG THÁI ĐƠN HÀNG 3 VAI TRÒ CHUẨN ESCROW & HOÀN HÀNG/HOÀN TIỀN
+--------------------------------------------------------------------------------
+- Vấn đề trước đây:
+  + Shop có thể tự bấm "Hoàn thành" (completed) để mở khóa tiền ký quỹ mà không cần
+    minh chứng gửi hàng hay xác nhận từ Khách.
+  + Admin hiện dropdown 5 trạng thái mở toang (kể cả đơn đã Hoàn thành / Đã hủy),
+    có thể tùy ý bấm "Xác nhận hoàn thành" khi Khách chưa nhận hàng hoặc tùy ý hủy
+    đơn bình thường, bắn toast xanh giả khi Backend từ chối, và hiện nút "STK hoàn
+    tiền" tràn lan.
+- Đã sửa đồng bộ:
+  + Database: Migration database/migrations/20261212_order_escrow_delivery_proof.sql
+    (đồng bộ với commerce.bootstrap.ts & infra/docker-compose.yml): thêm
+    shipping_carrier, tracking_code, shipped_at, buyer_confirmed_at, return_status,
+    return_reason, return_requested_at, return_resolved_at.
+  + Backend: Helper services/commerce-service/src/modules/commerce/orderLifecycle.helpers.ts
+    + 4 endpoint mới trong commerce.routes.ts / commerce.controller.ts / order.repository.ts:
+    - SHOP_OWNER: xác nhận đơn (pending->confirmed), gửi hàng (confirmed->shipping,
+      bắt buộc nhập Mã vận đơn >= 3 ký tự), hủy trước khi giao, duyệt yêu cầu hoàn
+      hàng từ Khách (POST /orders/:id/review-return: APPROVE / REJECT). CHẶN tự
+      hoàn thành (403).
+    - USER: chỉ hủy đơn khi Shop chưa xác nhận (pending); khi đơn đang giao
+      (shipping) có thể bấm "✓ Đã nhận được hàng" (POST /orders/:id/confirm-delivery,
+      ghi buyer_confirmed_at — KHÔNG tự set completed) hoặc gửi "Yêu cầu hoàn hàng"
+      (POST /orders/:id/request-return, ghi return_status = REQUESTED).
+    - ADMIN: chỉ được bấm "✓ Xác nhận hoàn thành" (shipping->completed) khi có ĐỦ
+      2 BẰNG CHỨNG (Shop có tracking_code + Khách đã xác nhận nhận hàng
+      buyer_confirmed_at) và không có yêu cầu hoàn hàng đang mở; CHẶN thao tác
+      bước vận hành của Shop và CHẶN hủy đơn tùy tiện (403). Chỉ thực hiện hoàn
+      tiền qua STK khách (POST /orders/:id/admin-refund) khi đơn đã hủy (đã thanh
+      toán) hoặc Shop đã đồng ý hoàn hàng (return_status = SHOP_APPROVED).
+    - Trạng thái cuối (completed / cancelled) khóa cứng cho cả 3 role.
+  + Frontend:
+    - CustomerProfileModal.tsx + OrderContext.tsx: hủy đơn chỉ hiện ở pending;
+      đơn đang giao hiện Mã vận đơn + nút inline 2 bước "✓ Đã nhận được hàng" +
+      form inline "Yêu cầu hoàn hàng" và badge trạng thái xác nhận/hoàn hàng.
+    - ShopPortal.tsx: bắt nhập ĐVVC + Mã vận đơn khi chuyển Đang giao, ẩn nút tự
+      Hoàn thành, hiện thẻ duyệt/từ chối yêu cầu hoàn hàng khi return_status = REQUESTED.
+    - AdminOperationsTabs.tsx + AdminPortal.tsx: bỏ dropdown cũ & bỏ nút hủy đơn
+      tùy tiện; nút "✓ Xác nhận hoàn thành" bị disable kèm checklist 2 bằng chứng
+      cho đến khi đủ cả vận đơn Shop và xác nhận nhận hàng của Khách; chỉ hiện
+      "STK hoàn tiền" + "✓ Xác nhận đã hoàn tiền" khi đơn hủy (đã thanh toán) hoặc
+      Shop đã đồng ý hoàn hàng (SHOP_APPROVED).
+- Unit test: tests/unit/order-escrow-lifecycle.test.mjs (6 test cases) + cập nhật
+  tests/unit/sepay-and-cancel-order.test.mjs & tests/unit/wave1-ux-and-p0-fixes.test.mjs.
+
+================================================================================
+KIỂM CHỨNG TỔNG THỂ
+--------------------------------------------------------------------------------
+- Unit tests (node --test tests/unit/*.test.mjs): 134/134 PASS (0 fail, 19 suites).
+- TypeScript & Vite build: service-kit, commerce-service, auth-service, apps/web PASS.
+- Docker rebuild & live API verification: PASS.
+- Xung đột với origin/develop (9b4d08e): 0 xung đột (git merge-tree --write-tree exit 0).
+================================================================================

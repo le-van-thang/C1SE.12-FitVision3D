@@ -16,6 +16,10 @@ export interface PlatformVoucher {
   maxDiscountAmount?: number | null;
   usageLimit?: number | null;
   usedCount?: number;
+  shopId?: string | null;
+  shopName?: string | null;
+  approvalStatus?: 'PENDING' | 'APPROVED' | 'REJECTED';
+  rejectionReason?: string | null;
 }
 
 export interface PlatformConfig {
@@ -247,6 +251,10 @@ export async function syncPlatformConfigFromBackend(
         maxDiscountAmount: v.max_discount_amount ?? null,
         usageLimit: v.usage_limit ?? null,
         usedCount: Number(v.used_count || 0),
+        shopId: v.shop_id ?? null,
+        shopName: v.shop_name ?? null,
+        approvalStatus: v.approval_status ?? 'APPROVED',
+        rejectionReason: v.rejection_reason ?? null,
       }))
     : DEFAULT_PLATFORM_CONFIG.vouchers;
 

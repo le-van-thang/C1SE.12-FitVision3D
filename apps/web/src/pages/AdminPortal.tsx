@@ -81,9 +81,9 @@ type UserFilterRole = 'ALL' | 'ADMIN' | 'SHOP_OWNER' | 'USER';
 
 export const AdminPortal: React.FC = () => {
   const navigate = useNavigate();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { currentUser, isAuthenticated, userRole, signOut, openSignIn } = useAuth();
-  const { orders, updateOrderStatus } = useOrders();
+  const { orders, updateOrderStatus, adminCompleteRefund } = useOrders();
 
   // Navigation tabs & Responsive Sidebar Drawer
   const [mainTab, setMainTab] = useState<AdminMainTab>('OVERVIEW');
@@ -95,6 +95,24 @@ export const AdminPortal: React.FC = () => {
   const handleSavePlatformConfig = (next: PlatformConfig) => {
     setPlatformConfig(next);
     savePlatformConfig(next);
+    setPayoutOverview((prev) =>
+      prev
+        ? {
+            ...prev,
+            policy: {
+              ...prev.policy,
+              vndRate: next.paypalVndRate,
+              platformFeeRate: next.paypalPlatformFeeRate,
+              holdDays: next.paypalHoldDays,
+            },
+          }
+        : prev
+    );
+    void commerceApi.getAdminPayouts().then((res) => {
+      if (res.success && res.data) {
+        setPayoutOverview(res.data);
+      }
+    });
   };
 
   const handleAdminSignOut = async () => {
@@ -410,9 +428,19 @@ export const AdminPortal: React.FC = () => {
     await handleSyncBatchStatus(id, { markFailedIfNotFoundOnPayPal: true });
   };
 
+  const isSuperAdminEmail = (email?: string) => {
+    const normalized = (email || '').trim().toLowerCase();
+    return normalized === 'levanthang0166@gmail.com' || normalized === 'admin@fitvision3d.com';
+  };
+
+  const isProtectedAdminUser = (user: AdminUserItem) =>
+    user.role === 'ADMIN' ||
+    (Boolean(currentUser?.id) && user.id === currentUser?.id) ||
+    isSuperAdminEmail(user.email);
+
   // Handle Toggle User Status (Lock/Unlock)
   const handleToggleUserStatus = async (user: AdminUserItem) => {
-    if (user.email === 'levanthang0166@gmail.com') {
+    if (isProtectedAdminUser(user)) {
       showToast('error', t('adminPortalW3.toastSuperAdminNoLock'));
       return;
     }
@@ -482,7 +510,7 @@ export const AdminPortal: React.FC = () => {
 
   // Handle Change User Role
   const handleChangeUserRole = async (user: AdminUserItem, newRole: string) => {
-    if (user.email === 'levanthang0166@gmail.com' && newRole !== 'ADMIN') {
+    if (isProtectedAdminUser(user)) {
       showToast('error', t('adminPortalW3.toastSuperAdminNoDemote'));
       return;
     }
@@ -579,8 +607,13 @@ export const AdminPortal: React.FC = () => {
           id: 'CMS',
           label: t('adminPortalW3.navCms'),
           icon: <Megaphone size={16} />,
-          badge: platformConfig.vouchers.filter((v) => v.active).length,
-          badgeTone: 'emerald',
+          badge: (() => {
+            const pendingCount = platformConfig.vouchers.filter((v) => v.approvalStatus === 'PENDING').length;
+            return pendingCount > 0
+              ? `${pendingCount} chờ`
+              : platformConfig.vouchers.filter((v) => v.active).length;
+          })(),
+          badgeTone: platformConfig.vouchers.some((v) => v.approvalStatus === 'PENDING') ? 'amber' : 'emerald',
         },
       ],
     },
@@ -962,7 +995,24 @@ export const AdminPortal: React.FC = () => {
           {mainTab === 'ORDERS' && (
             <AdminOrdersSection
               orders={orders}
-              onUpdateStatus={updateOrderStatus}
+              onUpdateStatus={async (id, st) => {
+                const res = await updateOrderStatus(id, st);
+                if (res.success) {
+                  void commerceApi.getAdminPayouts().then((p) => {
+                    if (p.success && p.data) setPayoutOverview(p.data);
+                  });
+                }
+                return res;
+              }}
+              onAdminRefund={async (id) => {
+                const res = await adminCompleteRefund(id);
+                if (res.success) {
+                  void commerceApi.getAdminPayouts().then((p) => {
+                    if (p.success && p.data) setPayoutOverview(p.data);
+                  });
+                }
+                return res;
+              }}
               onToast={showToast}
             />
           )}
@@ -973,36 +1023,50 @@ export const AdminPortal: React.FC = () => {
           {mainTab === 'PAYOUTS' && (
             <div className="space-y-5">
               {/* 4 KPI Summary Cards */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="bg-white rounded-2xl border border-amber-200 p-4 shadow-2xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                <div className="bg-white rounded-2xl border border-amber-200 p-4 shadow-2xs min-w-0 overflow-hidden">
                   <p className="text-[11px] font-bold uppercase text-slate-400">{t('adminPortalW3.payoutKpiHold')}</p>
-                  <p className="text-xl font-black text-amber-700 mt-1.5 font-mono">
+                  <p className="text-xl font-black text-amber-700 mt-1.5 font-mono tabular-nums break-words">
                     {(payoutOverview?.summary?.totalEscrowHoldVnd || 0).toLocaleString('vi-VN')} ₫
                   </p>
                   <p className="text-[11px] text-slate-500 mt-1">{t('adminPortalW3.payoutKpiHoldSub', { days: payoutOverview?.policy?.holdDays ?? 0 })}</p>
                 </div>
-                <div className="bg-white rounded-2xl border border-emerald-200 p-4 shadow-2xs">
+                <div className="bg-white rounded-2xl border border-emerald-200 p-4 shadow-2xs min-w-0 overflow-hidden">
                   <p className="text-[11px] font-bold uppercase text-slate-400">{t('adminPortalW3.payoutKpiReady')}</p>
-                  <p className="text-xl font-black text-emerald-700 mt-1.5 font-mono">
+                  <p className="text-xl font-black text-emerald-700 mt-1.5 font-mono tabular-nums break-words">
                     {(payoutOverview?.summary?.totalReadyDisburseVnd || 0).toLocaleString('vi-VN')} ₫
                   </p>
                   <p className="text-[11px] text-emerald-700 mt-1">{t('adminPortalW3.payoutKpiReadySub')}</p>
                 </div>
-                <div className="bg-white rounded-2xl border border-indigo-200 p-4 shadow-2xs">
+                <div className="bg-white rounded-2xl border border-indigo-200 p-4 shadow-2xs min-w-0 overflow-hidden">
                   <p className="text-[11px] font-bold uppercase text-slate-400">
                     {t('adminPortalW3.payoutKpiCommission', { rate: Math.round((payoutOverview?.policy?.platformFeeRate ?? 0.05) * 100) })}
                   </p>
-                  <p className="text-xl font-black text-indigo-700 mt-1.5 font-mono">
+                  <p className="text-xl font-black text-indigo-700 mt-1.5 font-mono tabular-nums break-words">
                     {(payoutOverview?.summary?.totalPlatformCommissionVnd || 0).toLocaleString('vi-VN')} ₫
                   </p>
-                  <p className="text-[11px] text-slate-500 mt-1">{t('adminPortalW3.payoutKpiCommissionSub')}</p>
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    {t('adminPortalW3.payoutKpiCommissionSub')}
+                    {(payoutOverview?.summary?.totalPayPalFeeVnd || 0) > 0 && (
+                      <span className="block font-mono text-[10px] text-rose-600 mt-0.5">
+                        {locale === 'vi' ? 'Phí cổng PayPal: ' : 'PayPal gateway fee: '}
+                        -{(payoutOverview?.summary?.totalPayPalFeeVnd || 0).toLocaleString('vi-VN')} ₫
+                      </span>
+                    )}
+                  </p>
                 </div>
-                <div className="bg-white rounded-2xl border border-blue-200 p-4 shadow-2xs">
+                <div className="bg-white rounded-2xl border border-blue-200 p-4 shadow-2xs min-w-0 overflow-hidden">
                   <p className="text-[11px] font-bold uppercase text-slate-400">{t('adminPortalW3.payoutKpiPaid')}</p>
-                  <p className="text-xl font-black text-blue-700 mt-1.5 font-mono">
+                  <p className="text-xl font-black text-blue-700 mt-1.5 font-mono tabular-nums break-words">
                     {(payoutOverview?.summary?.totalPaidOutVnd || 0).toLocaleString('vi-VN')} ₫
                   </p>
                   <p className="text-[11px] text-slate-500 mt-1">{t('adminPortalW3.payoutKpiPaidSub')}</p>
+                  {(payoutOverview?.summary?.totalProcessingVnd || 0) > 0 && (
+                    <p className="text-[10.5px] font-mono font-bold text-amber-700 mt-1">
+                      {locale === 'vi' ? 'Đang chuyển PayPal: ' : 'Processing via PayPal: '}
+                      {(payoutOverview?.summary?.totalProcessingVnd || 0).toLocaleString('vi-VN')} ₫
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -1018,6 +1082,11 @@ export const AdminPortal: React.FC = () => {
                   <p className="text-[11px] text-slate-300 max-w-3xl">
                     {t('adminPortalW3.payoutPolicyDetails', { days: payoutOverview?.policy?.holdDays ?? 0 })}
                   </p>
+                  <div className="mt-2 pt-2 border-t border-white/15 text-[11px] font-mono text-emerald-200/95">
+                    {locale === 'vi'
+                      ? `Công thức: Thực nhận Shop (Net) = Giá trị đơn (Gross) − Hoa hồng sàn (${Math.round((payoutOverview?.policy?.platformFeeRate ?? 0.05) * 100)}%) − Phí cổng PayPal (PayPal thu trực tiếp lúc thanh toán)`
+                      : `Formula: Shop Net Payout = Order Gross − Platform Fee (${Math.round((payoutOverview?.policy?.platformFeeRate ?? 0.05) * 100)}%) − PayPal Gateway Fee (deducted by PayPal at capture)`}
+                  </div>
                 </div>
                 <button
                   type="button"
@@ -1101,8 +1170,15 @@ export const AdminPortal: React.FC = () => {
                               <div className="font-bold text-blue-700">{row.paidOutNetVnd.toLocaleString('vi-VN')} ₫</div>
                               <div className="text-[10px] text-slate-500">{t('adminPortalW3.ordersCount', { count: row.paidOutOrders.length })}</div>
                             </td>
-                            <td className="py-3.5 px-4 font-mono text-indigo-700 font-bold">
-                              {row.platformCommissionVnd.toLocaleString('vi-VN')} ₫
+                            <td className="py-3.5 px-4 font-mono">
+                              <div className="text-indigo-700 font-bold">
+                                {row.platformCommissionVnd.toLocaleString('vi-VN')} ₫
+                              </div>
+                              {(row.paypalFeeVnd || 0) > 0 && (
+                                <div className="text-[10px] text-rose-600 font-semibold">
+                                  PayPal: -{(row.paypalFeeVnd || 0).toLocaleString('vi-VN')} ₫
+                                </div>
+                              )}
                             </td>
                             <td className="py-3.5 px-4 text-right">
                               <button
@@ -1589,7 +1665,8 @@ export const AdminPortal: React.FC = () => {
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {filteredUsers.map((user) => {
-                      const isSuperAdmin = user.email === 'levanthang0166@gmail.com';
+                      const isSuperAdmin = isSuperAdminEmail(user.email);
+                      const isProtectedAccount = isProtectedAdminUser(user);
                       const isLocked = user.status === 'LOCKED' || user.status === 'BANNED';
                       const isBusy = actionLoadingId === user.id;
 
@@ -1677,7 +1754,7 @@ export const AdminPortal: React.FC = () => {
 
                           {/* Actions */}
                           <td className="py-4 px-4 text-right whitespace-nowrap">
-                            {!isSuperAdmin ? (
+                            {!isProtectedAccount ? (
                               <div className="inline-flex items-center gap-2">
                                 <button
                                   type="button"

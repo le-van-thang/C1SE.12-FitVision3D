@@ -12,6 +12,7 @@ import {
   Loader2,
   Eye,
   EyeOff,
+  RefreshCw,
 } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import { commerceApi, type PayPalPublicConfig } from '@/services/commerceApi';
@@ -73,6 +74,31 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
   const [showPasswords, setShowPasswords] = useState(false);
   const [changingPassword, setChangingPassword] = useState(false);
   const [loggingOutAll, setLoggingOutAll] = useState(false);
+  const [syncingFxRate, setSyncingFxRate] = useState(false);
+  const [fxSyncNote, setFxSyncNote] = useState<string | null>(null);
+
+  const handleSyncLiveExchangeRate = async () => {
+    setSyncingFxRate(true);
+    try {
+      const res = await commerceApi.getLiveExchangeRate();
+      if (!res.success || !res.data) {
+        onToast('error', res.error?.message || (locale === 'vi' ? 'Không thể lấy tỷ giá thị trường.' : 'Failed to fetch live exchange rate.'));
+        return;
+      }
+      setPaypalVndRate(String(res.data.rateVnd));
+      const note = res.data.isFallback
+        ? locale === 'vi'
+          ? `Đang dùng tỷ giá dự phòng: ${res.data.rateVnd.toLocaleString('vi-VN')} ₫/USD`
+          : `Using fallback rate: ${res.data.rateVnd.toLocaleString('en-US')} VND/USD`
+        : locale === 'vi'
+          ? `Tỷ giá live (${res.data.source}): ${res.data.rateVnd.toLocaleString('vi-VN')} ₫/USD — bấm Lưu để áp dụng`
+          : `Live rate (${res.data.source}): ${res.data.rateVnd.toLocaleString('en-US')} VND/USD — click Save to apply`;
+      setFxSyncNote(note);
+      onToast('success', note);
+    } finally {
+      setSyncingFxRate(false);
+    }
+  };
 
   useEffect(() => {
     setStandardShippingFeeVnd(String(config.standardShippingFeeVnd));
@@ -388,9 +414,21 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                  {t('adminSettings.paypalVndRateLabel')}
-                </label>
+                <div className="flex items-center justify-between gap-1 mb-1">
+                  <label className="block text-[11px] font-bold text-slate-600">
+                    {t('adminSettings.paypalVndRateLabel')}
+                  </label>
+                  <button
+                    type="button"
+                    disabled={syncingFxRate}
+                    onClick={handleSyncLiveExchangeRate}
+                    className="inline-flex items-center gap-1 text-[10px] font-bold text-blue-700 hover:text-blue-900 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-1.5 py-0.5 rounded-md cursor-pointer disabled:opacity-50 transition"
+                    title={locale === 'vi' ? 'Lấy tỷ giá USD/VND trực tiếp từ thị trường' : 'Sync live USD/VND market rate'}
+                  >
+                    <RefreshCw size={10} className={syncingFxRate ? 'animate-spin' : ''} />
+                    <span>{locale === 'vi' ? 'Tỷ giá live' : 'Sync live'}</span>
+                  </button>
+                </div>
                 <div className="relative">
                   <input
                     type="number"
@@ -402,6 +440,9 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
                   />
                   <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-bold text-slate-400">₫</span>
                 </div>
+                {fxSyncNote && (
+                  <p className="text-[10px] text-emerald-700 font-medium mt-1 leading-tight">{fxSyncNote}</p>
+                )}
               </div>
               <div>
                 <label className="block text-[11px] font-bold text-slate-600 mb-1">

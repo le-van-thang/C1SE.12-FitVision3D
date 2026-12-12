@@ -28,6 +28,7 @@ import {
   Palette,
   Wand2,
   KeyRound,
+  Tag,
   Scissors,
   ShieldCheck,
   Clock,
@@ -44,6 +45,7 @@ import { useI18n } from '@/i18n';
 import { AuthModal } from '@/components/auth/AuthModal';
 import { GeminiAssistantWidget } from '@/components/ai/GeminiAssistantWidget';
 import { OrderRefundBankModal } from '@/components/commerce/OrderRefundBankModal';
+import { ShopVouchersTab } from '@/components/shop/ShopVouchersTab';
 import { ShopSettingsTab } from '@/components/shop/ShopSettingsTab';
 import { ShopProductEditModal } from '@/components/shop/ShopProductEditModal';
 import {
@@ -163,12 +165,16 @@ async function analyzeImageVisualTone(src: string): Promise<{ dominantColor?: st
   });
 }
 
-type ShopTab = 'OVERVIEW' | 'PRODUCTS' | 'ORDERS' | 'PAYOUTS' | 'SIZE_CHART' | 'SETTINGS';
+type ShopTab = 'OVERVIEW' | 'PRODUCTS' | 'ORDERS' | 'PAYOUTS' | 'VOUCHERS' | 'SIZE_CHART' | 'SETTINGS';
 
 type GarmentCategoryKey = 'shirt' | 'polo' | 'pants' | 'dress';
 
+type SizeCode = 'XS' | 'S' | 'M' | 'L' | 'XL' | 'XXL';
+
+const CANONICAL_SIZE_ORDER: SizeCode[] = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
+
 interface SizeSpecRow {
-  size: 'S' | 'M' | 'L' | 'XL';
+  size: SizeCode;
   chest_min: number;
   chest_max: number;
   shoulder: number;
@@ -180,30 +186,57 @@ interface SizeSpecRow {
 
 const DEFAULT_SIZE_SPECS: Record<GarmentCategoryKey, SizeSpecRow[]> = {
   shirt: [
+    { size: 'XS', chest_min: 80, chest_max: 85, shoulder: 40, waist_min: 66, waist_max: 71, hip_max: 89, length: 68 },
     { size: 'S', chest_min: 86, chest_max: 91, shoulder: 42, waist_min: 72, waist_max: 77, hip_max: 94, length: 70 },
     { size: 'M', chest_min: 92, chest_max: 97, shoulder: 44, waist_min: 78, waist_max: 83, hip_max: 99, length: 72 },
     { size: 'L', chest_min: 98, chest_max: 103, shoulder: 46, waist_min: 84, waist_max: 89, hip_max: 104, length: 74 },
     { size: 'XL', chest_min: 104, chest_max: 110, shoulder: 48, waist_min: 90, waist_max: 96, hip_max: 110, length: 76 },
+    { size: 'XXL', chest_min: 111, chest_max: 118, shoulder: 50, waist_min: 97, waist_max: 104, hip_max: 116, length: 78 },
   ],
   polo: [
+    { size: 'XS', chest_min: 82, chest_max: 87, shoulder: 40, waist_min: 67, waist_max: 72, hip_max: 89, length: 66 },
     { size: 'S', chest_min: 88, chest_max: 93, shoulder: 42, waist_min: 73, waist_max: 78, hip_max: 94, length: 68 },
     { size: 'M', chest_min: 94, chest_max: 99, shoulder: 44, waist_min: 79, waist_max: 84, hip_max: 99, length: 70 },
     { size: 'L', chest_min: 100, chest_max: 105, shoulder: 46, waist_min: 85, waist_max: 90, hip_max: 104, length: 72 },
     { size: 'XL', chest_min: 106, chest_max: 112, shoulder: 48, waist_min: 91, waist_max: 97, hip_max: 110, length: 74 },
+    { size: 'XXL', chest_min: 113, chest_max: 120, shoulder: 50, waist_min: 98, waist_max: 105, hip_max: 116, length: 76 },
   ],
   pants: [
+    { size: 'XS', chest_min: 0, chest_max: 0, shoulder: 0, waist_min: 65, waist_max: 69, hip_max: 88, length: 95 },
     { size: 'S', chest_min: 0, chest_max: 0, shoulder: 0, waist_min: 70, waist_max: 74, hip_max: 92, length: 97 },
     { size: 'M', chest_min: 0, chest_max: 0, shoulder: 0, waist_min: 75, waist_max: 79, hip_max: 97, length: 99 },
     { size: 'L', chest_min: 0, chest_max: 0, shoulder: 0, waist_min: 80, waist_max: 85, hip_max: 102, length: 101 },
     { size: 'XL', chest_min: 0, chest_max: 0, shoulder: 0, waist_min: 86, waist_max: 92, hip_max: 108, length: 103 },
+    { size: 'XXL', chest_min: 0, chest_max: 0, shoulder: 0, waist_min: 93, waist_max: 100, hip_max: 114, length: 105 },
   ],
   dress: [
+    { size: 'XS', chest_min: 76, chest_max: 79, shoulder: 35, waist_min: 58, waist_max: 61, hip_max: 86, length: 92 },
     { size: 'S', chest_min: 80, chest_max: 84, shoulder: 36, waist_min: 62, waist_max: 66, hip_max: 90, length: 94 },
     { size: 'M', chest_min: 85, chest_max: 89, shoulder: 37, waist_min: 67, waist_max: 71, hip_max: 95, length: 96 },
     { size: 'L', chest_min: 90, chest_max: 95, shoulder: 38, waist_min: 72, waist_max: 77, hip_max: 100, length: 98 },
     { size: 'XL', chest_min: 96, chest_max: 102, shoulder: 40, waist_min: 78, waist_max: 84, hip_max: 106, length: 100 },
+    { size: 'XXL', chest_min: 103, chest_max: 110, shoulder: 42, waist_min: 85, waist_max: 92, hip_max: 112, length: 102 },
   ],
 };
+
+function mergeWithDefaultSizeSpecs(
+  raw: Partial<Record<GarmentCategoryKey, SizeSpecRow[]>> | null | undefined
+): Record<GarmentCategoryKey, SizeSpecRow[]> {
+  const result = {} as Record<GarmentCategoryKey, SizeSpecRow[]>;
+  (['shirt', 'polo', 'pants', 'dress'] as GarmentCategoryKey[]).forEach((cat) => {
+    const incoming = Array.isArray(raw?.[cat]) ? raw![cat]! : [];
+    const bySize = new Map<string, SizeSpecRow>();
+    for (const row of incoming) {
+      if (row?.size) bySize.set(String(row.size).toUpperCase(), row);
+    }
+    result[cat] = CANONICAL_SIZE_ORDER.map((sz) => {
+      const def = DEFAULT_SIZE_SPECS[cat].find((d) => d.size === sz)!;
+      const existing = bySize.get(sz);
+      return existing ? { ...def, ...existing, size: sz } : { ...def };
+    });
+  });
+  return result;
+}
 
 const SIZE_SPECS_STORAGE_KEY = 'fitvision_shop_size_specs_v1';
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024; // 2MB
@@ -303,7 +336,7 @@ export const ShopPortal: React.FC = () => {
   const [sizeSpecs, setSizeSpecs] = useState<Record<GarmentCategoryKey, SizeSpecRow[]>>(() => {
     try {
       const saved = localStorage.getItem(SIZE_SPECS_STORAGE_KEY);
-      if (saved) return JSON.parse(saved);
+      if (saved) return mergeWithDefaultSizeSpecs(JSON.parse(saved));
     } catch {
       // Fallback to defaults
     }
@@ -337,10 +370,7 @@ export const ShopPortal: React.FC = () => {
         setProfileAddress(s.shop_address || '');
         setProfilePaypalEmail(s.paypal_payout_email || '');
         if (s.size_specs && typeof s.size_specs === 'object') {
-          setSizeSpecs((prev) => ({
-            ...prev,
-            ...(s.size_specs as Record<GarmentCategoryKey, SizeSpecRow[]>),
-          }));
+          setSizeSpecs(mergeWithDefaultSizeSpecs(s.size_specs as Partial<Record<GarmentCategoryKey, SizeSpecRow[]>>));
         }
       }
     } else if (res.error?.code === 'AUTH_UNAUTHORIZED') {
@@ -387,7 +417,38 @@ export const ShopPortal: React.FC = () => {
   );
 
   const handleUpdateOrderStatus = async (orderId: string, nextStatus: Order['status']) => {
-    const res = await commerceApi.updateOrderStatus(orderId, nextStatus);
+    let proof: { shippingCarrier?: string; trackingCode?: string } | undefined;
+    if (nextStatus === 'shipping') {
+      const carrierInput = window.prompt(
+        locale === 'en'
+          ? 'Enter shipping carrier (e.g., GHN, GHTK, Viettel Post):'
+          : 'Nhập đơn vị vận chuyển (VD: GHN, GHTK, Viettel Post):',
+        'GHN'
+      );
+      if (carrierInput === null) return;
+      const trackingInput = window.prompt(
+        locale === 'en'
+          ? 'Enter tracking code (required proof of shipment, >= 3 chars):'
+          : 'Nhập Mã vận đơn (bắt buộc làm minh chứng gửi hàng, >= 3 ký tự):'
+      );
+      if (!trackingInput || trackingInput.trim().length < 3) {
+        showGlobalToast({
+          type: 'error',
+          title: locale === 'en' ? 'Tracking code required' : 'Thiếu mã vận đơn',
+          message:
+            locale === 'en'
+              ? 'Please enter a valid tracking code (>= 3 chars) to mark the order as shipped.'
+              : 'Vui lòng nhập mã vận đơn hợp lệ (>= 3 ký tự) làm minh chứng đã gửi hàng.',
+        });
+        return;
+      }
+      proof = {
+        shippingCarrier: carrierInput.trim() || 'GHN',
+        trackingCode: trackingInput.trim(),
+      };
+    }
+
+    const res = await commerceApi.updateOrderStatus(orderId, nextStatus, proof);
     if (res.success && res.data) {
       setOrders((prev) => prev.map((o) => (o.id === orderId ? res.data! : o)));
       void commerceApi.getShopPayouts().then((r) => {
@@ -402,6 +463,27 @@ export const ShopPortal: React.FC = () => {
       showGlobalToast({
         type: 'error',
         title: t('shopPortalW2.orderUpdateFailedTitle'),
+        message: res.error?.message || t('shopPortalW2.tryAgain'),
+      });
+    }
+  };
+
+  const handleReviewOrderReturn = async (orderId: string, decision: 'APPROVE' | 'REJECT') => {
+    const res = await commerceApi.reviewOrderReturn(orderId, decision);
+    if (res.success && res.data) {
+      setOrders((prev) => prev.map((o) => (o.id === orderId ? res.data! : o)));
+      showGlobalToast({
+        type: 'success',
+        title: decision === 'APPROVE' ? `Đã đồng ý hoàn hàng #${orderId}` : `Đã từ chối hoàn hàng #${orderId}`,
+        message:
+          decision === 'APPROVE'
+            ? 'Sàn (Admin) sẽ dựa vào STK hoàn tiền của Khách để hoàn tiền ký quỹ.'
+            : 'Đã gửi phản hồi từ chối yêu cầu hoàn hàng.',
+      });
+    } else {
+      showGlobalToast({
+        type: 'error',
+        title: 'Không thể xử lý yêu cầu hoàn hàng',
         message: res.error?.message || t('shopPortalW2.tryAgain'),
       });
     }
@@ -1085,6 +1167,21 @@ export const ShopPortal: React.FC = () => {
               </span>
             </button>
 
+            <button
+              type="button"
+              onClick={() => setActiveTab('VOUCHERS')}
+              className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                activeTab === 'VOUCHERS'
+                  ? 'bg-[#14171C] text-white shadow-xs'
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-950'
+              }`}
+            >
+              <span className="flex items-center gap-2.5">
+                <Tag size={15} /> {locale === 'en' ? 'Shop Vouchers' : 'Voucher Gian Hàng'}
+              </span>
+              <span className="text-[10px] font-mono opacity-80">Promo</span>
+            </button>
+
             <div className="pt-3 mt-3 border-t border-slate-100 space-y-1">
               <p className="px-3 text-[10px] font-bold uppercase tracking-wider text-slate-400">
                 {t('shopPortal.navAiSection')}
@@ -1118,12 +1215,14 @@ export const ShopPortal: React.FC = () => {
                   </span>
                 )}
               </button>
-              <Link
-                to="/"
-                className="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-bold text-blue-700 bg-blue-50/70 hover:bg-blue-100 transition-colors"
-              >
-                <ArrowLeft size={15} /> {t('shopPortal.navBackHome')}
-              </Link>
+              {shop && shop.status === 'APPROVED' && (shop.brand_slug || shop.shop_name) && (
+                <Link
+                  to={`/stores/${encodeURIComponent(shop.brand_slug || shop.shop_name)}`}
+                  className="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-bold text-blue-700 bg-blue-50/70 hover:bg-blue-100 transition-colors"
+                >
+                  <ExternalLink size={15} /> {t('shopPortal.viewStorefront')}
+                </Link>
+              )}
             </div>
           </nav>
         </div>
@@ -1363,25 +1462,57 @@ export const ShopPortal: React.FC = () => {
               {/* TAB 1: OVERVIEW & EDIT SHOP PROFILE */}
               {activeTab === 'OVERVIEW' && (
                 <div className="space-y-6">
-                  <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-                    <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                    <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs min-w-0 overflow-hidden">
                       <p className="text-[11px] font-bold uppercase text-slate-400">{t('shopPortal.kpiProducts')}</p>
-                      <p className="text-2xl font-black text-slate-950 mt-2 font-mono tabular-nums">{products.length}</p>
+                      <p className="text-xl 2xl:text-2xl font-black text-slate-950 mt-2 font-mono tabular-nums">{products.length}</p>
                       <p className="text-[11px] text-slate-500 mt-1">{t('shopPortal.kpiProductsSub')}</p>
                     </div>
-                    <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs">
+                    <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs min-w-0 overflow-hidden">
                       <p className="text-[11px] font-bold uppercase text-slate-400">{t('shopPortal.kpiOrders')}</p>
-                      <p className="text-2xl font-black text-slate-950 mt-2 font-mono tabular-nums">{orders.length}</p>
+                      <p className="text-xl 2xl:text-2xl font-black text-slate-950 mt-2 font-mono tabular-nums">{orders.length}</p>
                       <p className="text-[11px] text-slate-500 mt-1">{t('shopPortal.kpiOrdersSub')}</p>
                     </div>
-                    <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs">
-                      <p className="text-[11px] font-bold uppercase text-slate-400">{t('shopPortal.kpiRevenue')}</p>
-                      <p className="text-2xl font-black text-emerald-700 mt-2 font-mono tabular-nums">{formatCurrency(totalRevenue)}</p>
-                      <p className="text-[11px] text-slate-500 mt-1">{t('shopPortal.kpiRevenueSub')}</p>
+                    <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs min-w-0 overflow-hidden">
+                      <p className="text-[11px] font-bold uppercase text-slate-400">
+                        {locale === 'vi' ? 'Tổng doanh thu đơn (Gross)' : 'Gross Order Revenue'}
+                      </p>
+                      <p className="text-xl 2xl:text-2xl font-black text-emerald-700 mt-2 font-mono tabular-nums break-words">
+                        {formatCurrency(totalRevenue)}
+                      </p>
+                      <p className="text-[11px] text-slate-500 mt-1">
+                        {locale === 'vi' ? 'Đơn đã thanh toán · Chưa trừ phí sàn & PayPal' : 'Paid orders · Before platform & PayPal fees'}
+                      </p>
+                      {payoutData?.summary && (() => {
+                        const totalNetVnd =
+                          (payoutData.summary.readyVnd || 0) +
+                          (payoutData.summary.processingVnd || 0) +
+                          (payoutData.summary.escrowHoldVnd || 0) +
+                          (payoutData.summary.paidOutVnd || 0);
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => setActiveTab('PAYOUTS')}
+                            className="mt-2.5 pt-2.5 border-t border-slate-100 w-full text-left flex flex-col gap-0.5 text-[11px] text-blue-700 hover:text-blue-900 cursor-pointer bg-transparent"
+                          >
+                            <span className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 font-bold">
+                              <span>{locale === 'vi' ? 'Thực nhận sau phí (Net):' : 'Net after fees:'}</span>
+                              <span className="font-mono tabular-nums whitespace-nowrap">
+                                {formatCurrency(totalNetVnd)} →
+                              </span>
+                            </span>
+                            <span className="text-[10px] font-medium text-slate-500">
+                              {locale === 'vi'
+                                ? 'Từ tổng doanh thu trên sau phí sàn & PayPal · Xem sao kê'
+                                : 'Net of gross revenue above after fees · View ledger'}
+                            </span>
+                          </button>
+                        );
+                      })()}
                     </div>
-                    <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs">
+                    <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs min-w-0 overflow-hidden">
                       <p className="text-[11px] font-bold uppercase text-slate-400">{t('shopPortal.kpiReviews')}</p>
-                      <p className="text-2xl font-black text-amber-600 mt-2 font-mono tabular-nums">{pendingReviewsCount}</p>
+                      <p className="text-xl 2xl:text-2xl font-black text-amber-600 mt-2 font-mono tabular-nums">{pendingReviewsCount}</p>
                       <p className="text-[11px] text-slate-500 mt-1">
                         {t('shopPortal.kpiReviewsTotal').replace('{count}', String(reviews.length))}
                       </p>
@@ -1782,16 +1913,16 @@ export const ShopPortal: React.FC = () => {
                               </div>
                             </div>
 
-                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2">
                               {selectedSizes.map((sz) => (
                                 <label
                                   key={sz}
-                                  className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 focus-within:border-slate-950"
+                                  className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 focus-within:border-slate-950 min-w-0 overflow-hidden"
                                 >
-                                  <span className="text-[11px] font-mono font-black text-slate-900">
+                                  <span className="text-[11px] font-mono font-black text-slate-900 whitespace-nowrap shrink-0">
                                     {t('shopPortalW2.sizePrefix', { size: sz })}
                                   </span>
-                                  <div className="flex items-center gap-1">
+                                  <div className="flex items-center gap-1 min-w-0">
                                     <input
                                       type="text"
                                       inputMode="numeric"
@@ -1808,9 +1939,9 @@ export const ShopPortal: React.FC = () => {
                                           [sz]: String(parseStockDraft(prev[sz], 0)),
                                         }))
                                       }
-                                      className="w-12 text-right bg-transparent font-mono text-xs font-bold text-slate-950 outline-none"
+                                      className="w-10 min-w-0 text-right bg-transparent font-mono text-xs font-bold text-slate-950 outline-none"
                                     />
-                                    <span className="text-[10px] text-slate-400">{t('shopPortal.stockUnit')}</span>
+                                    <span className="text-[10px] text-slate-400 whitespace-nowrap shrink-0">{t('shopPortal.stockUnit')}</span>
                                   </div>
                                 </label>
                               ))}
@@ -2336,40 +2467,124 @@ export const ShopPortal: React.FC = () => {
                                 )}
                               </div>
                               <div className="flex items-center gap-2 flex-wrap">
-                                <select
-                                  value={order.status}
-                                  onChange={(e) =>
-                                    void handleUpdateOrderStatus(order.id, e.target.value as Order['status'])
-                                  }
-                                  aria-label={`Order ${order.id}`}
-                                  className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-blue-50 text-blue-800 border border-blue-200 cursor-pointer"
-                                >
-                                  <option value="pending">{t('shopPortal.orderStatusPending')}</option>
-                                  <option value="confirmed">{t('shopPortal.orderStatusConfirmed')}</option>
-                                  <option value="shipping">{t('shopPortal.orderStatusShipping')}</option>
-                                  <option value="completed">{t('shopPortal.orderStatusCompleted')}</option>
-                                  <option value="cancelled">{t('shopPortal.orderStatusCancelled')}</option>
-                                </select>
+                                {order.status === 'pending' || order.status === 'confirmed' ? (
+                                  <select
+                                    value={order.status}
+                                    onChange={(e) =>
+                                      void handleUpdateOrderStatus(order.id, e.target.value as Order['status'])
+                                    }
+                                    aria-label={`Order ${order.id}`}
+                                    className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-blue-50 text-blue-800 border border-blue-200 cursor-pointer"
+                                  >
+                                    {order.status === 'pending' && (
+                                      <>
+                                        <option value="pending">{t('shopPortal.orderStatusPending')}</option>
+                                        <option value="confirmed">{t('shopPortal.orderStatusConfirmed')}</option>
+                                        <option value="cancelled">{t('shopPortal.orderStatusCancelled')}</option>
+                                      </>
+                                    )}
+                                    {order.status === 'confirmed' && (
+                                      <>
+                                        <option value="confirmed">{t('shopPortal.orderStatusConfirmed')}</option>
+                                        <option value="shipping">{t('shopPortal.orderStatusShipping')}</option>
+                                        <option value="cancelled">{t('shopPortal.orderStatusCancelled')}</option>
+                                      </>
+                                    )}
+                                  </select>
+                                ) : order.status === 'shipping' ? (
+                                  <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-blue-50 text-blue-800 border border-blue-200">
+                                    {order.buyer_confirmed_at
+                                      ? locale === 'en'
+                                        ? 'Buyer received · Awaiting Admin'
+                                        : '✓ Khách đã nhận · Chờ Sàn duyệt'
+                                      : `${t('shopPortal.orderStatusShipping')} · ${locale === 'en' ? 'Awaiting buyer confirm' : 'Chờ khách nhận hàng'}`}
+                                  </span>
+                                ) : order.status === 'completed' ? (
+                                  <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                    {t('shopPortal.orderStatusCompleted')}
+                                  </span>
+                                ) : (
+                                  <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                                    {t('shopPortal.orderStatusCancelled')}
+                                  </span>
+                                )}
                                 <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                  order.payment_status === 'paid'
-                                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                    : 'bg-amber-50 text-amber-700 border border-amber-200'
+                                  order.payment_status === 'refunded' || order.return_status === 'REFUNDED'
+                                    ? 'bg-teal-50 text-teal-800 border border-teal-200'
+                                    : order.payment_status === 'paid'
+                                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                      : 'bg-amber-50 text-amber-700 border border-amber-200'
                                 }`}>
-                                  {order.payment_status === 'paid' ? t('shopPortal.paidBadge') : t('shopPortal.unpaidBadge')}
+                                  {order.payment_status === 'refunded' || order.return_status === 'REFUNDED'
+                                    ? (locale === 'en' ? 'Refunded' : '✓ Đã hoàn tiền')
+                                    : order.payment_status === 'paid'
+                                      ? t('shopPortal.paidBadge')
+                                      : t('shopPortal.unpaidBadge')}
                                 </span>
                                 <span className="text-xs font-mono font-black text-emerald-700">
                                   {formatCurrency(order.total_amount)}
                                 </span>
-                                <button
-                                  type="button"
-                                  onClick={() => setRefundBankOrderId(order.id)}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-800 border border-slate-200 hover:border-blue-200 transition cursor-pointer"
-                                >
-                                  <CreditCard size={12} />
-                                  <span>STK hoàn tiền</span>
-                                </button>
+                                {!(order.payment_status === 'refunded' || order.return_status === 'REFUNDED') &&
+                                  (order.return_status === 'SHOP_APPROVED' ||
+                                    order.payment_status === 'refund_pending' ||
+                                    (order.status === 'cancelled' && order.payment_status === 'paid')) && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setRefundBankOrderId(order.id)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-800 border border-slate-200 hover:border-blue-200 transition cursor-pointer"
+                                  >
+                                    <CreditCard size={12} />
+                                    <span>STK hoàn tiền</span>
+                                  </button>
+                                )}
                               </div>
                             </div>
+                            {order.tracking_code && (
+                              <p className="text-[11px] font-mono font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 px-3 py-1 rounded-lg w-fit">
+                                {order.shipping_carrier ? `${order.shipping_carrier} · ` : ''}
+                                {locale === 'en' ? 'Tracking:' : 'Mã vận đơn:'} {order.tracking_code}
+                              </p>
+                            )}
+                            {order.return_status === 'REQUESTED' && (
+                              <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                                <div className="text-xs text-amber-950">
+                                  <div className="font-black">⚠ Khách hàng yêu cầu hoàn hàng / hoàn tiền</div>
+                                  {order.return_reason && (
+                                    <p className="text-[11px] text-amber-900 mt-0.5">Lý do: {order.return_reason}</p>
+                                  )}
+                                </div>
+                                <div className="flex items-center gap-2 shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleReviewOrderReturn(order.id, 'APPROVE')}
+                                    className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer"
+                                  >
+                                    ✓ Đồng ý hoàn hàng
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleReviewOrderReturn(order.id, 'REJECT')}
+                                    className="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-[11px] font-bold cursor-pointer"
+                                  >
+                                    Từ chối
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                            {order.return_status === 'SHOP_APPROVED' && (
+                              <p className="text-[11px] font-bold text-blue-800 bg-blue-50 border border-blue-200 px-3 py-1.5 rounded-lg">
+                                {locale === 'en'
+                                  ? '✓ Return approved — Awaiting FitVision 3D refund to customer bank account.'
+                                  : '✓ Gian hàng đã đồng ý hoàn hàng — Đang chờ hệ thống FitVision 3D hoàn tiền về tài khoản khách hàng.'}
+                              </p>
+                            )}
+                            {(order.payment_status === 'refunded' || order.return_status === 'REFUNDED') && (
+                              <p className="text-[11px] font-bold text-teal-800 bg-teal-50 border border-teal-200 px-3 py-1.5 rounded-lg">
+                                {locale === 'en'
+                                  ? '✓ FitVision 3D has refunded the customer — Transaction finalized.'
+                                  : '✓ Hệ thống FitVision 3D đã hoàn tiền về tài khoản khách hàng — Giao dịch hoàn tất.'}
+                              </p>
+                            )}
                             <p className="text-xs text-slate-500">
                               {t('shopPortal.shippingAddressLabel')} {order.recipient?.address}
                               {order.recipient?.city ? `, ${order.recipient.city}` : ''}
@@ -2545,17 +2760,17 @@ export const ShopPortal: React.FC = () => {
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
+                    <div className="grid grid-cols-1 xl:grid-cols-12 gap-2.5">
                       <input
                         type="email"
                         required
                         value={profilePaypalEmail}
                         onChange={(e) => setProfilePaypalEmail(e.target.value)}
                         placeholder={t('shopPayPalW2.emailPlaceholderLong')}
-                        className="md:col-span-5 px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-mono outline-none focus:border-blue-600"
+                        className="xl:col-span-5 min-w-0 px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-mono outline-none focus:border-blue-600"
                       />
                       {isGoogleShopOwner ? (
-                        <div className="md:col-span-5 flex items-center gap-2">
+                        <div className="xl:col-span-4 flex items-center gap-2 min-w-0">
                           <input
                             type="text"
                             inputMode="numeric"
@@ -2564,13 +2779,13 @@ export const ShopPortal: React.FC = () => {
                             value={paypalOtpCode}
                             onChange={(e) => setPaypalOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                             placeholder={t('shopPayPalW2.otpPlaceholderShort')}
-                            className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-mono outline-none focus:border-blue-600"
+                            className="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-mono outline-none focus:border-blue-600"
                           />
                           <button
                             type="button"
                             disabled={isSendingPaypalOtp}
                             onClick={() => void handleRequestPayPalOtp()}
-                            className="px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-900 text-xs font-bold whitespace-nowrap cursor-pointer disabled:opacity-60"
+                            className="shrink-0 px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-900 text-xs font-bold whitespace-nowrap cursor-pointer disabled:opacity-60"
                           >
                             {isSendingPaypalOtp ? t('shopPayPalW2.sendingOtp') : t('shopPayPalW2.sendOtpBtn')}
                           </button>
@@ -2582,15 +2797,15 @@ export const ShopPortal: React.FC = () => {
                           value={paypalCurrentPassword}
                           onChange={(e) => setPaypalCurrentPassword(e.target.value)}
                           placeholder={t('shopPayPalW2.passwordPlaceholderShort')}
-                          className="md:col-span-5 px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs outline-none focus:border-blue-600"
+                          className="xl:col-span-4 min-w-0 px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs outline-none focus:border-blue-600"
                         />
                       )}
                       <button
                         type="submit"
                         disabled={isSavingPaypalEmail}
-                        className="md:col-span-2 px-4 py-2.5 rounded-xl bg-[#003087] hover:bg-[#002366] text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+                        className="xl:col-span-3 px-4 py-2.5 rounded-xl bg-[#003087] hover:bg-[#002366] text-white text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-60"
                       >
-                        <Save size={14} /> {isSavingPaypalEmail ? t('shopPayPalW2.savingBtn') : t('shopPayPalW2.saveBtn')}
+                        <Save size={14} className="shrink-0" /> {isSavingPaypalEmail ? t('shopPayPalW2.savingBtn') : t('shopPayPalW2.saveBtn')}
                       </button>
                     </div>
                     {isGoogleShopOwner && paypalOtpHint && (
@@ -2601,35 +2816,41 @@ export const ShopPortal: React.FC = () => {
                   </form>
 
                   {/* 4 Financial KPIs */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                    <div className="bg-white p-5 rounded-2xl border border-emerald-200 shadow-2xs">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                    <div className="bg-white p-5 rounded-2xl border border-emerald-200 shadow-2xs min-w-0 overflow-hidden">
                       <p className="text-[11px] font-bold uppercase text-slate-400">{t('shopPayPalW2.kpiReadyTitle')}</p>
-                      <p className="text-xl font-black text-emerald-700 mt-2">
+                      <p className="text-xl font-black text-emerald-700 mt-2 font-mono tabular-nums break-words">
                         {formatCurrency(payoutData?.summary?.readyVnd || 0)}
                       </p>
                       <p className="text-[11px] font-mono text-emerald-600 mt-1">
                         ≈ ${(payoutData?.summary?.readyUsd || 0).toFixed(2)} USD
                       </p>
                     </div>
-                    <div className="bg-white p-5 rounded-2xl border border-amber-200 shadow-2xs">
+                    <div className="bg-white p-5 rounded-2xl border border-amber-200 shadow-2xs min-w-0 overflow-hidden">
                       <p className="text-[11px] font-bold uppercase text-slate-400">{t('shopPayPalW2.kpiEscrowTitle')}</p>
-                      <p className="text-xl font-black text-amber-700 mt-2">
+                      <p className="text-xl font-black text-amber-700 mt-2 font-mono tabular-nums break-words">
                         {formatCurrency(payoutData?.summary?.escrowHoldVnd || 0)}
                       </p>
                       <p className="text-[11px] text-slate-500 mt-1">
                         {t('shopPayPalW2.kpiEscrowSub', { days: payoutData?.policy?.holdDays ?? 0 })}
                       </p>
                     </div>
-                    <div className="bg-white p-5 rounded-2xl border border-blue-200 shadow-2xs">
+                    <div className="bg-white p-5 rounded-2xl border border-blue-200 shadow-2xs min-w-0 overflow-hidden">
                       <p className="text-[11px] font-bold uppercase text-slate-400">{t('shopPayPalW2.kpiPaidOutTitle')}</p>
-                      <p className="text-xl font-black text-blue-700 mt-2">
+                      <p className="text-xl font-black text-blue-700 mt-2 font-mono tabular-nums break-words">
                         {formatCurrency(payoutData?.summary?.paidOutVnd || 0)}
                       </p>
                       <p className="text-[11px] text-slate-500 mt-1">{t('shopPayPalW2.kpiPaidOutSub')}</p>
+                      {(payoutData?.summary?.processingVnd || 0) > 0 && (
+                        <p className="text-[10.5px] font-mono font-bold text-amber-700 mt-1">
+                          {locale === 'vi' ? 'Đang chuyển PayPal: ' : 'Processing via PayPal: '}
+                          {formatCurrency(payoutData?.summary?.processingVnd || 0)}
+                        </p>
+                      )}
                     </div>
-                    <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs">
+                    <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs min-w-0 overflow-hidden">
                       <p className="text-[11px] font-bold uppercase text-slate-400">{t('shopPayPalW2.kpiFeesTitle')}</p>
-                      <p className="text-xl font-black text-slate-800 mt-2">
+                      <p className="text-xl font-black text-slate-800 mt-2 font-mono tabular-nums break-words">
                         {formatCurrency(
                           (payoutData?.summary?.totalPlatformFeeVnd || 0) +
                             (payoutData?.summary?.totalPaypalFeeVnd || 0)
@@ -2655,6 +2876,11 @@ export const ShopPortal: React.FC = () => {
                       <p className="text-[11px] text-slate-300">
                         {t('shopPayPalW2.policyRuleBody', { days: payoutData?.policy?.holdDays ?? 0 })}
                       </p>
+                      <div className="mt-2 pt-2 border-t border-white/15 text-[11px] font-mono text-emerald-300">
+                        {locale === 'vi'
+                          ? `Công thức: Thực nhận Shop (Net) = Giá trị đơn (Gross) − Phí sàn (${Math.round((payoutData?.policy?.platformFeeRate ?? 0.05) * 100)}%) − Phí cổng PayPal (PayPal thu trực tiếp)`
+                          : `Formula: Shop Net = Order Gross − Platform Fee (${Math.round((payoutData?.policy?.platformFeeRate ?? 0.05) * 100)}%) − PayPal Gateway Fee (charged by PayPal)`}
+                      </div>
                     </div>
                   </div>
 
@@ -2667,7 +2893,7 @@ export const ShopPortal: React.FC = () => {
                       <span className="text-[11px] text-slate-500">{t('shopPayPalW2.ledgerSubtitle')}</span>
                     </div>
                     <div className="overflow-x-auto">
-                      <table className="w-full text-left text-xs">
+                      <table className="w-full min-w-[780px] text-left text-xs">
                         <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] font-bold border-b border-slate-200">
                           <tr>
                             <th className="py-3 px-4">{t('shopPayPalW2.colOrderProduct')}</th>
@@ -2700,35 +2926,35 @@ export const ShopPortal: React.FC = () => {
                                     })}
                                   </div>
                                 </td>
-                                <td className="py-3 px-4 font-mono font-bold text-slate-900">
+                                <td className="py-3 px-4 font-mono font-bold text-slate-900 whitespace-nowrap">
                                   {formatCurrency(item.grossVnd)}
                                   <div className="text-[10px] text-slate-500">${item.grossUsd.toFixed(2)}</div>
                                 </td>
-                                <td className="py-3 px-4 font-mono text-rose-700">
+                                <td className="py-3 px-4 font-mono text-rose-700 whitespace-nowrap">
                                   -{formatCurrency(item.platformFeeVnd)}
                                 </td>
-                                <td className="py-3 px-4 font-mono text-rose-600">
+                                <td className="py-3 px-4 font-mono text-rose-600 whitespace-nowrap">
                                   -{formatCurrency(item.paypalFeeVnd)}
                                 </td>
-                                <td className="py-3 px-4 font-mono font-black text-emerald-700">
+                                <td className="py-3 px-4 font-mono font-black text-emerald-700 whitespace-nowrap">
                                   {formatCurrency(item.netPayoutVnd)}
                                   <div className="text-[10px] text-emerald-600">${item.netPayoutUsd.toFixed(2)}</div>
                                 </td>
-                                <td className="py-3 px-4">
+                                <td className="py-3 px-4 whitespace-nowrap">
                                   {item.payoutStatus === 'PAID_OUT' ? (
-                                    <span className="px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[10px] font-bold">
+                                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[10px] font-bold whitespace-nowrap">
                                       {t('shopPayPalW2.statusPaidOut')}
                                     </span>
                                   ) : item.payoutStatus === 'PROCESSING' ? (
-                                    <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
+                                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold whitespace-nowrap">
                                       ⏳ {t('shopPayPalW2.statusProcessing', 'Đang xử lý PayPal')}
                                     </span>
                                   ) : item.eligibleForPayout ? (
-                                    <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold whitespace-nowrap">
                                       {t('shopPayPalW2.statusEligible')}
                                     </span>
                                   ) : (
-                                    <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold">
+                                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold whitespace-nowrap">
                                       {item.ineligibleReason || t('shopPayPalW2.statusIneligible')}
                                     </span>
                                   )}
@@ -2797,6 +3023,20 @@ export const ShopPortal: React.FC = () => {
                 </div>
               )}
 
+              {/* TAB 3C: SHOP VOUCHERS (REQUEST ADMIN APPROVAL) */}
+              {activeTab === 'VOUCHERS' && shop && (
+                <ShopVouchersTab
+                  shopName={shop.shop_name}
+                  onNotify={(type, text) => {
+                    showGlobalToast({
+                      type,
+                      title: type === 'error' ? (locale === 'en' ? 'Voucher Error' : 'Lỗi Voucher') : (locale === 'en' ? 'Shop Voucher' : 'Voucher Gian Hàng'),
+                      message: text,
+                    });
+                  }}
+                />
+              )}
+
               {/* TAB 4: BUILT-IN LIGHT ATELIER 3D SIZE SPEC MATRIX (NO EXTERNAL REDIRECTS) */}
               {activeTab === 'SIZE_CHART' && (
                 <div className="space-y-5">
@@ -2815,9 +3055,16 @@ export const ShopPortal: React.FC = () => {
                   </div>
 
                   {/* Explanation Banner */}
-                  <div className="bg-blue-50/80 border border-blue-200 rounded-2xl p-4 text-xs text-slate-700 leading-relaxed">
-                    <b className="text-blue-900">{t('shopPortal.sizeExplainTitle')}</b>{' '}
-                    {t('shopPortal.sizeExplainDesc')}
+                  <div className="bg-blue-50/80 border border-blue-200 rounded-2xl p-4 text-xs text-slate-700 leading-relaxed space-y-1">
+                    <div>
+                      <b className="text-blue-900">{t('shopPortal.sizeExplainTitle')}</b>{' '}
+                      {t('shopPortal.sizeExplainDesc')}
+                    </div>
+                    <p className="text-[11px] font-semibold text-emerald-800">
+                      {locale === 'en'
+                        ? '✓ Live sync: Saving updates all 6 sizes (XS → XXL) and immediately publishes these specs to every product of your shop on the storefront.'
+                        : '✓ Đồng bộ công khai: Khi bấm Lưu, đủ 6 cỡ (XS → XXL) sẽ được cập nhật và đồng bộ ngay lập tức vào bảng thông số size của toàn bộ sản phẩm đang mở bán cho khách hàng xem.'}
+                    </p>
                   </div>
 
                   <div className="bg-white rounded-3xl border border-slate-200 p-5 space-y-4 shadow-2xs">

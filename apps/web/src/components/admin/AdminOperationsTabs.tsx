@@ -18,6 +18,8 @@ import {
 } from 'lucide-react';
 import type { Order, OrderStatus } from '@/features/ecommerce/types';
 import { OrderRefundBankModal } from '@/components/commerce/OrderRefundBankModal';
+import { VoucherMetaSummary } from '@/components/commerce/VoucherMetaSummary';
+import { getVoucherRuntimeMeta } from '@/utils/voucherDisplay';
 import { MOCK_PRODUCTS } from '@/features/ecommerce/mockProducts';
 import type { AdminStats, AdminStoreItem } from '@/services/adminApi';
 import { commerceApi } from '@/services/commerceApi';
@@ -173,27 +175,34 @@ export const AdminOverviewSection: React.FC<OverviewProps> = ({
           </p>
         </button>
 
-        <button
-          type="button"
-          onClick={() => onNavigateTab('CMS')}
-          className="text-left rounded-2xl bg-white border border-slate-200/90 hover:border-slate-400 p-5 shadow-xs hover:shadow-md transition cursor-pointer"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-              {t('adminOpsW3.kpiCatalogPromo')}
-            </span>
-            <div className="p-2 rounded-xl bg-slate-100 border border-slate-200 text-[#14171C]">
-              <Tag size={18} />
+        <div className="text-left rounded-2xl bg-white border border-slate-200/90 hover:border-slate-400 p-5 shadow-xs hover:shadow-md transition">
+          <button
+            type="button"
+            onClick={() => onNavigateTab('CATALOG')}
+            className="w-full text-left group cursor-pointer bg-transparent border-0 p-0"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 group-hover:text-[#14171C] transition">
+                {t('adminOpsW3.kpiCatalogPromo')}
+              </span>
+              <div className="p-2 rounded-xl bg-slate-100 border border-slate-200 text-[#14171C] group-hover:bg-[#14171C] group-hover:text-white transition">
+                <Tag size={18} />
+              </div>
             </div>
-          </div>
-          <div className="mt-2.5 text-2xl font-black font-mono text-[#14161A]">
-            {t('adminOpsW3.kpiCatalogRatio', { visible: visibleCatalogCount, total: totalCatalogProducts })}
-          </div>
-          <p className="text-[11px] text-slate-600 mt-1 flex items-center gap-1 font-medium">
+            <div className="mt-2.5 text-2xl font-black font-mono text-[#14161A] flex items-center gap-2 group-hover:text-blue-700 transition">
+              <span>{t('adminOpsW3.kpiCatalogRatio', { visible: visibleCatalogCount, total: totalCatalogProducts })}</span>
+              <ArrowRight size={15} className="text-slate-400 group-hover:text-blue-600 group-hover:translate-x-0.5 transition" />
+            </div>
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigateTab('CMS')}
+            className="text-[11px] text-slate-600 hover:text-blue-600 mt-1.5 flex items-center gap-1 font-medium cursor-pointer bg-transparent border-0 p-0 transition"
+          >
             <span>{t('adminOpsW3.kpiActiveVouchers', { count: activeVouchersCount })}</span>
             <ArrowRight size={11} />
-          </p>
-        </button>
+          </button>
+        </div>
       </div>
 
       {/* Middle Analytics Grid */}
@@ -298,13 +307,15 @@ export const AdminOverviewSection: React.FC<OverviewProps> = ({
 
 interface OrdersProps {
   orders: Order[];
-  onUpdateStatus: (orderId: string, status: OrderStatus) => void;
+  onUpdateStatus: (orderId: string, status: OrderStatus) => Promise<{ success: boolean; error?: string }> | void;
+  onAdminRefund?: (orderId: string) => Promise<{ success: boolean; error?: string }>;
   onToast: (type: 'success' | 'error', text: string) => void;
 }
 
 export const AdminOrdersSection: React.FC<OrdersProps> = ({
   orders,
   onUpdateStatus,
+  onAdminRefund,
   onToast,
 }) => {
   const { t } = useI18n();
@@ -419,39 +430,133 @@ export const AdminOrdersSection: React.FC<OrdersProps> = ({
                         <span className="font-black text-emerald-700 block">
                           {order.total_amount.toLocaleString('vi-VN')} ₫
                         </span>
-                        <span className="text-[10px] text-slate-500 font-semibold uppercase">
-                          {order.payment_status === 'paid' ? t('adminOpsW3.paymentPaid') : t('adminOpsW3.paymentCodUnpaid')}
+                        <span className={`text-[10px] font-semibold uppercase ${
+                          order.payment_status === 'refunded' || order.return_status === 'REFUNDED'
+                            ? 'text-teal-700'
+                            : 'text-slate-500'
+                        }`}>
+                          {order.payment_status === 'refunded' || order.return_status === 'REFUNDED'
+                            ? t('adminOpsW3.paymentRefunded')
+                            : order.payment_status === 'paid'
+                              ? t('adminOpsW3.paymentPaid')
+                              : t('adminOpsW3.paymentCodUnpaid')}
                         </span>
                       </td>
                       <td className="py-3.5 px-4 align-top">
-                        <div className="flex flex-col gap-1.5">
-                          <span className={`inline-flex w-fit px-2.5 py-0.5 rounded-full border text-[10px] font-bold whitespace-nowrap ${meta.badgeCls}`}>
-                            {t(meta.labelKey)}
-                          </span>
-                          <select
-                            value={order.status}
-                            onChange={(e) => {
-                              const next = e.target.value as OrderStatus;
-                              onUpdateStatus(order.id, next);
-                              onToast('success', t('adminOpsW3.toastOrderUpdated', { id: order.id, status: t(ORDER_STATUS_META[next].labelKey) }));
-                            }}
-                            className="h-8 px-2 rounded-lg bg-white border border-slate-300 text-[11px] font-semibold text-slate-800 focus:border-blue-500 focus:outline-none cursor-pointer"
-                          >
-                            <option value="pending">{t('adminOpsW3.statusPending')}</option>
-                            <option value="confirmed">{t('adminOpsW3.statusConfirmed')}</option>
-                            <option value="shipping">{t('adminOpsW3.optShipping')}</option>
-                            <option value="completed">{t('adminOpsW3.statusCompleted')}</option>
-                            <option value="cancelled">{t('adminOpsW3.optCancelOrder')}</option>
-                          </select>
-                          <button
-                            type="button"
-                            onClick={() => setRefundBankOrderId(order.id)}
-                            className="inline-flex items-center justify-center gap-1 h-7 px-2 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-[11px] font-bold text-blue-800 transition cursor-pointer"
-                          >
-                            <CreditCard size={12} />
-                            <span>STK hoàn tiền</span>
-                          </button>
-                        </div>
+                        {(() => {
+                          const hasTracking = Boolean(String(order.tracking_code || '').trim());
+                          const hasBuyerConfirm = Boolean(order.buyer_confirmed_at);
+                          const isReturnPending = order.return_status === 'REQUESTED';
+                          const isReturnApproved = order.return_status === 'SHOP_APPROVED';
+                          const isRefunded = order.payment_status === 'refunded' || order.return_status === 'REFUNDED';
+                          const canAdminConfirmCompletion =
+                            order.status === 'shipping' &&
+                            hasTracking &&
+                            hasBuyerConfirm &&
+                            !isReturnPending &&
+                            !isReturnApproved;
+                          const showRefundBank =
+                            !isRefunded &&
+                            (isReturnApproved ||
+                              order.payment_status === 'refund_pending' ||
+                              (order.status === 'cancelled' && order.payment_status === 'paid'));
+                          const canAdminMarkRefunded =
+                            Boolean(onAdminRefund) &&
+                            !isRefunded &&
+                            (isReturnApproved || (order.status === 'cancelled' && order.payment_status === 'paid'));
+
+                          return (
+                            <div className="flex flex-col gap-1.5">
+                              <span className={`inline-flex w-fit px-2.5 py-0.5 rounded-full border text-[10px] font-bold whitespace-nowrap ${meta.badgeCls}`}>
+                                {t(meta.labelKey)}
+                              </span>
+                              {order.tracking_code && (
+                                <span className="text-[10px] font-mono text-indigo-700 font-semibold">
+                                  ✓ {order.shipping_carrier ? `${order.shipping_carrier}: ` : ''}
+                                  {order.tracking_code}
+                                </span>
+                              )}
+
+                              {order.status === 'shipping' ? (
+                                <div className="flex flex-col gap-1">
+                                  <span className={`text-[10px] font-semibold ${hasBuyerConfirm ? 'text-emerald-700' : 'text-amber-700'}`}>
+                                    {hasBuyerConfirm ? '✓ Khách đã bấm nhận hàng' : '⏳ Chờ khách bấm nhận hàng'}
+                                  </span>
+
+                                  {isReturnPending && (
+                                    <span className="text-[10px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded">
+                                      ⏳ Khách yêu cầu hoàn hàng (Chờ Shop duyệt)
+                                    </span>
+                                  )}
+
+                                  {isReturnApproved ? (
+                                    <span className="text-[10px] font-bold text-blue-800 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded">
+                                      ✓ Shop đã đồng ý hoàn hàng
+                                    </span>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      disabled={!canAdminConfirmCompletion}
+                                      title={
+                                        canAdminConfirmCompletion
+                                          ? 'Đủ 2 bằng chứng (Mã vận đơn + Khách đã nhận hàng) — bấm để hoàn tất & mở khóa giải ngân'
+                                          : 'Bị khóa: Chỉ bật khi Shop có mã vận đơn VÀ Khách hàng đã bấm "Đã nhận được hàng"'
+                                      }
+                                      onClick={async () => {
+                                        if (!canAdminConfirmCompletion) return;
+                                        const res = await onUpdateStatus(order.id, 'completed');
+                                        if (!res || res.success) {
+                                          onToast('success', t('adminOpsW3.toastOrderUpdated', { id: order.id, status: t(ORDER_STATUS_META.completed.labelKey) }));
+                                        }
+                                      }}
+                                      className="h-7 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed text-white text-[11px] font-bold transition cursor-pointer whitespace-nowrap"
+                                    >
+                                      ✓ Xác nhận hoàn thành
+                                    </button>
+                                  )}
+                                </div>
+                              ) : order.status === 'pending' || order.status === 'confirmed' ? (
+                                <span className="text-[10.5px] text-slate-500 font-medium">
+                                  {order.status === 'pending' ? 'Chờ Shop xác nhận đơn' : 'Chờ Shop gửi vận đơn'}
+                                </span>
+                              ) : isRefunded ? (
+                                <span className="inline-flex w-fit items-center gap-1 px-2 py-0.5 rounded bg-teal-50 border border-teal-200 text-[10px] font-bold text-teal-800">
+                                  ✓ Đã hoàn tiền cho khách
+                                </span>
+                              ) : (
+                                <span className="text-[10px] text-slate-400 font-medium">
+                                  {order.status === 'completed' ? 'Đơn đã hoàn tất' : 'Đơn đã kết thúc'}
+                                </span>
+                              )}
+
+                              {showRefundBank && (
+                                <button
+                                  type="button"
+                                  onClick={() => setRefundBankOrderId(order.id)}
+                                  className="inline-flex items-center justify-center gap-1 h-7 px-2 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-[11px] font-bold text-blue-800 transition cursor-pointer"
+                                >
+                                  <CreditCard size={12} />
+                                  <span>STK hoàn tiền</span>
+                                </button>
+                              )}
+
+                              {canAdminMarkRefunded && (
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    const res = await onAdminRefund!(order.id);
+                                    if (res.success) {
+                                      onToast('success', `Đã xác nhận hoàn tiền cho đơn #${order.id}.`);
+                                    }
+                                  }}
+                                  className="h-7 px-2.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[10.5px] font-bold transition cursor-pointer whitespace-nowrap"
+                                >
+                                  ✓ Xác nhận đã hoàn tiền
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })()}
                       </td>
                     </tr>
                   );
@@ -780,6 +885,42 @@ export const AdminCmsSection: React.FC<CmsProps> = ({
     onToast('success', t('adminOpsW3.toastVoucherDeleted', { code }));
   };
 
+  const handleApproveVoucher = async (code: string) => {
+    const res = await commerceApi.approveVoucher(code);
+    if (!res.success || !res.data) {
+      onToast('error', res.error?.message || (locale === 'en' ? 'Failed to approve voucher.' : 'Không thể duyệt voucher.'));
+      return;
+    }
+    const next = config.vouchers.map((v) =>
+      v.code === code
+        ? { ...v, approvalStatus: 'APPROVED' as const, active: true, showOnStorefront: true, rejectionReason: null }
+        : v
+    );
+    onSaveConfig({ ...config, vouchers: next });
+    onToast('success', locale === 'en' ? `Approved shop voucher ${code}.` : `Đã duyệt & kích hoạt mã ${code} của gian hàng.`);
+  };
+
+  const handleRejectVoucher = async (code: string) => {
+    const reason = window.prompt(
+      locale === 'en'
+        ? `Enter rejection reason for shop voucher "${code}":`
+        : `Nhập lý do từ chối mã giảm giá "${code}" của gian hàng:`
+    );
+    if (!reason || !reason.trim()) return;
+    const res = await commerceApi.rejectVoucher(code, reason.trim());
+    if (!res.success || !res.data) {
+      onToast('error', res.error?.message || (locale === 'en' ? 'Failed to reject voucher.' : 'Không thể từ chối voucher.'));
+      return;
+    }
+    const next = config.vouchers.map((v) =>
+      v.code === code
+        ? { ...v, approvalStatus: 'REJECTED' as const, active: false, showOnStorefront: false, rejectionReason: reason.trim() }
+        : v
+    );
+    onSaveConfig({ ...config, vouchers: next });
+    onToast('success', locale === 'en' ? `Rejected voucher ${code}.` : `Đã từ chối mã ${code}.`);
+  };
+
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
       {/* Left: Hero & Marquee Editor */}
@@ -1071,88 +1212,81 @@ export const AdminCmsSection: React.FC<CmsProps> = ({
 
         <div className="space-y-2 max-h-[380px] overflow-y-auto pr-1">
           {config.vouchers.map((v) => {
-            const isExpired = Boolean(v.expiresAt && new Date(v.expiresAt).getTime() < Date.now());
-            const isDepleted = Boolean(v.usageLimit && Number(v.usedCount || 0) >= v.usageLimit);
-            const expLabel = v.expiresAt
-              ? new Date(v.expiresAt).toLocaleString(locale === 'en' ? 'en-US' : 'vi-VN', {
-                  day: '2-digit',
-                  month: '2-digit',
-                  year: 'numeric',
-                  hour: '2-digit',
-                  minute: '2-digit',
-                })
-              : null;
-
+            const meta = getVoucherRuntimeMeta(v, locale);
             return (
               <div
                 key={v.code}
                 className={`p-3 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
-                  v.active && !isExpired && !isDepleted
+                  meta.isUsableNow
                     ? 'bg-[#F7F7F5] border-slate-200'
-                    : 'bg-rose-50/40 border-rose-200 opacity-75'
+                    : meta.approvalStatus === 'PENDING'
+                      ? 'bg-amber-50/40 border-amber-200'
+                      : 'bg-rose-50/40 border-rose-200 opacity-75'
                 }`}
               >
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="font-mono font-black text-xs px-2 py-0.5 rounded bg-amber-50 border border-amber-300 text-[#9A6E24]">
-                      {v.code}
-                    </span>
-                    <span className="font-mono text-xs font-bold text-emerald-700">
-                      {v.discountType === 'percent'
-                        ? `-${v.discountValue}%`
-                        : `-${v.discountValue.toLocaleString('vi-VN')}₫`}
-                    </span>
-                    {isExpired && (
-                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 border border-rose-200">
-                        {t('adminOpsW3.voucherExpiredBadge')}
-                      </span>
-                    )}
-                    {!isExpired && isDepleted && (
-                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-200">
-                        {t('adminOpsW3.voucherDepletedBadge')}
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-xs font-semibold text-[#14161A] truncate mt-1">{locale === 'en' ? v.titleEn : v.titleVi}</p>
-                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 mt-1 text-[10px] text-slate-500 font-medium">
-                    {(v.minOrderAmount || 0) > 0 && (
-                      <span>{t('adminOpsW3.voucherMinOrderTag', { amount: Number(v.minOrderAmount).toLocaleString('vi-VN') })}</span>
-                    )}
-                    {v.maxDiscountAmount && v.maxDiscountAmount > 0 && (
-                      <span>{t('adminOpsW3.voucherMaxDiscountTag', { amount: v.maxDiscountAmount.toLocaleString('vi-VN') })}</span>
-                    )}
-                    {expLabel && <span>{t('adminOpsW3.voucherExpiresTag', { date: expLabel })}</span>}
-                    <span>
-                      {v.usageLimit
-                        ? t('adminOpsW3.voucherUsageLimitedTag', { used: v.usedCount || 0, limit: v.usageLimit })
-                        : t('adminOpsW3.voucherUsageUnlimitedTag', { used: v.usedCount || 0 })}
-                    </span>
-                  </div>
-                </div>
+                <VoucherMetaSummary
+                  voucher={v}
+                  title={locale === 'en' ? v.titleEn : v.titleVi}
+                  locale={locale}
+                  showScopeBadge
+                />
 
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => toggleVoucherField(v.code, 'showOnStorefront')}
-                  className={`px-2.5 py-1 rounded-lg text-[10.5px] font-bold border cursor-pointer whitespace-nowrap ${
-                    v.showOnStorefront
-                      ? 'bg-blue-50 text-blue-700 border-blue-200'
-                      : 'bg-white text-slate-600 border-slate-200'
-                  }`}
-                >
-                  {v.showOnStorefront ? t('adminOpsW3.showOnStorefront') : t('adminOpsW3.codeOnly')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => toggleVoucherField(v.code, 'active')}
-                  className={`px-2.5 py-1 rounded-lg text-[10.5px] font-bold border cursor-pointer whitespace-nowrap ${
-                    v.active
-                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                      : 'bg-rose-50 text-rose-700 border-rose-200'
-                  }`}
-                >
-                  {v.active ? t('adminOpsW3.voucherActive') : t('adminOpsW3.voucherPaused')}
-                </button>
+              <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                {v.approvalStatus === 'PENDING' ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => handleApproveVoucher(v.code)}
+                      className="px-2.5 py-1 rounded-lg text-[10.5px] font-bold bg-emerald-600 hover:bg-emerald-700 text-white border-0 cursor-pointer whitespace-nowrap"
+                    >
+                      {locale === 'en' ? 'Approve' : 'Duyệt mã'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleRejectVoucher(v.code)}
+                      className="px-2.5 py-1 rounded-lg text-[10.5px] font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 cursor-pointer whitespace-nowrap"
+                    >
+                      {locale === 'en' ? 'Reject' : 'Từ chối'}
+                    </button>
+                  </>
+                ) : v.approvalStatus === 'REJECTED' ? (
+                  <button
+                    type="button"
+                    onClick={() => handleApproveVoucher(v.code)}
+                    className="px-2.5 py-1 rounded-lg text-[10.5px] font-bold bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 cursor-pointer whitespace-nowrap"
+                  >
+                    {locale === 'en' ? 'Re-approve' : 'Duyệt lại'}
+                  </button>
+                ) : meta.isExpired || meta.isDepleted ? (
+                  <span className="px-2.5 py-1 rounded-lg text-[10.5px] font-bold bg-slate-100 text-slate-500 border border-slate-200 whitespace-nowrap">
+                    {locale === 'en' ? 'Ended' : 'Đã kết thúc'}
+                  </span>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => toggleVoucherField(v.code, 'showOnStorefront')}
+                      className={`px-2.5 py-1 rounded-lg text-[10.5px] font-bold border cursor-pointer whitespace-nowrap ${
+                        v.showOnStorefront
+                          ? 'bg-blue-50 text-blue-700 border-blue-200'
+                          : 'bg-white text-slate-600 border-slate-200'
+                      }`}
+                    >
+                      {v.showOnStorefront ? t('adminOpsW3.showOnStorefront') : t('adminOpsW3.codeOnly')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => toggleVoucherField(v.code, 'active')}
+                      className={`px-2.5 py-1 rounded-lg text-[10.5px] font-bold border cursor-pointer whitespace-nowrap ${
+                        v.active
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : 'bg-rose-50 text-rose-700 border-rose-200'
+                      }`}
+                    >
+                      {v.active ? t('adminOpsW3.voucherActive') : t('adminOpsW3.voucherPaused')}
+                    </button>
+                  </>
+                )}
                 <button
                   type="button"
                   onClick={() => deleteVoucher(v.code)}

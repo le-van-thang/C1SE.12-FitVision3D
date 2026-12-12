@@ -373,6 +373,12 @@ export async function ensureCommerceTablesAndSeed(): Promise<void> {
         ALTER TABLE vouchers ADD COLUMN IF NOT EXISTS max_discount_amount INTEGER NULL;
         ALTER TABLE vouchers ADD COLUMN IF NOT EXISTS usage_limit INTEGER NULL;
         ALTER TABLE vouchers ADD COLUMN IF NOT EXISTS used_count INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE vouchers ADD COLUMN IF NOT EXISTS shop_id UUID NULL;
+        ALTER TABLE vouchers ADD COLUMN IF NOT EXISTS shop_name VARCHAR(150) NULL;
+        ALTER TABLE vouchers ADD COLUMN IF NOT EXISTS approval_status VARCHAR(20) NOT NULL DEFAULT 'APPROVED';
+        ALTER TABLE vouchers ADD COLUMN IF NOT EXISTS rejection_reason TEXT NULL;
+        ALTER TABLE vouchers ADD COLUMN IF NOT EXISTS reviewed_by UUID NULL;
+        ALTER TABLE vouchers ADD COLUMN IF NOT EXISTS reviewed_at TIMESTAMPTZ NULL;
         ALTER TABLE vouchers ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
         UPDATE vouchers SET min_order_amount = 600000 WHERE UPPER(code) = 'FITVISION50' AND min_order_amount = 0;
 
@@ -499,6 +505,14 @@ export async function ensureCommerceTablesAndSeed(): Promise<void> {
         ALTER TABLE orders ADD COLUMN IF NOT EXISTS platform_fee_rate NUMERIC(6,4) NOT NULL DEFAULT 0.05;
         ALTER TABLE orders ADD COLUMN IF NOT EXISTS completed_at TIMESTAMPTZ;
         ALTER TABLE orders ADD COLUMN IF NOT EXISTS payout_status VARCHAR(30) NOT NULL DEFAULT 'PENDING_DELIVERY';
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS shipping_carrier VARCHAR(80) NULL;
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS tracking_code VARCHAR(100) NULL;
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS shipped_at TIMESTAMPTZ NULL;
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS buyer_confirmed_at TIMESTAMPTZ NULL;
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS return_status VARCHAR(25) NOT NULL DEFAULT 'NONE';
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS return_reason TEXT NULL;
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS return_requested_at TIMESTAMPTZ NULL;
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS return_resolved_at TIMESTAMPTZ NULL;
         CREATE INDEX IF NOT EXISTS idx_orders_shop_id ON orders (shop_id);
         CREATE INDEX IF NOT EXISTS idx_orders_payment_group_id ON orders (payment_group_id);
         CREATE INDEX IF NOT EXISTS idx_orders_paypal_order_id ON orders (paypal_order_id);
