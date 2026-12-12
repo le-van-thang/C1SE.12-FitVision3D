@@ -62,7 +62,7 @@ describe('Anti-Spam Rate Limiter & Concurrency Protection', () => {
       // 1st attempt -> passes, remaining = 1
       const res1 = createMockRes();
       let next1Err = 'not-called';
-      limiter(makeReq(), res1, (err) => {
+      await limiter(makeReq(), res1, (err) => {
         next1Err = err ?? null;
       });
       assert.equal(next1Err, null);
@@ -71,7 +71,7 @@ describe('Anti-Spam Rate Limiter & Concurrency Protection', () => {
       // 2nd attempt -> passes, remaining = 0
       const res2 = createMockRes();
       let next2Err = 'not-called';
-      limiter(makeReq(), res2, (err) => {
+      await limiter(makeReq(), res2, (err) => {
         next2Err = err ?? null;
       });
       assert.equal(next2Err, null);
@@ -80,7 +80,7 @@ describe('Anti-Spam Rate Limiter & Concurrency Protection', () => {
       // 3rd attempt -> blocked with 429 + Retry-After
       const res3 = createMockRes();
       let next3Called = false;
-      limiter(makeReq(), res3, () => {
+      await limiter(makeReq(), res3, () => {
         next3Called = true;
       });
       assert.equal(next3Called, false);
@@ -91,7 +91,7 @@ describe('Anti-Spam Rate Limiter & Concurrency Protection', () => {
       // Whitelisted / skipped path still passes cleanly
       const resSkip = createMockRes();
       let nextSkipErr = 'not-called';
-      limiter(makeReq({ path: '/health' }), resSkip, (err) => {
+      await limiter(makeReq({ path: '/health' }), resSkip, (err) => {
         nextSkipErr = err ?? null;
       });
       assert.equal(nextSkipErr, null);
@@ -99,7 +99,7 @@ describe('Anti-Spam Rate Limiter & Concurrency Protection', () => {
       // x-test-suite bypass header works in non-production environments
       const resBypass = createMockRes();
       let nextBypassErr = 'not-called';
-      limiter(makeReq({ headers: { 'x-test-suite': 'true' } }), resBypass, (err) => {
+      await limiter(makeReq({ headers: { 'x-test-suite': 'true' } }), resBypass, (err) => {
         nextBypassErr = err ?? null;
       });
       assert.equal(nextBypassErr, null);
@@ -108,7 +108,7 @@ describe('Anti-Spam Rate Limiter & Concurrency Protection', () => {
       process.env.NODE_ENV = 'production';
       const resProdBypass = createMockRes();
       let prodBypassNextCalled = false;
-      limiter(makeReq({ headers: { 'x-test-suite': 'true' } }), resProdBypass, () => {
+      await limiter(makeReq({ headers: { 'x-test-suite': 'true' } }), resProdBypass, () => {
         prodBypassNextCalled = true;
       });
       assert.equal(prodBypassNextCalled, false);
@@ -119,7 +119,7 @@ describe('Anti-Spam Rate Limiter & Concurrency Protection', () => {
       await new Promise((r) => setTimeout(r, 75));
       const resReset = createMockRes();
       let nextResetErr = 'not-called';
-      limiter(makeReq(), resReset, (err) => {
+      await limiter(makeReq(), resReset, (err) => {
         nextResetErr = err ?? null;
       });
       assert.equal(nextResetErr, null);

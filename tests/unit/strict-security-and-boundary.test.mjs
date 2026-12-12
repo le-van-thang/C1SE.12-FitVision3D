@@ -183,7 +183,7 @@ describe('Strict Security, Boundary & Negative Tests (Enterprise QA)', () => {
     assert.ok(large.shoulderBreadth > small.shoulderBreadth);
   });
 
-  it('TC-STRICT-04: createRateLimiter blocks x-test-suite bypass in production and isolates user-or-ip keys', () => {
+  it('TC-STRICT-04: createRateLimiter blocks x-test-suite bypass in production and isolates user-or-ip keys', async () => {
     const prevNodeEnv = process.env.NODE_ENV;
     process.env.NODE_ENV = 'production';
     try {
@@ -195,10 +195,10 @@ describe('Strict Security, Boundary & Negative Tests (Enterprise QA)', () => {
         directJsonResponse: true,
       });
 
-      const run = (reqOverrides = {}) => {
+      const run = async (reqOverrides = {}) => {
         const res = createMockRes();
         let nextCalled = false;
-        limiter(
+        await limiter(
           { ip: '198.51.100.42', path: '/login', baseUrl: '/api/v1/auth', headers: {}, ...reqOverrides },
           res,
           () => {
@@ -208,18 +208,18 @@ describe('Strict Security, Boundary & Negative Tests (Enterprise QA)', () => {
         return { res, nextCalled };
       };
 
-      assert.equal(run({ user: { sub: 'user-a' }, headers: { 'x-test-suite': 'true' } }).nextCalled, true);
-      assert.equal(run({ user: { sub: 'user-a' }, headers: { 'x-test-suite': 'true' } }).nextCalled, true);
+      assert.equal((await run({ user: { sub: 'user-a' }, headers: { 'x-test-suite': 'true' } })).nextCalled, true);
+      assert.equal((await run({ user: { sub: 'user-a' }, headers: { 'x-test-suite': 'true' } })).nextCalled, true);
 
       // 3rd attempt for user-a must return 429 even with x-test-suite: true in production
-      const blocked = run({ user: { sub: 'user-a' }, headers: { 'x-test-suite': 'true' } });
+      const blocked = await run({ user: { sub: 'user-a' }, headers: { 'x-test-suite': 'true' } });
       assert.equal(blocked.nextCalled, false);
       assert.equal(blocked.res.statusCode, 429);
       assert.equal(blocked.res.headers.get('x-ratelimit-remaining'), '0');
       assert.ok(Number(blocked.res.headers.get('retry-after')) >= 1);
 
       // Different user on the exact same IP still has independent quota
-      assert.equal(run({ user: { sub: 'user-b' } }).nextCalled, true);
+      assert.equal((await run({ user: { sub: 'user-b' } })).nextCalled, true);
     } finally {
       if (prevNodeEnv === undefined) delete process.env.NODE_ENV;
       else process.env.NODE_ENV = prevNodeEnv;
