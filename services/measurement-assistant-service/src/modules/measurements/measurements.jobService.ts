@@ -1,6 +1,15 @@
 import crypto from 'node:crypto';
 import type { Request } from 'express';
-import { AppError, ErrorCode, callInternalService } from '@fitvision3d/service-kit';
+import {
+  AppError,
+  ErrorCode,
+  callInternalService,
+  redisDecr,
+  redisExpire,
+  redisGet,
+  redisIncr,
+  redisSet,
+} from '@fitvision3d/service-kit';
 import { query } from '../../config/database.js';
 import { env } from '../../config/env.js';
 import { ensureMeasurementsSchema } from './measurements.bootstrap.js';
@@ -24,9 +33,41 @@ const AI_WORKER_TIMEOUT_MS = Number.isFinite(parsedWorkerTimeout) && parsedWorke
 const parsedConcurrency = parseInt(process.env.AI_MAX_CONCURRENT_JOBS || '', 10);
 const MAX_CONCURRENT_AI_JOBS = Number.isFinite(parsedConcurrency) && parsedConcurrency > 0 ? parsedConcurrency : 2;
 let activeAiJobs = 0;
+const REDIS_ACTIVE_JOBS_KEY = 'fitvision:ai:active_jobs';
+const REDIS_JOB_PREFIX = 'fitvision:ai:job:';
+const REDIS_JOB_TTL_SECONDS = 1800;
 
-// In-memory store guarantees async queue works even when PostgreSQL is unavailable in local dev
+// In-memory store guarantees async queue works even when PostgreSQL & Redis are unavailable in local dev
 const memoryJobs = new Map<string, MeasurementJobRecord>();
+
+async function acquireAiJobSlot(): Promise<{ acquired: boolean; viaRedis: boolean }> {
+  const redisCount = await redisIncr(REDIS_ACTIVE_JOBS_KEY);
+  if (redisCount !== null) {
+    await redisExpire(REDIS_ACTIVE_JOBS_KEY, 300);
+    if (redisCount > MAX_CONCURRENT_AI_JOBS) {
+      await redisDecr(REDIS_ACTIVE_JOBS_KEY);
+      return { acquired: false, viaRedis: true };
+    }
+    return { acquired: true, viaRedis: true };
+  }
+
+  if (activeAiJobs >= MAX_CONCURRENT_AI_JOBS) {
+    return { acquired: false, viaRedis: false };
+  }
+  activeAiJobs += 1;
+  return { acquired: true, viaRedis: false };
+}
+
+async function releaseAiJobSlot(viaRedis: boolean): Promise<void> {
+  if (viaRedis) {
+    const remaining = await redisDecr(REDIS_ACTIVE_JOBS_KEY);
+    if (remaining !== null && remaining < 0) {
+      await redisSet(REDIS_ACTIVE_JOBS_KEY, '0', 300);
+    }
+    return;
+  }
+  activeAiJobs = Math.max(0, activeAiJobs - 1);
+}
 
 export function readMultipartBuffer(req: Request, maxBytes = MAX_UPLOAD_BYTES): Promise<Buffer> {
   return new Promise((resolve, reject) => {
@@ -49,6 +90,7 @@ export function readMultipartBuffer(req: Request, maxBytes = MAX_UPLOAD_BYTES): 
 
 async function persistJobCreate(record: MeasurementJobRecord): Promise<void> {
   memoryJobs.set(record.jobId, record);
+  await redisSet(`${REDIS_JOB_PREFIX}${record.jobId}`, JSON.stringify(record), REDIS_JOB_TTL_SECONDS);
   try {
     await ensureMeasurementsSchema();
     await query(
@@ -73,13 +115,25 @@ async function persistJobUpdate(
   patch: Partial<Pick<MeasurementJobRecord, 'status' | 'result' | 'errorMessage' | 'executionTimeMs'>>
 ): Promise<void> {
   const updatedAt = new Date().toISOString();
-  const current = memoryJobs.get(jobId);
-  if (current) {
-    memoryJobs.set(jobId, {
-      ...current,
+  let merged = memoryJobs.get(jobId);
+  if (!merged) {
+    const cached = await redisGet(`${REDIS_JOB_PREFIX}${jobId}`);
+    if (cached) {
+      try {
+        merged = JSON.parse(cached) as MeasurementJobRecord;
+      } catch {
+        merged = undefined;
+      }
+    }
+  }
+  if (merged) {
+    const nextRecord: MeasurementJobRecord = {
+      ...merged,
       ...patch,
       updatedAt,
-    });
+    };
+    memoryJobs.set(jobId, nextRecord);
+    await redisSet(`${REDIS_JOB_PREFIX}${jobId}`, JSON.stringify(nextRecord), REDIS_JOB_TTL_SECONDS);
   }
 
   try {
@@ -138,6 +192,14 @@ export async function getMeasurementJob(jobId: string): Promise<MeasurementJobRe
   } catch {
     // fallback below
   }
+  const cached = await redisGet(`${REDIS_JOB_PREFIX}${jobId}`);
+  if (cached) {
+    try {
+      return JSON.parse(cached) as MeasurementJobRecord;
+    } catch {
+      // ignore malformed cache
+    }
+  }
   return memoryJobs.get(jobId) ?? null;
 }
 
@@ -147,7 +209,8 @@ export async function enqueueAiMeasurementJob(params: {
   rawBody: Buffer;
   ipAddress?: string;
 }): Promise<{ jobId: string; status: MeasurementJobStatus; pollUrl: string }> {
-  if (activeAiJobs >= MAX_CONCURRENT_AI_JOBS) {
+  const slot = await acquireAiJobSlot();
+  if (!slot.acquired) {
     params.rawBody.fill(0);
     throw new AppError(
       503,
@@ -170,9 +233,8 @@ export async function enqueueAiMeasurementJob(params: {
     updatedAt: now,
   });
 
-  activeAiJobs += 1;
   // Fire-and-forget asynchronous dispatch to Python SMPLer-X Worker (Rule #8)
-  void dispatchJobToAiWorker(jobId, params);
+  void dispatchJobToAiWorker(jobId, params, slot.viaRedis);
 
   return {
     jobId,
@@ -183,7 +245,8 @@ export async function enqueueAiMeasurementJob(params: {
 
 async function dispatchJobToAiWorker(
   jobId: string,
-  params: { userId: string | null; contentType: string; rawBody: Buffer; ipAddress?: string }
+  params: { userId: string | null; contentType: string; rawBody: Buffer; ipAddress?: string },
+  slotViaRedis: boolean
 ): Promise<void> {
   const startedAt = Date.now();
   await persistJobUpdate(jobId, { status: 'PROCESSING' });
@@ -247,7 +310,7 @@ async function dispatchJobToAiWorker(
       executionTimeMs: elapsed,
     });
   } finally {
-    activeAiJobs = Math.max(0, activeAiJobs - 1);
+    await releaseAiJobSlot(slotViaRedis);
     clearTimeout(timer);
     // Strict Zero-Retention: explicitly wipe in-memory image buffer after processing
     params.rawBody.fill(0);

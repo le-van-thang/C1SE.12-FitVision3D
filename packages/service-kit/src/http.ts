@@ -66,7 +66,7 @@ export function createBaseExpressApp(options: {
   const app = express();
   const shared = getSharedEnv();
 
-  app.set('trust proxy', 1);
+  app.set('trust proxy', true);
 
   const allowedOrigins = shared.CLIENT_ORIGIN
     .split(',')
