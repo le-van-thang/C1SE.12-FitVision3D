@@ -39,6 +39,8 @@ import {
   Wallet,
   Settings,
   Pencil,
+  Link2,
+  Check,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useI18n } from '@/i18n';
@@ -48,6 +50,7 @@ import { OrderRefundBankModal } from '@/components/commerce/OrderRefundBankModal
 import { ShopVouchersTab } from '@/components/shop/ShopVouchersTab';
 import { ShopSettingsTab } from '@/components/shop/ShopSettingsTab';
 import { ShopProductEditModal } from '@/components/shop/ShopProductEditModal';
+import { copyProductShareLink } from '@/utils/productShare';
 import {
   addCustomColorWithoutToggle,
   compressImageToDataUrl,
@@ -259,6 +262,7 @@ export const ShopPortal: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [showAddForm, setShowAddForm] = useState(false);
   const [editingProduct, setEditingProduct] = useState<DbProduct | null>(null);
+  const [copiedProductId, setCopiedProductId] = useState<string | null>(null);
   const [dashboardAuthProvider, setDashboardAuthProvider] = useState<'google' | 'password' | null>(null);
 
   // Bank account & PayPal payout email state
@@ -2405,6 +2409,28 @@ export const ShopPortal: React.FC = () => {
                               className="flex-1 py-1.5 rounded-lg bg-[#14171C] hover:bg-slate-800 text-white text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer"
                             >
                               <Pencil size={12} /> {t('shopPortal.productEdit')}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                void copyProductShareLink(p, locale === 'en' ? 'en' : 'vi');
+                                setCopiedProductId(p.id);
+                                setTimeout(() => {
+                                  setCopiedProductId((prev) => (prev === p.id ? null : prev));
+                                }, 1800);
+                              }}
+                              className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer transition-colors ${
+                                copiedProductId === p.id
+                                  ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
+                                  : 'border-slate-200 hover:bg-slate-50 text-slate-700'
+                              }`}
+                              title={locale === 'en' ? 'Copy product link' : 'Sao chép link sản phẩm'}
+                            >
+                              {copiedProductId === p.id ? (
+                                <Check size={12} className="text-emerald-600" />
+                              ) : (
+                                <Link2 size={12} />
+                              )}
                             </button>
                             <button
                               type="button"

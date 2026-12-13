@@ -18,11 +18,14 @@ import {
   ExternalLink,
   Ruler,
   Pencil,
+  Share2,
+  Check,
 } from 'lucide-react';
 import { commerceApi, type DbProduct, type PublicStorefrontResponse } from '@/services/commerceApi';
 import { useI18n } from '@/i18n';
 import { useAuth } from '@/context/AuthContext';
 import { formatPrepTimeLabel, isValidShopImageUrl } from '@/components/shop/settings/shopSettingsHelpers';
+import { copyProductShareLink } from '@/utils/productShare';
 
 const TIER_BADGES: Record<'MALL' | 'PREFERRED' | 'REGULAR', { key: string; cls: string }> = {
   MALL: {
@@ -49,6 +52,7 @@ export const ShopStorefrontPage: React.FC = () => {
   const [selectedProduct, setSelectedProduct] = useState<DbProduct | null>(null);
   const [selectedColorHex, setSelectedColorHex] = useState<string>('');
   const [selectedSize, setSelectedSize] = useState<string>('');
+  const [copiedProductLink, setCopiedProductLink] = useState(false);
 
   const openProductDetail = (p: DbProduct) => {
     setSelectedProduct(p);
@@ -610,7 +614,31 @@ export const ShopStorefrontPage: React.FC = () => {
                   )}
                 </div>
 
-                <div className="space-y-1.5 pt-3 border-t border-slate-100">
+                <div className="space-y-2 pt-3 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void copyProductShareLink(selectedProduct, locale === 'en' ? 'en' : 'vi');
+                      setCopiedProductLink(true);
+                      setTimeout(() => setCopiedProductLink(false), 1800);
+                    }}
+                    className={`w-full py-2 px-4 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                      copiedProductLink
+                        ? 'bg-emerald-50 border-emerald-300 text-emerald-700'
+                        : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'
+                    }`}
+                  >
+                    {copiedProductLink ? <Check size={13} className="text-emerald-600" /> : <Share2 size={13} />}
+                    <span>
+                      {copiedProductLink
+                        ? locale === 'en'
+                          ? 'Product link copied'
+                          : 'Đã sao chép link sản phẩm'
+                        : locale === 'en'
+                          ? 'Share / Copy product link'
+                          : 'Chia sẻ / Copy link sản phẩm'}
+                    </span>
+                  </button>
                   {Boolean(
                     (currentUser && shop.owner_id && currentUser.id === shop.owner_id) ||
                       (currentStore &&
@@ -632,7 +660,7 @@ export const ShopStorefrontPage: React.FC = () => {
                   ) : (
                     <>
                       <Link
-                        to={`/?product=${encodeURIComponent(selectedProduct.id)}`}
+                        to={`/?product=${encodeURIComponent(selectedProduct.slug || selectedProduct.id)}`}
                         className="w-full py-2.5 px-4 rounded-xl bg-[#14171C] hover:bg-slate-800 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
                       >
                         <ExternalLink size={13} />

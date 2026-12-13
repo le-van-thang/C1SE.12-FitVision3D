@@ -81,3 +81,17 @@ services/ai-worker/output_measurements.json
 services/ai-worker/*.obj
 services/ai-worker/*.ply
 services/ai-worker/**/__pycache__/
+
+# Local Figma Code Layer metadata (keep local only)
+/.figma/entity_refs.json
+
+# Local Capstone submission, poster, slide & non-code reference docs (never push)
+C1SE.12 FITVISION 3D/
+C1SE.12_NOP_CAPSTONE/
+doccument_nopthaythai/
+thiết kê poster/
+thiết kế slide/
+UI/Spin Product.docx
+docs/BAO_CAO_PHAN_QUYEN_AI_CHATBOT_3_VAI_TRO.md
+docs/*studocu*.pdf
+.agents/rules/08-capstone-defense-rules.md

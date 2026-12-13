@@ -154,11 +154,13 @@ commerceInternalRouter.get('/system-settings', async (_req, res, next) => {
 commerceInternalRouter.get('/ai-context/admin', async (_req, res, next) => {
   try {
     await ensureCommerceTablesAndSeed();
-    const [statsRes, shopsRes, vouchersRes, logsRes] = await Promise.allSettled([
+    const [statsRes, shopsRes, vouchersRes, logsRes, productsRes, ordersRes] = await Promise.allSettled([
       adminRepository.getStats(),
       adminRepository.getAllShops(),
       commerceRepository.listVouchers(),
       adminRepository.getAuditLogs(10),
+      commerceRepository.listProducts(true),
+      commerceRepository.listOrdersForActor({ sub: 'system-admin-ai', role: 'ADMIN' }),
     ]);
 
     sendSuccess(res, {
@@ -166,6 +168,8 @@ commerceInternalRouter.get('/ai-context/admin', async (_req, res, next) => {
       shops: shopsRes.status === 'fulfilled' ? shopsRes.value : [],
       vouchers: vouchersRes.status === 'fulfilled' ? vouchersRes.value : [],
       logs: logsRes.status === 'fulfilled' ? logsRes.value : [],
+      products: productsRes.status === 'fulfilled' ? productsRes.value : [],
+      orders: ordersRes.status === 'fulfilled' ? ordersRes.value : [],
     });
   } catch (err) {
     next(err);

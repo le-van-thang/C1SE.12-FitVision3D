@@ -27,5 +27,8 @@ export const env = {
   AI_WORKER_URL: shared.AI_WORKER_URL,
 
   GEMINI_API_KEY: (process.env.GEMINI_API_KEY || '').trim(),
+  GEMINI_MODEL: (process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim(),
+  NVIDIA_API_KEY: (process.env.NVIDIA_API_KEY || '').trim(),
+  NVIDIA_MODEL: (process.env.NVIDIA_MODEL || 'meta/llama-3.3-70b-instruct').trim(),
 };
 
