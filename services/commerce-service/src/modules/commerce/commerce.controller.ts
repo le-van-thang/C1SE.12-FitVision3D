@@ -30,6 +30,50 @@ export const commerceController = {
     sendSuccess(res, paypalService.getPublicConfig(settings as any));
   },
 
+  async listPublicCombos(_req: Request, res: Response, next: NextFunction) {
+    try {
+      const combos = await commerceRepository.listPublicCombos();
+      sendSuccess(res, combos);
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  async previewCheckout(req: Request, res: Response, next: NextFunction) {
+    try {
+      if (!req.user) {
+        throw new AppError(401, ErrorCode.AUTH_UNAUTHORIZED, 'Vui lòng đăng nhập để xem báo giá thanh toán.');
+      }
+      if (req.user.role === 'SHOP_OWNER') {
+        throw new AppError(
+          403,
+          ErrorCode.FORBIDDEN_INSUFFICIENT_PERMISSIONS,
+          'Tài khoản Chủ Shop không dùng để đặt hàng cá nhân. Vui lòng dùng tài khoản Khách hàng (USER).'
+        );
+      }
+      const b = req.body || {};
+      const pricing = await commerceRepository.previewCheckoutPricing({
+        customerId: req.user.sub,
+        items: b.items,
+        couponCode: b.coupon_code || b.voucherCode ? String(b.coupon_code || b.voucherCode).trim().toUpperCase() : undefined,
+      });
+      const appliedComboIds = pricing.subOrders
+        .map((s) => s.appliedComboId)
+        .filter((id): id is string => Boolean(id))
+        .sort();
+      sendSuccess(res, {
+        ...pricing,
+        expectedPricing: {
+          totalAmountVnd: pricing.totalAmountVnd,
+          comboDiscountVnd: pricing.comboDiscountVnd,
+          appliedComboIds,
+        },
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+
   async createPayPalOrder(req: Request, res: Response, next: NextFunction) {
     try {
       if (!req.user) {
@@ -54,9 +98,26 @@ export const commerceController = {
         couponCode: b.coupon_code || b.voucherCode ? String(b.coupon_code || b.voucherCode).trim().toUpperCase() : undefined,
         estimatedDelivery: b.estimated_delivery ? String(b.estimated_delivery) : undefined,
         measurementSnapshot: b.measurement_snapshot ?? null,
+        expectedPricing: b.expected_pricing || b.expectedPricing || undefined,
       });
       sendSuccess(res, result, 201);
-    } catch (err) {
+    } catch (err: any) {
+      if (err?.statusCode === 409 && err?.pricing) {
+        res.status(409).json({
+          success: false,
+          data: {
+            reason: err.reason || 'COMBO_OR_PRICE_CHANGED',
+            pricing: err.pricing,
+          },
+          error: {
+            code: err.code || ErrorCode.VALIDATION_FAILED,
+            message: err.message,
+            details: err.details,
+          },
+          timestamp: new Date().toISOString(),
+        });
+        return;
+      }
       next(err);
     }
   },
@@ -238,7 +299,10 @@ export const commerceController = {
       }
       const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
       const reason = String(req.body?.reason || '');
-      const updated = await commerceRepository.buyerRequestOrderReturn(id, req.user.sub, reason);
+      const returnItemIds = Array.isArray(req.body?.returnItemIds)
+        ? req.body.returnItemIds.map((x: any) => String(x))
+        : undefined;
+      const updated = await commerceRepository.buyerRequestOrderReturn(id, req.user.sub, reason, returnItemIds);
       sendSuccess(res, updated);
     } catch (err) {
       next(err);
@@ -264,6 +328,19 @@ export const commerceController = {
       const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
       const updated = await commerceRepository.adminCompleteOrderRefund(id);
       sendSuccess(res, updated);
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  async adminRetryAutoRefund(req: Request, res: Response, next: NextFunction) {
+    try {
+      if (!req.user || req.user.role !== 'ADMIN') {
+        throw new AppError(403, ErrorCode.FORBIDDEN_INSUFFICIENT_PERMISSIONS, 'Chỉ Quản trị viên mới có quyền thử hoàn tiền lại.');
+      }
+      const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+      const result = await commerceRepository.adminRetryAutoRefund(id);
+      sendSuccess(res, result);
     } catch (err) {
       next(err);
     }

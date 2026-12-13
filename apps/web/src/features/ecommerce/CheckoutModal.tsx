@@ -20,7 +20,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useOrders } from '@/context/OrderContext';
 import { useI18n } from '@/i18n';
 import { loadPlatformConfig, type PlatformVoucher } from '@/services/platformConfig';
-import { commerceApi, type PayPalPublicConfig } from '@/services/commerceApi';
+import { commerceApi, type CheckoutPreviewPricing, type PayPalPublicConfig } from '@/services/commerceApi';
 import { showGlobalToast } from '@/components/common/GlobalToastHost';
 import { loadFullScanSnapshot } from '@/utils/bodyProfileStorage';
 import { PayPalSmartButton } from './PayPalSmartButton';
@@ -100,12 +100,17 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const isBusy = paymentPhase === 'creating_order' || paymentPhase === 'capturing';
   const isFormLocked = paymentPhase !== 'idle';
 
-  // Coupon code & membership tier (for Gold/VIP freeship parity with backend)
+  // Coupon code & authoritative backend checkout preview pricing
   const [couponCode, setCouponCode] = useState('');
-  const [appliedDiscount, setAppliedDiscount] = useState(0);
+  const [appliedCouponCode, setAppliedCouponCode] = useState('');
   const [couponError, setCouponError] = useState<string | null>(null);
   const [couponSuccess, setCouponSuccess] = useState<string | null>(null);
-  const [memberTierId, setMemberTierId] = useState<string>('member');
+  const [previewPricing, setPreviewPricing] = useState<CheckoutPreviewPricing | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const [previewReloadTick, setPreviewReloadTick] = useState(0);
+  const [pendingPriceConfirm, setPendingPriceConfirm] = useState<CheckoutPreviewPricing | null>(null);
+  const previewSeqRef = React.useRef(0);
 
   // Copy states
   const [copiedField, setCopiedField] = useState<string | null>(null);
@@ -132,9 +137,12 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       setPendingGoBackToCart(false);
       setPaypalResetSeq(0);
       setCouponCode('');
-      setAppliedDiscount(0);
+      setAppliedCouponCode('');
       setCouponError(null);
       setCouponSuccess(null);
+      setPreviewPricing(null);
+      setPreviewError(null);
+      setPendingPriceConfirm(null);
       setStep('checkout');
       setCreatedOrder(null);
       setCreatedOrders([]);
@@ -147,13 +155,6 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       setMakeNewAddressDefault(userAddresses.length === 0);
 
       let active = true;
-      if (isAuthenticated) {
-        void commerceApi.getMembership().then((mRes) => {
-          if (active && mRes.success && mRes.data?.tierId) {
-            setMemberTierId(String(mRes.data.tierId));
-          }
-        });
-      }
       void commerceApi.getPayPalConfig().then((res) => {
         if (!active) return;
         const envClientId = (import.meta.env.VITE_PAYPAL_CLIENT_ID as string | undefined) || '';
@@ -178,9 +179,12 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       };
     } else {
       setCouponCode('');
-      setAppliedDiscount(0);
+      setAppliedCouponCode('');
       setCouponError(null);
       setCouponSuccess(null);
+      setPreviewPricing(null);
+      setPreviewError(null);
+      setPendingPriceConfirm(null);
       setFormError(null);
       setUnpaidBanner(null);
       setShowExitConfirm(false);
@@ -247,13 +251,79 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     };
   }, [isOpen]);
 
-  if (!isOpen) return null;
+  const itemsSignature = items
+    .map((ci) => `${ci.id}:${ci.product.id}:${ci.variant?.id || ''}:${ci.variant?.size_label || ''}:${ci.quantity}`)
+    .join('|');
 
-  const subtotal = items.reduce(
-    (sum, item) => sum + (item.product.sale_price || item.product.price) * item.quantity,
-    0
-  );
-  const normalizedAppliedCoupon = appliedDiscount > 0 ? couponCode.trim().toUpperCase() : '';
+  // Authoritative backend preview pricing — re-fetched on items, variant/size, quantity, or voucher change; stale responses discarded
+  useEffect(() => {
+    if (!isOpen || !isAuthenticated || items.length === 0) {
+      previewSeqRef.current += 1;
+      setPreviewPricing(null);
+      setPreviewLoading(false);
+      setPreviewError(null);
+      return;
+    }
+
+    const seq = ++previewSeqRef.current;
+    setPreviewLoading(true);
+    setPreviewError(null);
+
+    void commerceApi
+      .previewCheckout({
+        items: items.map((item) => ({
+          id: item.id,
+          product_id: item.product.id,
+          variant_id: item.variant.id,
+          sku: item.variant.sku,
+          color_name: item.variant.color_name,
+          size_label: item.variant.size_label,
+          quantity: item.quantity,
+        })),
+        coupon_code: appliedCouponCode || undefined,
+      })
+      .then((res) => {
+        if (seq !== previewSeqRef.current) return; // Discard late stale response
+        if (res.success && res.data) {
+          setPreviewPricing(res.data);
+          setPreviewError(null);
+          if (appliedCouponCode) {
+            if (res.data.voucherUsed && res.data.voucherDiscountVnd > 0) {
+              setCouponError(null);
+              setCouponSuccess(
+                t('checkoutW1.couponApplied', {
+                  code: appliedCouponCode,
+                  label: `-${res.data.voucherDiscountVnd.toLocaleString('vi-VN')} ₫`,
+                  amount: res.data.voucherDiscountVnd.toLocaleString('vi-VN'),
+                })
+              );
+            } else if (res.data.voucherWarning) {
+              setCouponSuccess(null);
+              setCouponError(res.data.voucherWarning);
+            } else {
+              setCouponSuccess(null);
+              setCouponError(t('checkoutW1.voucherReplacedByCombo'));
+            }
+          }
+        } else {
+          setPreviewPricing(null);
+          setPreviewError(res.error?.message || t('checkoutW1.pricingError'));
+        }
+      })
+      .catch(() => {
+        if (seq !== previewSeqRef.current) return;
+        setPreviewPricing(null);
+        setPreviewError(t('checkoutW1.pricingError'));
+      })
+      .finally(() => {
+        if (seq === previewSeqRef.current) {
+          setPreviewLoading(false);
+        }
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, isAuthenticated, itemsSignature, appliedCouponCode, previewReloadTick]);
+
+  if (!isOpen) return null;
 
   const shopGroups = items.reduce<Record<string, { storeName: string; items: CartItem[] }>>((acc, item) => {
     const key = item.product.shop_id
@@ -266,32 +336,6 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     return acc;
   }, {});
   const shopGroupList = Object.values(shopGroups);
-  const firstShopSubtotal =
-    shopGroupList[0]?.items.reduce(
-      (sum, item) => sum + (item.product.sale_price || item.product.price) * item.quantity,
-      0
-    ) ?? 0;
-
-  // Match backend per-sub-order dynamic shipping rule from platform_settings
-  const platformPolicy = loadPlatformConfig();
-  const dynamicFreeshipThreshold = Number(platformPolicy.freeshipThresholdVnd ?? 1_000_000);
-  const dynamicStandardShipFee = Number(platformPolicy.standardShippingFeeVnd ?? 30_000);
-  const isVipTier = memberTierId === 'gold' || memberTierId === 'vip';
-  const shippingFee =
-    items.length === 0
-      ? 0
-      : shopGroupList.reduce((totalShip, group, idx) => {
-          const groupSubtotal = group.items.reduce(
-            (sum, item) => sum + (item.product.sale_price || item.product.price) * item.quantity,
-            0
-          );
-          const groupFreeShip =
-            groupSubtotal >= dynamicFreeshipThreshold ||
-            isVipTier ||
-            (idx === 0 && normalizedAppliedCoupon === 'FREESHIP3D');
-          return totalShip + (groupFreeShip ? 0 : dynamicStandardShipFee);
-        }, 0);
-  const totalAmount = Math.max(0, subtotal - appliedDiscount + shippingFee);
 
   const nowMs = Date.now();
   const availableVouchers = liveVouchers.filter((v) => {
@@ -309,18 +353,21 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     const code = rawCode.trim().toUpperCase();
     setCouponCode(code);
     if (!code) {
-      setAppliedDiscount(0);
+      setAppliedCouponCode('');
       setCouponError(t('checkoutW1.couponRequired'));
       return;
     }
 
-    const discountBase = shopGroupList.length > 0 ? firstShopSubtotal : subtotal;
-
-    // Validate in real time against PostgreSQL (active status, approval, shop scope, expiry window, min order, max discount, usage limit, membership)
+    const fallbackItemsSubtotal = items.reduce((sum, ci) => {
+      const unitPrice =
+        ci.product.sale_price && ci.product.sale_price > 0 ? ci.product.sale_price : ci.product.price;
+      return sum + unitPrice * ci.quantity;
+    }, 0);
+    const baseSub = previewPricing?.subtotalVnd ?? fallbackItemsSubtotal;
     const serverRes = await commerceApi.validateVoucher({
       code,
-      subtotalVnd: subtotal,
-      discountBaseSubtotalVnd: discountBase,
+      subtotalVnd: baseSub,
+      discountBaseSubtotalVnd: previewPricing?.subOrders?.[0]?.subtotalVnd ?? baseSub,
       items: items.map((ci) => {
         const unitPrice = ci.product.sale_price && ci.product.sale_price > 0 ? ci.product.sale_price : ci.product.price;
         return {
@@ -334,34 +381,11 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     });
 
     if (serverRes.success && serverRes.data?.valid) {
-      const matched = serverRes.data.voucher;
-      const discount = Number(serverRes.data.discountAmount || 0);
-      setAppliedDiscount(discount);
-      const label =
-        matched.discount_type === 'percent'
-          ? `-${matched.discount_value}%${
-              matched.max_discount_amount
-                ? ` (${locale === 'en' ? 'max' : 'tối đa'} ${Number(matched.max_discount_amount).toLocaleString('vi-VN')}₫)`
-                : ''
-            }`
-          : `-${discount.toLocaleString('vi-VN')} ₫`;
-      const multiShopNote =
-        shopGroupList.length > 1
-          ? locale === 'en'
-            ? ` on ${shopGroupList[0].storeName}`
-            : ` cho đơn ${shopGroupList[0].storeName}`
-          : '';
-      setCouponSuccess(
-        t('checkoutW1.couponApplied', {
-          code: matched.code,
-          label: `${label}${multiShopNote}`,
-          amount: discount.toLocaleString('vi-VN'),
-        })
-      );
+      setAppliedCouponCode(code);
       return;
     }
 
-    setAppliedDiscount(0);
+    setAppliedCouponCode('');
     setCouponError(serverRes.error?.message || t('checkoutW1.couponInvalid'));
   };
 
@@ -372,9 +396,17 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
   const handleClearCoupon = () => {
     setCouponCode('');
-    setAppliedDiscount(0);
+    setAppliedCouponCode('');
     setCouponError(null);
     setCouponSuccess(null);
+  };
+
+  const handleConfirmUpdatedPricing = () => {
+    if (!pendingPriceConfirm) return;
+    setPreviewPricing(pendingPriceConfirm);
+    setPendingPriceConfirm(null);
+    setFormError(null);
+    setPaypalResetSeq((n) => n + 1);
   };
 
   const handleCopy = (text: string, field: string) => {
@@ -383,8 +415,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     setTimeout(() => setCopiedField(null), 2000);
   };
 
-  const vndRate = paypalConfig?.vndRate || 25400;
-  const estimatedUsd = Math.max(0.01, Math.round((totalAmount / vndRate) * 100) / 100);
+  const isPricingReady =
+    Boolean(previewPricing) && !previewLoading && !previewError && !pendingPriceConfirm;
   const resolvedPayPalClientId =
     paypalConfig?.clientId || (import.meta.env.VITE_PAYPAL_CLIENT_ID as string | undefined) || '';
 
@@ -448,15 +480,26 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       setFormError(msg);
       return msg;
     }
+    if (!isPricingReady || !previewPricing) {
+      const msg = previewError || t('checkoutW1.pricingLoading');
+      setFormError(msg);
+      return msg;
+    }
     return null;
   };
 
   const handleCreatePayPalServerOrder = async (): Promise<string | null> => {
+    if (!previewPricing || !isPricingReady) {
+      const msg = previewError || t('checkoutW1.pricingError');
+      setFormError(msg);
+      throw new Error(msg);
+    }
     setPaymentPhase('creating_order');
     setFormError(null);
     setUnpaidBanner(null);
     setShowExitConfirm(false);
     let createdPaypalOrderId: string | null = null;
+    let isPriceChanged409 = false;
     try {
       const estimatedDelivery = t('checkoutW1.estimatedDeliveryRange');
 
@@ -477,10 +520,18 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
           size_label: item.variant.size_label,
           quantity: item.quantity,
         })),
-        coupon_code: normalizedAppliedCoupon || undefined,
+        coupon_code: previewPricing.voucherUsed ? appliedCouponCode || undefined : undefined,
         estimated_delivery: estimatedDelivery,
         measurement_snapshot: buildMeasurementSnapshot(),
+        expected_pricing: previewPricing.expectedPricing,
       });
+
+      if (!res.success && res.data?.reason === 'COMBO_OR_PRICE_CHANGED' && res.data?.pricing) {
+        isPriceChanged409 = true;
+        setPendingPriceConfirm(res.data.pricing);
+        setFormError(null);
+        throw new Error(res.error?.message || t('checkoutW1.priceChangedTitle'));
+      }
 
       if (!res.success || !res.data?.paypalOrderId) {
         const msg = res.error?.message || t('checkoutW1.paypalInitError');
@@ -497,7 +548,9 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       return res.data.paypalOrderId;
     } catch (err) {
       const msg = err instanceof Error ? err.message : t('checkoutW1.paypalCreateOrderError');
-      setFormError(msg);
+      if (!isPriceChanged409) {
+        setFormError(msg);
+      }
       throw err instanceof Error ? err : new Error(msg);
     } finally {
       // Transition to awaiting_payment on success so PayPal inline Debit/Credit Card fields remain unlocked and focusable.
@@ -633,7 +686,9 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     setCreatedOrders([]);
     setCaptureMeta(null);
     setCouponCode('');
-    setAppliedDiscount(0);
+    setAppliedCouponCode('');
+    setPreviewPricing(null);
+    setPendingPriceConfirm(null);
     setCouponError(null);
     setCouponSuccess(null);
     setFormError(null);
@@ -1061,14 +1116,18 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                         {t('checkoutW1.paypalTitle')}
                       </strong>
                     </div>
-                    <span className="font-mono text-xs font-black text-blue-800 bg-blue-100/80 px-2.5 py-1 rounded-lg">
-                      ≈ ${estimatedUsd.toFixed(2)} USD
-                    </span>
+                    {isPricingReady && previewPricing && (
+                      <span className="font-mono text-xs font-black text-blue-800 bg-blue-100/80 px-2.5 py-1 rounded-lg whitespace-nowrap">
+                        ≈ ${previewPricing.totalAmountUsd.toFixed(2)}&nbsp;USD
+                      </span>
+                    )}
                   </div>
 
                   <p className="text-[11px] text-slate-600 leading-relaxed">
                     {t('checkoutW1.paypalDescPrefix')}{' '}
-                    <b className="font-mono text-slate-800">1 USD = {vndRate.toLocaleString('vi-VN')} ₫</b>
+                    <b className="font-mono text-slate-800 whitespace-nowrap">
+                      1 USD = {(previewPricing?.exchangeRateVnd || paypalConfig?.vndRate || 25400).toLocaleString('vi-VN')}&nbsp;₫
+                    </b>
                     {t('checkoutW1.paypalDescMid')}{' '}
                     <b>{t('checkoutW1.paypalEscrowHighlight', 'PayPal Escrow')}</b>{' '}
                     {t('checkoutW1.paypalDescSuffix')}
@@ -1131,7 +1190,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                   >
                     {t('checkoutW1.couponApply')}
                   </button>
-                  {appliedDiscount > 0 && (
+                  {Boolean(appliedCouponCode) && (
                     <button
                       type="button"
                       disabled={isFormLocked}
@@ -1146,7 +1205,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 {availableVouchers.length > 0 && (
                   <div className="pt-1 flex flex-wrap gap-1.5">
                     {availableVouchers.map((v) => {
-                      const isSelected = couponCode.trim().toUpperCase() === v.code.toUpperCase() && appliedDiscount > 0;
+                      const isSelected = Boolean(appliedCouponCode) && appliedCouponCode.toUpperCase() === v.code.toUpperCase();
                       const discountTag =
                         v.discountType === 'percent'
                           ? `-${v.discountValue}%`
@@ -1181,32 +1240,83 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 )}
               </div>
 
-              {/* 5. Tổng kết chi phí & Nút Đặt hàng */}
-              <div className="p-4 rounded-2xl bg-slate-100 border-2 border-slate-300 space-y-2 text-xs">
-                <div className="flex justify-between text-slate-600 font-medium">
-                  <span>{t('checkoutW1.subtotal')}</span>
-                  <span className="font-mono">{subtotal.toLocaleString('vi-VN')} ₫</span>
-                </div>
-                {appliedDiscount > 0 && (
-                  <div className="flex justify-between text-emerald-700 font-bold">
-                    <span>{t('checkoutW1.discount')}</span>
-                    <span className="font-mono">-{appliedDiscount.toLocaleString('vi-VN')} ₫</span>
+              {/* 5. Tổng kết chi phí & Nút Đặt hàng (100% từ API preview) */}
+              {pendingPriceConfirm && (
+                <div className="p-3.5 rounded-2xl bg-amber-50 border-2 border-amber-400 space-y-2 text-xs text-amber-950">
+                  <div className="flex items-start gap-2 font-black">
+                    <AlertTriangle size={16} className="text-amber-600 shrink-0 mt-0.5" />
+                    <span>{t('checkoutW1.priceChangedTitle')}</span>
                   </div>
-                )}
-                <div className="flex justify-between text-slate-600 font-medium">
-                  <span>{t('checkoutW1.shipping')}</span>
-                  <span className="font-bold text-emerald-700">
-                    {shippingFee === 0
-                      ? t('checkoutW1.freeShipping')
-                      : `${shippingFee.toLocaleString('vi-VN')} ₫`}
-                  </span>
+                  <p className="text-[11px] font-medium text-amber-900">
+                    {t('checkoutW1.priceChangedDesc', {
+                      total: pendingPriceConfirm.totalAmountVnd.toLocaleString('vi-VN'),
+                      combo: pendingPriceConfirm.comboDiscountVnd.toLocaleString('vi-VN'),
+                    })}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleConfirmUpdatedPricing}
+                    className="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-black text-xs cursor-pointer whitespace-nowrap"
+                  >
+                    {t('checkoutW1.confirmNewPriceBtn')}
+                  </button>
                 </div>
-                <div className="pt-2 border-t-2 border-slate-300 flex justify-between items-center text-sm font-black text-slate-900">
-                  <span>{t('checkoutW1.total')}</span>
-                  <span className="text-xl text-blue-700 font-mono font-black">
-                    {totalAmount.toLocaleString('vi-VN')} ₫
-                  </span>
-                </div>
+              )}
+
+              <div className="p-4 rounded-2xl bg-slate-100 border-2 border-slate-300 space-y-2 text-xs">
+                {previewLoading ? (
+                  <p className="text-blue-700 font-semibold">{t('checkoutW1.pricingLoading')}</p>
+                ) : previewError ? (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-rose-700 font-semibold">{previewError}</span>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewReloadTick((n) => n + 1)}
+                      className="px-2.5 py-1 rounded-lg bg-white border border-rose-300 text-rose-700 font-bold text-[11px] cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      {t('checkoutW1.pricingRetry')}
+                    </button>
+                  </div>
+                ) : previewPricing ? (
+                  <>
+                    <div className="flex justify-between gap-2 text-slate-600 font-medium">
+                      <span>{t('checkoutW1.subtotal')}</span>
+                      <span className="font-mono whitespace-nowrap">
+                        {previewPricing.subtotalVnd.toLocaleString('vi-VN')}&nbsp;₫
+                      </span>
+                    </div>
+                    {previewPricing.comboDiscountVnd > 0 && (
+                      <div className="flex justify-between gap-2 text-emerald-700 font-bold">
+                        <span>{t('checkoutW1.comboDiscountLabel')}</span>
+                        <span className="font-mono whitespace-nowrap">
+                          -{previewPricing.comboDiscountVnd.toLocaleString('vi-VN')}&nbsp;₫
+                        </span>
+                      </div>
+                    )}
+                    {previewPricing.voucherDiscountVnd > 0 && (
+                      <div className="flex justify-between gap-2 text-emerald-700 font-bold">
+                        <span>{t('checkoutW1.discount')}</span>
+                        <span className="font-mono whitespace-nowrap">
+                          -{previewPricing.voucherDiscountVnd.toLocaleString('vi-VN')}&nbsp;₫
+                        </span>
+                      </div>
+                    )}
+                    <div className="flex justify-between gap-2 text-slate-600 font-medium">
+                      <span>{t('checkoutW1.shipping')}</span>
+                      <span className="font-bold text-emerald-700 whitespace-nowrap">
+                        {previewPricing.shippingFeeVnd === 0
+                          ? t('checkoutW1.freeShipping')
+                          : `${previewPricing.shippingFeeVnd.toLocaleString('vi-VN')}\u00A0₫`}
+                      </span>
+                    </div>
+                    <div className="pt-2 border-t-2 border-slate-300 flex justify-between items-center gap-2 text-sm font-black text-slate-900">
+                      <span>{t('checkoutW1.total')}</span>
+                      <span className="text-xl text-blue-700 font-mono font-black whitespace-nowrap">
+                        {previewPricing.totalAmountVnd.toLocaleString('vi-VN')}&nbsp;₫
+                      </span>
+                    </div>
+                  </>
+                ) : null}
               </div>
 
               {unpaidBanner && (
@@ -1238,12 +1348,14 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                   </div>
                 ) : (
                   <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
-                    <div className="flex items-center justify-between text-[11px] text-slate-600 font-semibold">
-                      <span>{t('checkoutW1.convertedPayPalTotal')}</span>
-                      <span className="font-mono font-black text-slate-900">
-                        {totalAmount.toLocaleString('vi-VN')} ₫ ≈ ${estimatedUsd.toFixed(2)} USD
-                      </span>
-                    </div>
+                    {isPricingReady && previewPricing && (
+                      <div className="flex items-center justify-between gap-2 text-[11px] text-slate-600 font-semibold">
+                        <span>{t('checkoutW1.convertedPayPalTotal')}</span>
+                        <span className="font-mono font-black text-slate-900 whitespace-nowrap">
+                          {previewPricing.totalAmountVnd.toLocaleString('vi-VN')}&nbsp;₫ ≈ ${previewPricing.totalAmountUsd.toFixed(2)}&nbsp;USD
+                        </span>
+                      </div>
+                    )}
 
                     {paymentPhase === 'creating_order' && (
                       <div className="px-3 py-2 rounded-xl bg-blue-50 border border-blue-200 text-[11px] font-bold text-blue-800">
@@ -1276,7 +1388,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
                     <PayPalSmartButton
                       clientId={resolvedPayPalClientId}
-                      disabled={isBusy || items.length === 0}
+                      disabled={isBusy || items.length === 0 || !isPricingReady}
                       resetKey={paypalResetSeq}
                       onValidateBeforeCreate={validateCheckoutBeforePayPal}
                       onCreateServerOrder={handleCreatePayPalServerOrder}

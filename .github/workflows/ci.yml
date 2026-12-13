@@ -15,6 +15,20 @@ jobs:
   quality-and-unit-tests:
     name: Lint, Unit/Integration Tests, i18n & Web Build
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: fitvision3d_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d fitvision3d_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -34,7 +48,22 @@ jobs:
       - name: Compile Shared Packages & Microservices (needed for dist/ imports)
         run: npm run build:services
 
+      - name: Initialize fitvision3d_test PostgreSQL Schema
+        env:
+          TEST_DB_HOST: 127.0.0.1
+          TEST_DB_PORT: '5432'
+          TEST_DB_USER: postgres
+          TEST_DB_PASSWORD: postgres
+          TEST_DB_NAME: fitvision3d_test
+        run: node scripts/init-test-db.mjs
+
       - name: Run Unit & Integration Tests (node --test)
+        env:
+          TEST_DB_HOST: 127.0.0.1
+          TEST_DB_PORT: '5432'
+          TEST_DB_USER: postgres
+          TEST_DB_PASSWORD: postgres
+          TEST_DB_NAME: fitvision3d_test
         run: npm test
 
       - name: Check i18n Locale Symmetry & Purity

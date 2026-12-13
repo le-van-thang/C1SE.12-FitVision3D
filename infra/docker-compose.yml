@@ -27,6 +27,7 @@ services:
       - ../database/migrations/20261212_shop_vouchers_approval.sql:/docker-entrypoint-initdb.d/11_shop_vouchers_approval.sql:ro
       - ../database/migrations/20261212_order_escrow_delivery_proof.sql:/docker-entrypoint-initdb.d/12_order_escrow_delivery_proof.sql:ro
       - ../database/migrations/20261212_shop_tier_and_mall_governance.sql:/docker-entrypoint-initdb.d/13_shop_tier_and_mall_governance.sql:ro
+      - ../database/migrations/20261213_shop_combos.sql:/docker-entrypoint-initdb.d/14_shop_combos.sql:ro
       - ../database/seeders/20261102_000003_seed_admin_user.sql:/docker-entrypoint-initdb.d/99_seed_admin.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d ${DB_NAME:-fitvision3d}"]

@@ -238,6 +238,7 @@ export const paypalService = {
     orderId: string;
     amountUsd?: number | null;
     noteToPayer?: string;
+    idempotencyKey?: string;
   }): Promise<{ refundId: string; status: string }> {
     const cleanId = String(params.captureId || '').trim();
     const cleanOrderId = String(params.orderId || cleanId).trim();
@@ -257,6 +258,8 @@ export const paypalService = {
       payload.note_to_payer = params.noteToPayer.slice(0, 255);
     }
 
+    const requestId = String(params.idempotencyKey || `fv3d-refund-${cleanOrderId}`).slice(0, 127);
+
     const token = await getAccessToken();
     const res = await fetchWithTimeout(
       `${env.PAYPAL_API_BASE}/v2/payments/captures/${encodeURIComponent(cleanId)}/refund`,
@@ -265,7 +268,7 @@ export const paypalService = {
         headers: {
           Authorization: `Bearer ${token}`,
           'Content-Type': 'application/json',
-          'PayPal-Request-Id': `fv3d-refund-${cleanOrderId}`,
+          'PayPal-Request-Id': requestId,
         },
         body: JSON.stringify(payload),
       }
@@ -279,6 +282,40 @@ export const paypalService = {
     return {
       refundId: String(data?.id || ''),
       status: String(data?.status || 'COMPLETED'),
+    };
+  },
+
+  async getRefundDetails(refundId: string): Promise<{
+    refundId: string;
+    status: string;
+    amountUsd: number | null;
+  }> {
+    const cleanRefundId = String(refundId || '').trim();
+    if (!cleanRefundId) {
+      throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Thiếu mã PayPal Refund ID để kiểm tra trạng thái.');
+    }
+    const token = await getAccessToken();
+    const res = await fetchWithTimeout(
+      `${env.PAYPAL_API_BASE}/v2/payments/refunds/${encodeURIComponent(cleanRefundId)}`,
+      {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+      }
+    );
+    const data: any = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const issue = data?.details?.[0]?.issue ? String(data.details[0].issue) : null;
+      const detail = data?.details?.[0]?.description || data?.message || `HTTP ${res.status}`;
+      throw new PayPalApiError(502, res.status, `Không thể kiểm tra trạng thái hoàn tiền PayPal: ${detail}`, issue);
+    }
+    const amt = Number(data?.amount?.value);
+    return {
+      refundId: String(data?.id || cleanRefundId),
+      status: String(data?.status || 'PENDING').toUpperCase(),
+      amountUsd: Number.isFinite(amt) ? amt : null,
     };
   },
 

@@ -87,7 +87,7 @@ export const AdminPortal: React.FC = () => {
   const navigate = useNavigate();
   const { t, locale } = useI18n();
   const { currentUser, isAuthenticated, userRole, signOut, openSignIn } = useAuth();
-  const { orders, updateOrderStatus, adminCompleteRefund } = useOrders();
+  const { orders, updateOrderStatus, adminCompleteRefund, refreshOrders } = useOrders();
 
   // Navigation tabs & Responsive Sidebar Drawer
   const [mainTab, setMainTab] = useState<AdminMainTab>('OVERVIEW');
@@ -1058,6 +1058,23 @@ export const AdminPortal: React.FC = () => {
                   });
                 }
                 return res;
+              }}
+              onAdminRetryAutoRefund={async (id) => {
+                const res = await commerceApi.adminRetryAutoRefund(id);
+                if (res.success && res.data) {
+                  void refreshOrders();
+                  void commerceApi.getAdminPayouts().then((p) => {
+                    if (p.success && p.data) setPayoutOverview(p.data);
+                  });
+                  return {
+                    success: true,
+                    pending: Boolean(res.data.autoRefund?.pending),
+                  };
+                }
+                return {
+                  success: false,
+                  error: res.error?.message,
+                };
               }}
               onToast={showToast}
             />

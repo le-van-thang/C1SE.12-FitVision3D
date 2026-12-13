@@ -207,17 +207,25 @@ export function assertAdminCanCompleteRefund(order: {
   payment_status: string;
   payout_status?: string | null;
   return_status?: string | null;
+  paypal_refund_id?: string | null;
 }): void {
   if (['PAID_OUT', 'PROCESSING'].includes(String(order.payout_status || ''))) {
-    throw new AppError(409, ErrorCode.VALIDATION_FAILED, 'Đơn hàng đang hoặc đã giải ngân cho Shop, không thể hoàn tiền.');
+    throw new AppError(
+      409,
+      ErrorCode.VALIDATION_FAILED,
+      'Đơn hàng đang hoặc đã giải ngân cho Shop. Không thể hoàn tiền tự động, vui lòng xử lý thủ công.'
+    );
   }
   if (order.payment_status === 'refunded') {
     throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Đơn hàng này đã được hoàn tiền trước đó.');
   }
   const rs = String(order.return_status || 'NONE').toUpperCase();
-  const eligibleCancelled = order.status === 'cancelled' && order.payment_status === 'paid';
+  const eligibleCancelled =
+    order.status === 'cancelled' && ['paid', 'refund_failed', 'refund_pending'].includes(String(order.payment_status || ''));
   const eligibleReturn = rs === 'SHOP_APPROVED';
-  if (!eligibleCancelled && !eligibleReturn) {
+  const eligiblePendingOrFailedSubRefund =
+    order.payment_status === 'refund_pending' || order.payment_status === 'refund_failed';
+  if (!eligibleCancelled && !eligibleReturn && !eligiblePendingOrFailedSubRefund) {
     throw new AppError(
       403,
       ErrorCode.FORBIDDEN_INSUFFICIENT_PERMISSIONS,

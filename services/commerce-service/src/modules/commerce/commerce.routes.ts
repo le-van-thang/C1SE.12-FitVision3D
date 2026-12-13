@@ -28,8 +28,10 @@ function optionalAuth(req: any, _res: any, next: any) {
 
 // Public Storefront Bootstrap & Brand Storefronts (Settings + Vouchers + Pre-seeded Products + Shop Ratings)
 commerceRouter.get('/bootstrap', commerceController.getBootstrap);
+commerceRouter.get('/combos', commerceController.listPublicCombos);
 commerceRouter.get('/vouchers', commerceController.listPublicVouchers);
 commerceRouter.post('/vouchers/validate', optionalAuth, commerceController.validateVoucher);
+commerceRouter.post('/checkout/preview', requireAuth, checkoutRateLimiter, commerceController.previewCheckout);
 commerceRouter.get('/stores', commerceController.listPublicStores);
 commerceRouter.get('/stores/:slug', commerceController.getPublicStorefront);
 
@@ -59,6 +61,7 @@ commerceRouter.post('/orders/:id/confirm-delivery', requireAuth, commerceControl
 commerceRouter.post('/orders/:id/request-return', requireAuth, commerceController.requestOrderReturn);
 commerceRouter.post('/orders/:id/review-return', requireAuth, requireRole('SHOP_OWNER'), requireApprovedShop, commerceController.reviewOrderReturn);
 commerceRouter.post('/orders/:id/admin-refund', requireAuth, requireRole('ADMIN'), commerceController.adminRefundOrder);
+commerceRouter.post('/orders/:id/retry-auto-refund', requireAuth, requireRole('ADMIN'), commerceController.adminRetryAutoRefund);
 commerceRouter.patch('/orders/:id/pay', requireAuth, requireRole('ADMIN'), commerceController.markOrderPaid);
 
 // Real PostgreSQL Membership Endpoints (Authenticated user)

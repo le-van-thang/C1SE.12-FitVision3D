@@ -110,7 +110,8 @@ describe('Shop-Scoped Vouchers & Admin Approval Workflow (System-Wide Sync)', ()
     assert.match(repoSrc, /approvalStatus:\s*'PENDING'/);
     assert.match(repoSrc, /AND shop_id = \$2::uuid/);
     assert.match(orderRepoSrc, /assertVoucherApprovedAndActive\(voucher,\s*cleanCoupon\)/);
-    assert.match(orderRepoSrc, /resolveVoucherTargetGroupIndex\(groups,\s*vRows\[0\]\)/);
+    assert.match(orderRepoSrc, /assertVoucherApprovedAndActive\(lockedVoucherRow,\s*cleanCoupon\)/);
+    assert.match(orderRepoSrc, /priceCheckoutCart\(/);
   });
 
   it('TC-SHOP-VCH-06: frontend synchronizes Shop Vouchers tab, Admin approval controls, Checkout items validation, and Storefront scope badges', () => {

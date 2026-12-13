@@ -26,7 +26,7 @@ test('TC-W1-01: Checkout awaits backend persistence, isolates buyer PII, resets 
 
   // CheckoutModal syncs recipient PII per currentUser.id, resets appliedDiscount, fixes 14-day copy & PayPal-only checkout
   assert.match(checkoutSrc, /\[isOpen,\s*currentUser\?\.id\]/);
-  assert.match(checkoutSrc, /setAppliedDiscount\(0\);/);
+  assert.match(checkoutSrc, /setAppliedCouponCode\(''\);/);
   assert.match(checkoutSrc, /PayPal Escrow/);
   assert.doesNotMatch(checkoutSrc, /accountName=LE%20VAN%20THANG/);
   assert.doesNotMatch(checkoutSrc, /vietqr_sepay|bankAccount\.accountNumber/);
@@ -103,7 +103,7 @@ test('TC-W1-05: CheckoutModal keeps PayPal inline card fields interactive during
   assert.match(checkoutSrc, /type PaymentPhase = 'idle' \| 'creating_order' \| 'awaiting_payment' \| 'capturing'/);
   assert.match(checkoutSrc, /const isBusy = paymentPhase === 'creating_order' \|\| paymentPhase === 'capturing'/);
   assert.match(checkoutSrc, /setPaymentPhase\(createdPaypalOrderId \? 'awaiting_payment' : 'idle'\)/);
-  assert.match(checkoutSrc, /disabled=\{isBusy \|\| items\.length === 0\}/);
+  assert.match(checkoutSrc, /disabled=\{isBusy \|\| items\.length === 0 \|\| !isPricingReady\}/);
   assert.doesNotMatch(checkoutSrc, /\bisSubmitting\b/);
 
   // 2. Unpaid exit guard: cancels pending PayPal server order, asks confirmation if session open, and fires clean warning toast

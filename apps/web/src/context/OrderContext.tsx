@@ -23,7 +23,7 @@ interface OrderContextType {
   ) => Promise<{ success: boolean; error?: string }>;
   confirmDelivery: (orderId: string) => Promise<{ success: boolean; error?: string }>;
   requestReturn: (orderId: string, reason: string) => Promise<{ success: boolean; error?: string }>;
-  adminCompleteRefund: (orderId: string) => Promise<{ success: boolean; error?: string }>;
+  adminCompleteRefund: (orderId: string) => Promise<{ success: boolean; error?: string; pending?: boolean }>;
   cancelOrder: (orderId: string) => void;
   markPaymentCompleted: (orderId: string) => void;
   getUserOrders: (customerId?: string) => Order[];
@@ -227,12 +227,12 @@ export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   );
 
   const adminCompleteRefund = useCallback(
-    async (orderId: string): Promise<{ success: boolean; error?: string }> => {
+    async (orderId: string): Promise<{ success: boolean; error?: string; pending?: boolean }> => {
       const res = await commerceApi.adminRefundOrder(orderId);
       if (res.success && res.data) {
         setOrders((prev) => prev.map((o) => (o.id === orderId ? res.data! : o)));
         window.dispatchEvent(new Event('fv3d-membership-updated'));
-        return { success: true };
+        return { success: true, pending: Boolean((res.data as any).refundPending) };
       }
       const errMsg = res.error?.message || translate('orderCtxW3.invalidAction');
       showGlobalToast({

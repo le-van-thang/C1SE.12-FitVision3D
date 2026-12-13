@@ -308,7 +308,8 @@ export const AdminOverviewSection: React.FC<OverviewProps> = ({
 interface OrdersProps {
   orders: Order[];
   onUpdateStatus: (orderId: string, status: OrderStatus) => Promise<{ success: boolean; error?: string }> | void;
-  onAdminRefund?: (orderId: string) => Promise<{ success: boolean; error?: string }>;
+  onAdminRefund?: (orderId: string) => Promise<{ success: boolean; error?: string; pending?: boolean }>;
+  onAdminRetryAutoRefund?: (orderId: string) => Promise<{ success: boolean; error?: string; pending?: boolean }>;
   onToast: (type: 'success' | 'error', text: string) => void;
 }
 
@@ -316,10 +317,13 @@ export const AdminOrdersSection: React.FC<OrdersProps> = ({
   orders,
   onUpdateStatus,
   onAdminRefund,
+  onAdminRetryAutoRefund,
   onToast,
 }) => {
   const { t } = useI18n();
   const [statusFilter, setStatusFilter] = useState<'all' | OrderStatus>('all');
+  const [retryingRefundId, setRetryingRefundId] = useState<string | null>(null);
+  const [processingSubRefundId, setProcessingSubRefundId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [refundBankOrderId, setRefundBankOrderId] = useState<string | null>(null);
 
@@ -459,11 +463,25 @@ export const AdminOrdersSection: React.FC<OrdersProps> = ({
                             !isRefunded &&
                             (isReturnApproved ||
                               order.payment_status === 'refund_pending' ||
+                              order.payment_status === 'refund_failed' ||
                               (order.status === 'cancelled' && order.payment_status === 'paid'));
+                          const isPendingOrFailedSubRefund =
+                            order.status !== 'cancelled' &&
+                            (order.payment_status === 'refund_pending' || order.payment_status === 'refund_failed');
                           const canAdminMarkRefunded =
                             Boolean(onAdminRefund) &&
                             !isRefunded &&
-                            (isReturnApproved || (order.status === 'cancelled' && order.payment_status === 'paid'));
+                            !['PAID_OUT', 'PROCESSING'].includes(String((order as any).payout_status || '')) &&
+                            (isReturnApproved ||
+                              isPendingOrFailedSubRefund ||
+                              (order.status === 'cancelled' && order.payment_status === 'paid'));
+                          const canAdminRetryAutoRefund =
+                            Boolean(onAdminRetryAutoRefund) &&
+                            !isRefunded &&
+                            !isReturnApproved &&
+                            order.status === 'cancelled' &&
+                            Boolean((order as any).paypal_capture_id) &&
+                            (order.payment_status === 'refund_failed' || order.payment_status === 'refund_pending');
 
                           return (
                             <div className="flex flex-col gap-1.5">
@@ -540,18 +558,69 @@ export const AdminOrdersSection: React.FC<OrdersProps> = ({
                                 </button>
                               )}
 
+                              {canAdminRetryAutoRefund && (
+                                <button
+                                  type="button"
+                                  disabled={retryingRefundId === order.id}
+                                  onClick={async () => {
+                                    setRetryingRefundId(order.id);
+                                    try {
+                                      const res = await onAdminRetryAutoRefund!(order.id);
+                                      if (res.success) {
+                                        onToast(
+                                          'success',
+                                          res.pending
+                                            ? t('adminOpsW3.toastRetryAutoRefundPending', { id: order.id })
+                                            : t('adminOpsW3.toastRetryAutoRefundSuccess', { id: order.id })
+                                        );
+                                      } else {
+                                        onToast(
+                                          'error',
+                                          res.error || t('adminOpsW3.toastRetryAutoRefundFailed', { id: order.id })
+                                        );
+                                      }
+                                    } finally {
+                                      setRetryingRefundId(null);
+                                    }
+                                  }}
+                                  className="h-7 px-2.5 rounded-lg bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white text-[10.5px] font-bold transition cursor-pointer whitespace-nowrap"
+                                >
+                                  {retryingRefundId === order.id
+                                    ? t('adminOpsW3.retryingAutoRefundBtn')
+                                    : t('adminOpsW3.retryAutoRefundBtn')}
+                                </button>
+                              )}
+
                               {canAdminMarkRefunded && (
                                 <button
                                   type="button"
+                                  disabled={processingSubRefundId === order.id}
                                   onClick={async () => {
-                                    const res = await onAdminRefund!(order.id);
-                                    if (res.success) {
-                                      onToast('success', `Đã xác nhận hoàn tiền cho đơn #${order.id}.`);
+                                    setProcessingSubRefundId(order.id);
+                                    try {
+                                      const res = await onAdminRefund!(order.id);
+                                      if (res.success) {
+                                        onToast(
+                                          'success',
+                                          res.pending
+                                            ? t('adminOpsW3.toastRetryAutoRefundPending', { id: order.id })
+                                            : t('adminOpsW3.toastAdminRefundSuccess', { id: order.id })
+                                        );
+                                      } else if (res.error) {
+                                        onToast('error', res.error);
+                                      }
+                                    } finally {
+                                      setProcessingSubRefundId(null);
                                     }
                                   }}
-                                  className="h-7 px-2.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[10.5px] font-bold transition cursor-pointer whitespace-nowrap"
+                                  className="h-7 px-2.5 rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white text-[10.5px] font-bold transition cursor-pointer whitespace-nowrap"
                                 >
-                                  ✓ Xác nhận đã hoàn tiền
+                                  {(isReturnApproved || isPendingOrFailedSubRefund) && (order as any).paypal_refund_id
+                                    ? t('adminOpsW3.checkSubRefundBtn')
+                                    : (isReturnApproved || isPendingOrFailedSubRefund) &&
+                                        (order.payment_status === 'refund_failed' || order.payment_status === 'refund_pending')
+                                      ? t('adminOpsW3.retrySubRefundBtn')
+                                      : t('adminOpsW3.confirmSubRefundBtn')}
                                 </button>
                               )}
                             </div>

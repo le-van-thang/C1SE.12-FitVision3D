@@ -291,7 +291,7 @@ describe('Strict 3-Party Escrow Order Lifecycle, Dual-Proof Completion & Return/
     // Admin: disabled completion button unless dual-proof met; NO arbitrary cancel button; refund button only when eligible
     assert.match(adminOpsSrc, /disabled=\{!canAdminConfirmCompletion\}/);
     assert.doesNotMatch(adminOpsSrc, /Hủy đơn \(Tranh chấp\)|Hủy & Hoàn tiền/);
-    assert.match(adminOpsSrc, /Xác nhận đã hoàn tiền/);
+    assert.match(adminOpsSrc, /confirmSubRefundBtn/);
 
     // Expired/depleted vouchers hide toggle buttons in both Admin & Shop
     assert.match(adminOpsSrc, /meta\.isExpired \|\| meta\.isDepleted[\s\S]*?Đã kết thúc/);
