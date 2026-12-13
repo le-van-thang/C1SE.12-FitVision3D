@@ -38,6 +38,7 @@ import {
 } from 'lucide-react';
 import { MOCK_PRODUCTS, INITIAL_USER_BODY } from './mockProducts';
 import { calculateProductFit } from './fitCalculator';
+import { triggerFlyToCartAnimation } from '@/utils/flyToCart';
 import {
   matchesHighlightFilter,
   sortStorefrontProducts,
@@ -335,6 +336,7 @@ export const FashionStoreHome: React.FC = () => {
     }
   });
   const [isCartOpen, setIsCartOpen] = useState<boolean>(false);
+  const [justAddedKey, setJustAddedKey] = useState<string | null>(null);
   const [selectedCartIds, setSelectedCartIds] = useState<string[]>([]);
   const [quickBuyItems, setQuickBuyItems] = useState<CartItem[] | null>(null);
   const [selectedSizeByProduct, setSelectedSizeByProduct] = useState<Record<string, string>>({});
@@ -594,7 +596,8 @@ export const FashionStoreHome: React.FC = () => {
   const handleAddToCart = (
     product: FashionProduct,
     variant?: ProductVariant,
-    openDrawer = false
+    openDrawer = false,
+    sourceEl?: HTMLElement | null
   ) => {
     if (!requireAuthenticatedAction('storefrontW1.signInRequiredCartSave')) {
       return;
@@ -662,6 +665,15 @@ export const FashionStoreHome: React.FC = () => {
     if (openDrawer) {
       setIsCartOpen(true);
     } else {
+      const addedKey = `${product.id}:${targetVariant.id}`;
+      setJustAddedKey(addedKey);
+      setTimeout(() => {
+        setJustAddedKey((prev) => (prev === addedKey ? null : prev));
+      }, 1200);
+      triggerFlyToCartAnimation({
+        imageUrl: targetVariant.image_url || product.image_url,
+        sourceEl,
+      });
       showGlobalToast({
         type: 'success',
         title: t('storefrontW1.savedToCartTitle'),
@@ -1140,6 +1152,7 @@ export const FashionStoreHome: React.FC = () => {
 
               {/* Giỏ Hàng */}
               <button
+                id="fv3d-header-cart-btn"
                 type="button"
                 onClick={() => {
                   if (!requireAuthenticatedAction('storefrontW1.signInRequiredCartOpen')) {
@@ -2853,11 +2866,21 @@ export const FashionStoreHome: React.FC = () => {
                           <div className="flex-1 flex items-center gap-1 sm:gap-1.5 min-w-[120px]">
                             <button
                               type="button"
-                              onClick={() => handleAddToCart(product, cardActiveVariant, false)}
-                              className="py-1.5 sm:py-2 px-2 sm:px-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 active:scale-95 text-[#14171C] border border-slate-300 text-[10px] sm:text-[11px] font-bold transition-all duration-200 flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
+                              onClick={(e) =>
+                                handleAddToCart(product, cardActiveVariant, false, e.currentTarget)
+                              }
+                              className={`py-1.5 sm:py-2 px-2 sm:px-2.5 rounded-xl border text-[10px] sm:text-[11px] font-bold transition-all duration-200 flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap active:scale-95 ${
+                                justAddedKey === `${product.id}:${cardActiveVariant.id}`
+                                  ? 'bg-emerald-50 border-emerald-400 text-emerald-700 scale-[1.03]'
+                                  : 'bg-slate-100 hover:bg-slate-200 text-[#14171C] border-slate-300'
+                              }`}
                               title={t('storefrontW1.saveSizeToCartTitle', { size: cardActiveVariant.size_label })}
                             >
-                              <Plus size={12} />
+                              {justAddedKey === `${product.id}:${cardActiveVariant.id}` ? (
+                                <Check size={12} className="text-emerald-600" />
+                              ) : (
+                                <Plus size={12} />
+                              )}
                               <span>{t('storefrontW1.cartBtnShort')}</span>
                             </button>
                             <button
