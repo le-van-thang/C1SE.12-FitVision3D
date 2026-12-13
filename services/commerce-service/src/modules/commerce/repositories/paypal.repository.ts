@@ -108,6 +108,9 @@ export const paypalRepository = {
         // PayPal refund is still PENDING (e.g. eCheck/bank hold) — NEVER mark 'refunded' yet
         return { attempted: true, refunded: false, pending: true };
       }
+      if (refundStatus && refundStatus !== 'COMPLETED') {
+        throw new Error(`PayPal auto-refund returned non-completed status: ${refundStatus}`);
+      }
       await query(
         `UPDATE orders
          SET payment_status = 'refunded',

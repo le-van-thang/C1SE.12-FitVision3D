@@ -156,6 +156,7 @@ export interface CartPricingResult {
   voucherDiscountVnd: number;
   discountAmountVnd: number;
   shippingFeeVnd: number;
+  freeshipThresholdVnd: number;
   totalAmountVnd: number;
   exchangeRateVnd: number;
   totalAmountUsd: number;
@@ -556,12 +557,18 @@ export function priceCheckoutCart(options: CartPricingOptions): CartPricingResul
   const totalAmountUsd =
     Math.round(subOrders.reduce((s, o) => s + o.totalAmountUsd, 0) * 100) / 100;
 
+  const freeshipThresholdVnd = Math.max(
+    0,
+    Math.round(Number(options.shippingPolicy?.freeshipThresholdVnd ?? DEFAULT_FREESHIP_THRESHOLD_VND))
+  );
+
   return {
     subtotalVnd: cartSubtotalVnd,
     comboDiscountVnd,
     voucherDiscountVnd,
     discountAmountVnd,
     shippingFeeVnd,
+    freeshipThresholdVnd,
     totalAmountVnd,
     exchangeRateVnd,
     totalAmountUsd,

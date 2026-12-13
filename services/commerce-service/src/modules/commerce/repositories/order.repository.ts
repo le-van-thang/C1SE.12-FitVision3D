@@ -769,7 +769,7 @@ export const orderRepository = {
           discountValue: Number(lockedVoucherRow.discount_value || 0),
           maxDiscountAmount:
             lockedVoucherRow.max_discount_amount != null ? Number(lockedVoucherRow.max_discount_amount) : null,
-          minOrderAmount: Number(lockedVoucherRow.min_order_amount || 0),
+          minOrderAmount: effectiveMinOrder,
           shopId: lockedVoucherRow.shop_id ? String(lockedVoucherRow.shop_id) : null,
           shopName: lockedVoucherRow.shop_name ? String(lockedVoucherRow.shop_name) : null,
         };

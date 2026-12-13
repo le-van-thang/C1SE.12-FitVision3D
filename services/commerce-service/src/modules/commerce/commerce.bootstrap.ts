@@ -551,8 +551,8 @@ export async function ensureCommerceTablesAndSeed(): Promise<void> {
           v_combo_shop_id UUID;
           v_product_shop_id UUID;
         BEGIN
-          SELECT shop_id INTO v_combo_shop_id FROM shop_combos WHERE id = NEW.combo_id;
-          SELECT shop_id INTO v_product_shop_id FROM products WHERE id = NEW.product_id;
+          SELECT shop_id INTO v_combo_shop_id FROM commerce.shop_combos WHERE id = NEW.combo_id;
+          SELECT shop_id INTO v_product_shop_id FROM commerce.products WHERE id = NEW.product_id;
 
           IF v_combo_shop_id IS NULL OR v_product_shop_id IS NULL OR v_combo_shop_id <> v_product_shop_id THEN
             RAISE EXCEPTION 'Combo item product % must belong to the same shop (%) as combo %',

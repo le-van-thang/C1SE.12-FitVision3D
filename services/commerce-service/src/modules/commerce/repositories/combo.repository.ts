@@ -252,7 +252,13 @@ export const comboRepository = {
       const item = input.items[i];
       const pid = String(item?.product_id || item?.product?.id || '').trim();
       const dbProd = prodById.get(pid);
-      if (!dbProd || dbProd.is_hidden) continue;
+      if (!dbProd || dbProd.is_hidden) {
+        throw new AppError(
+          400,
+          ErrorCode.VALIDATION_FAILED,
+          'Một số sản phẩm trong giỏ hàng không tồn tại hoặc đã ngừng kinh doanh. Vui lòng cập nhật lại giỏ hàng.'
+        );
+      }
 
       const qty = parseStrictPositiveQuantity(item?.quantity, dbProd.name || pid);
       const variants = Array.isArray(dbProd.variants) ? dbProd.variants : [];
@@ -330,12 +336,16 @@ export const comboRepository = {
         if (cleanCoupon === 'FITSILVER5' && wallet && wallet.tierId === 'member') {
           throw new Error('Mã FITSILVER5 chỉ áp dụng từ hạng Hội Viên Bạc trở lên.');
         }
+        const effectiveMinOrder = Math.max(
+          Number(voucher.min_order_amount || 0),
+          cleanCoupon === 'FITVISION50' ? 600_000 : 0
+        );
         voucherRule = {
           code: String(voucher.code),
           discountType: String(voucher.discount_type),
           discountValue: Number(voucher.discount_value || 0),
           maxDiscountAmount: voucher.max_discount_amount != null ? Number(voucher.max_discount_amount) : null,
-          minOrderAmount: Number(voucher.min_order_amount || 0),
+          minOrderAmount: effectiveMinOrder,
           shopId: voucher.shop_id ? String(voucher.shop_id) : null,
           shopName: voucher.shop_name ? String(voucher.shop_name) : null,
         };
@@ -366,7 +376,10 @@ export const comboRepository = {
       const minOrder = Number(voucherRule.minOrderAmount || 0);
       if (voucherRule.shopId) {
         const matchingSub = pricing.subOrders.find(
-          (s) => s.shopId && String(s.shopId) === String(voucherRule!.shopId)
+          (s) =>
+            (s.shopId && String(s.shopId) === String(voucherRule!.shopId)) ||
+            (voucherRule!.shopName &&
+              s.storeName.trim().toLowerCase() === voucherRule!.shopName.trim().toLowerCase())
         );
         if (!matchingSub) {
           voucherWarning = `Mã giảm giá "${voucherRule.code}" chỉ áp dụng cho sản phẩm của gian hàng ${
@@ -382,8 +395,7 @@ export const comboRepository = {
           voucherWarning = `Ưu đãi Combo đang có lợi hơn mã ${voucherRule.code}, hệ thống tự giữ ưu đãi tốt nhất cho bạn.`;
         }
       } else {
-        const anyMeetsMin = pricing.subOrders.some((s) => s.subtotalVnd >= minOrder);
-        if (!anyMeetsMin) {
+        if (minOrder > 0 && pricing.subtotalVnd < minOrder) {
           voucherWarning = `Đơn hàng chưa đạt giá trị tối thiểu ${minOrder.toLocaleString('vi-VN')}đ để áp dụng mã ${voucherRule.code}.`;
         } else {
           voucherWarning = `Ưu đãi Combo đang có lợi hơn mã ${voucherRule.code}, hệ thống tự giữ ưu đãi tốt nhất cho bạn.`;

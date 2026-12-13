@@ -41,11 +41,16 @@ export const SmartCartDrawer: React.FC<SmartCartDrawerProps> = ({
   const [previewError, setPreviewError] = useState<string | null>(null);
   const previewSeqRef = useRef(0);
 
-  const activeSelectedIds = selectedIds ?? items.map((i) => i.id);
-  const selectedItems = useMemo(
-    () => items.filter((i) => activeSelectedIds.includes(i.id)),
-    [items, activeSelectedIds]
+  const selectedIdSet = useMemo(
+    () => new Set(selectedIds ?? items.map((i) => i.id)),
+    [items, selectedIds]
   );
+  const selectedItems = useMemo(
+    () => items.filter((i) => selectedIdSet.has(i.id)),
+    [items, selectedIdSet]
+  );
+  const selectedItemsRef = useRef(selectedItems);
+  selectedItemsRef.current = selectedItems;
 
   const selectedPayloadKey = useMemo(
     () =>
@@ -65,7 +70,8 @@ export const SmartCartDrawer: React.FC<SmartCartDrawerProps> = ({
   }, [isOpen, onClose]);
 
   useEffect(() => {
-    if (!isOpen || !isAuthenticated || selectedItems.length === 0) {
+    const currentSelected = selectedItemsRef.current;
+    if (!isOpen || !isAuthenticated || currentSelected.length === 0) {
       previewSeqRef.current += 1;
       setPreview(null);
       setPreviewLoading(false);
@@ -79,7 +85,7 @@ export const SmartCartDrawer: React.FC<SmartCartDrawerProps> = ({
 
     void commerceApi
       .previewCheckout({
-        items: selectedItems.map((item) => ({
+        items: currentSelected.map((item) => ({
           id: item.id,
           product_id: item.product.id,
           variant_id: item.variant.id,
@@ -109,15 +115,24 @@ export const SmartCartDrawer: React.FC<SmartCartDrawerProps> = ({
           setPreviewLoading(false);
         }
       });
-  }, [isOpen, isAuthenticated, selectedPayloadKey, selectedItems, t]);
+  }, [isOpen, isAuthenticated, selectedPayloadKey, t]);
 
   if (!isOpen) return null;
 
   const allSelected = items.length > 0 && selectedItems.length === items.length;
   const totalQty = selectedItems.reduce((sum, item) => sum + item.quantity, 0);
   const serverSubtotal = preview?.subtotalVnd ?? 0;
-  const remainingForFreeship = preview ? Math.max(0, FREESHIP_THRESHOLD - serverSubtotal) : FREESHIP_THRESHOLD;
-  const freeshipProgress = preview ? Math.min(100, Math.round((serverSubtotal / FREESHIP_THRESHOLD) * 100)) : 0;
+  const freeshipThreshold = preview?.freeshipThresholdVnd ?? FREESHIP_THRESHOLD;
+  const remainingForFreeship = preview
+    ? preview.shippingFeeVnd === 0
+      ? 0
+      : Math.max(0, freeshipThreshold - serverSubtotal)
+    : freeshipThreshold;
+  const freeshipProgress = preview
+    ? preview.shippingFeeVnd === 0 || freeshipThreshold <= 0
+      ? 100
+      : Math.min(100, Math.round((serverSubtotal / freeshipThreshold) * 100))
+    : 0;
   const canProceedCheckout =
     selectedItems.length > 0 &&
     (!isAuthenticated || (Boolean(preview) && !previewLoading && !previewError));
@@ -230,7 +245,7 @@ export const SmartCartDrawer: React.FC<SmartCartDrawerProps> = ({
               </div>
             ) : (
               items.map((item) => {
-                const isSelected = activeSelectedIds.includes(item.id);
+                const isSelected = selectedIdSet.has(item.id);
                 return (
                 <div
                   key={item.id}

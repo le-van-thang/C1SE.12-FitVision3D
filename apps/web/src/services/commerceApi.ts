@@ -163,6 +163,7 @@ export interface CheckoutPreviewPricing {
   voucherDiscountVnd: number;
   discountAmountVnd: number;
   shippingFeeVnd: number;
+  freeshipThresholdVnd?: number;
   totalAmountVnd: number;
   exchangeRateVnd: number;
   totalAmountUsd: number;

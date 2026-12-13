@@ -207,6 +207,7 @@ export function assertAdminCanCompleteRefund(order: {
   payment_status: string;
   payout_status?: string | null;
   return_status?: string | null;
+  paypal_refund_id?: string | null;
 }): void {
   if (['PAID_OUT', 'PROCESSING'].includes(String(order.payout_status || ''))) {
     throw new AppError(
@@ -222,7 +223,9 @@ export function assertAdminCanCompleteRefund(order: {
   const eligibleCancelled =
     order.status === 'cancelled' && ['paid', 'refund_failed', 'refund_pending'].includes(String(order.payment_status || ''));
   const eligibleReturn = rs === 'SHOP_APPROVED';
-  if (!eligibleCancelled && !eligibleReturn) {
+  const eligiblePendingOrFailedSubRefund =
+    order.payment_status === 'refund_pending' || order.payment_status === 'refund_failed';
+  if (!eligibleCancelled && !eligibleReturn && !eligiblePendingOrFailedSubRefund) {
     throw new AppError(
       403,
       ErrorCode.FORBIDDEN_INSUFFICIENT_PERMISSIONS,

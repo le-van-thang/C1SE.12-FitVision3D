@@ -499,6 +499,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     setUnpaidBanner(null);
     setShowExitConfirm(false);
     let createdPaypalOrderId: string | null = null;
+    let isPriceChanged409 = false;
     try {
       const estimatedDelivery = t('checkoutW1.estimatedDeliveryRange');
 
@@ -519,13 +520,14 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
           size_label: item.variant.size_label,
           quantity: item.quantity,
         })),
-        coupon_code: appliedCouponCode || undefined,
+        coupon_code: previewPricing.voucherUsed ? appliedCouponCode || undefined : undefined,
         estimated_delivery: estimatedDelivery,
         measurement_snapshot: buildMeasurementSnapshot(),
         expected_pricing: previewPricing.expectedPricing,
       });
 
       if (!res.success && res.data?.reason === 'COMBO_OR_PRICE_CHANGED' && res.data?.pricing) {
+        isPriceChanged409 = true;
         setPendingPriceConfirm(res.data.pricing);
         setFormError(null);
         throw new Error(res.error?.message || t('checkoutW1.priceChangedTitle'));
@@ -546,7 +548,9 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       return res.data.paypalOrderId;
     } catch (err) {
       const msg = err instanceof Error ? err.message : t('checkoutW1.paypalCreateOrderError');
-      setFormError(msg);
+      if (!isPriceChanged409) {
+        setFormError(msg);
+      }
       throw err instanceof Error ? err : new Error(msg);
     } finally {
       // Transition to awaiting_payment on success so PayPal inline Debit/Credit Card fields remain unlocked and focusable.
