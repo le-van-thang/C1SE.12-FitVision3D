@@ -17,11 +17,12 @@ export function triggerFlyToCartAnimation(options: {
     targetEl.animate(
       [
         { transform: 'scale(1)' },
-        { transform: 'scale(1.22)' },
-        { transform: 'scale(0.95)' },
+        { transform: 'scale(1.28)' },
+        { transform: 'scale(0.92)' },
+        { transform: 'scale(1.06)' },
         { transform: 'scale(1)' },
       ],
-      { duration: 360, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+      { duration: 460, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
     );
   };
 
@@ -39,10 +40,10 @@ export function triggerFlyToCartAnimation(options: {
     return;
   }
 
-  const startX = startRect.left + startRect.width / 2 - 22;
-  const startY = startRect.top + startRect.height / 2 - 22;
-  const endX = endRect.left + endRect.width / 2 - 22;
-  const endY = endRect.top + endRect.height / 2 - 22;
+  const startX = startRect.left + startRect.width / 2 - 26;
+  const startY = startRect.top + startRect.height / 2 - 26;
+  const endX = endRect.left + endRect.width / 2 - 26;
+  const endY = endRect.top + endRect.height / 2 - 26;
   const dx = endX - startX;
   const dy = endY - startY;
 
@@ -51,14 +52,14 @@ export function triggerFlyToCartAnimation(options: {
   flyer.style.position = 'fixed';
   flyer.style.left = `${startX}px`;
   flyer.style.top = `${startY}px`;
-  flyer.style.width = '44px';
-  flyer.style.height = '44px';
-  flyer.style.borderRadius = '12px';
+  flyer.style.width = '52px';
+  flyer.style.height = '52px';
+  flyer.style.borderRadius = '14px';
   flyer.style.overflow = 'hidden';
   flyer.style.zIndex = '9999';
   flyer.style.pointerEvents = 'none';
-  flyer.style.border = '2px solid #ffffff';
-  flyer.style.boxShadow = '0 10px 25px rgba(37, 99, 235, 0.35)';
+  flyer.style.border = '2.5px solid #ffffff';
+  flyer.style.boxShadow = '0 12px 28px rgba(37, 99, 235, 0.42)';
   flyer.style.backgroundColor = '#14171C';
 
   if (options.imageUrl) {
@@ -73,19 +74,19 @@ export function triggerFlyToCartAnimation(options: {
 
   document.body.appendChild(flyer);
 
-  const arcY = Math.min(dy * 0.45 - 65, -45);
+  const arcY = Math.min(dy * 0.45 - 80, -60);
   const anim = flyer.animate(
     [
-      { transform: 'translate3d(0, 0, 0) scale(0.85)', opacity: 1 },
+      { transform: 'translate3d(0, 0, 0) scale(0.9)', opacity: 1 },
       {
-        transform: `translate3d(${dx * 0.45}px, ${arcY}px, 0) scale(1.12)`,
-        opacity: 0.96,
+        transform: `translate3d(${dx * 0.45}px, ${arcY}px, 0) scale(1.18)`,
+        opacity: 0.98,
         offset: 0.42,
       },
-      { transform: `translate3d(${dx}px, ${dy}px, 0) scale(0.28)`, opacity: 0.25 },
+      { transform: `translate3d(${dx}px, ${dy}px, 0) scale(0.3)`, opacity: 0.25 },
     ],
     {
-      duration: 560,
+      duration: 1050,
       easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
       fill: 'forwards',
     }
