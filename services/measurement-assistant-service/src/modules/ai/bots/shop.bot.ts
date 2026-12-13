@@ -284,6 +284,33 @@ ${COMMON_SECURITY_GUARDRAILS}`;
         : `**${ctx.shopName}** hiện có **${ctx.unrepliedReviewsCount}** đánh giá chưa phản hồi. Bạn nên cảm ơn khách, giải thích ngắn gọn về chất liệu/phom dáng và chủ động hỗ trợ đổi size nếu khách chưa ưng ý.`;
     }
 
+    if (/(doanh thu|tiền|ví|paypal|giải ngân|revenue|payout|earning)/i.test(q)) {
+      return isEn
+        ? `**${ctx.shopName}** completed revenue: **${ctx.orders.completedRevenueVnd.toLocaleString('en-US')} VND** across **${ctx.orders.completed}** completed order(s) (5% platform fee applies on PayPal Escrow disbursement). Check details in the **PAYOUTS** tab.`
+        : `Doanh thu đơn hoàn thành của **${ctx.shopName}** hiện là **${ctx.orders.completedRevenueVnd.toLocaleString('vi-VN')}₫** từ **${ctx.orders.completed}** đơn đã hoàn tất (phí sàn 5% khi đối soát PayPal Escrow). Bạn xem chi tiết tại tab **Ví & Đối Soát PayPal**.`;
+    }
+
+    if (/(đơn|order|chờ|giao|hủy|shipping|pending|cancel)/i.test(q)) {
+      return isEn
+        ? `**${ctx.shopName}** orders (**${ctx.orders.total}** total): **${ctx.orders.pending}** pending, **${ctx.orders.confirmed}** confirmed, **${ctx.orders.shipping}** shipping, **${ctx.orders.completed}** completed, **${ctx.orders.cancelled}** cancelled.`
+        : `Tình trạng đơn hàng của **${ctx.shopName}** (tổng **${ctx.orders.total}** đơn): **${ctx.orders.pending}** chờ xác nhận, **${ctx.orders.confirmed}** đã xác nhận, **${ctx.orders.shipping}** đang giao, **${ctx.orders.completed}** hoàn thành, **${ctx.orders.cancelled}** đã hủy.`;
+    }
+
+    if (/(sản phẩm|bán chạy|mô tả|product|top|catalog)/i.test(q)) {
+      if (ctx.topProducts.length === 0) {
+        return isEn
+          ? `**${ctx.shopName}** currently has **${ctx.totalProducts}** product(s) (**${ctx.hiddenProducts}** hidden). Add products in **Products & Video** to start selling.`
+          : `**${ctx.shopName}** hiện có **${ctx.totalProducts}** sản phẩm (**${ctx.hiddenProducts}** đang ẩn). Bạn có thể đăng thêm sản phẩm ở tab **Sản Phẩm & Video**.`;
+      }
+      const lines = ctx.topProducts
+        .slice(0, 3)
+        .map((p) => `• [${p.name}](${p.productUrl}): ${p.price.toLocaleString('vi-VN')}₫ (tồn kho: ${p.totalStock})`)
+        .join('\n');
+      return isEn
+        ? `Top products in **${ctx.shopName}**:\n${lines}`
+        : `Các sản phẩm nổi bật của **${ctx.shopName}**:\n${lines}`;
+    }
+
     return isEn
       ? `**${ctx.shopName}** summary: **${ctx.totalProducts}** products, **${ctx.orders.pending}** pending orders, **${ctx.orders.shipping}** shipping orders, **${ctx.lowStockItems.length}** low-stock variants, and **${ctx.unrepliedReviewsCount}** unreplied reviews. Ask me to draft product descriptions or review replies!`
       : `Tóm tắt **${ctx.shopName}**: **${ctx.totalProducts}** sản phẩm, **${ctx.orders.pending}** đơn chờ xác nhận, **${ctx.orders.shipping}** đơn đang giao, **${ctx.lowStockItems.length}** biến thể sắp hết kho và **${ctx.unrepliedReviewsCount}** đánh giá chưa trả lời. Bạn muốn mình soạn mô tả sản phẩm hay mẫu phản hồi khách hàng?`;

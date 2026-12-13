@@ -258,6 +258,30 @@ ${COMMON_SECURITY_GUARDRAILS}`;
         : 'Mình là trợ lý **FitVision Stylist** dành cho khách mua sắm nên không có quyền xem doanh thu hay dữ liệu quản trị. Mình có thể hỗ trợ bạn chọn size, phối đồ hoặc kiểm tra đơn hàng của bạn!';
     }
 
+    if (/(freeship|free ship|vận chuyển|giao hàng|phí ship|\bfs\b|shipping|delivery)/i.test(q)) {
+      return isEn
+        ? 'FitVision 3D offers **Free Express Shipping** on orders from **1,000,000 VND** (standard fee is **30,000 VND**, 2–4 business days). You can also apply code `FREESHIP3D` at checkout!'
+        : 'FitVision 3D miễn phí **Freeship Hỏa Tốc** cho đơn hàng từ **1.000.000₫** (phí tiêu chuẩn **30.000₫**, giao 2–4 ngày). Bạn cũng có thể áp dụng mã `FREESHIP3D` khi thanh toán!';
+    }
+
+    if (/(đổi trả|đổi size|hoàn tiền|trả hàng|bảo hành|paypal|thanh toán|return|refund|exchange|payment)/i.test(q)) {
+      return isEn
+        ? 'FitVision 3D supports **14-day free size alteration/exchange** and protects payments via **3-Party PayPal Escrow** (funds are held safely until tracking + buyer delivery confirmation).'
+        : 'FitVision 3D hỗ trợ **đổi/sửa size miễn phí trong 14 ngày** và bảo vệ giao dịch qua **PayPal Escrow 3 bên** (tiền chỉ giải ngân cho Shop khi có mã vận đơn và bạn xác nhận đã nhận hàng).';
+    }
+
+    if (/(quét|3d|bảo mật|lưu ảnh|ảnh chụp|iso|sai số|scan|privacy|ram|zero-retention)/i.test(q)) {
+      return isEn
+        ? 'Our [3D AI Scan](/dashboard) uses 1 A-pose photo to extract 13 ISO 8559-1 body metrics (target MAE < 5.0 cm) and build a 10,475-vertex 3D mannequin. Photos stay strictly in RAM (`rawBody.fill(0)`) with **0 KB saved to disk**.'
+        : 'Tính năng [Quét AI 3D](/dashboard) chỉ cần 1 ảnh A-pose để trích xuất 13 chỉ số ISO 8559-1 (sai số mục tiêu < 5.0 cm) và dựng mô hình 3D 10.475 đỉnh. Ảnh xử lý hoàn toàn trên RAM và xóa ngay bằng `rawBody.fill(0)` — **0 KB lưu lên ổ đĩa**.';
+    }
+
+    if (/(voucher|mã giảm|khuyến mãi|hội viên|điểm|liên hệ|hỗ trợ|hotline|support|contact|coupon|points)/i.test(q)) {
+      return isEn
+        ? 'Active storefront codes include `FITVISION50` (50,000 VND off orders from 600K) and `FREESHIP3D`. For human support, email **support@fitvision3d.com** (08:00–22:00 daily).'
+        : 'Bạn có thể dùng mã `FITVISION50` (giảm 50.000₫ đơn từ 600K) hoặc `FREESHIP3D` khi thanh toán. Nếu cần hỗ trợ trực tiếp, liên hệ **support@fitvision3d.com** (08:00–22:00 hàng ngày).';
+    }
+
     if (
       ctx.catalogHighlights.length > 0 &&
       /(shop|cửa hàng|gian hàng|uy tín|bán chạy|nổi bật|sản phẩm|quần|áo|sơ mi|polo|blazer|đầm|váy|gợi ý|tìm|mua|store|brand|best|top|shirt|pants|dress)/i.test(

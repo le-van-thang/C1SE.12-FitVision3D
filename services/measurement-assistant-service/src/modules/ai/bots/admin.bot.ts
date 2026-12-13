@@ -270,6 +270,53 @@ ${COMMON_SECURITY_GUARDRAILS}`;
     const isEn = locale === 'en';
     const q = query.toLowerCase();
 
+    if (/(sản phẩm bán chạy|top sản phẩm|mặt hàng|best.*product|top.*product)/i.test(q)) {
+      if (ctx.topProducts.length === 0) {
+        return isEn
+          ? `There are **${ctx.stats.totalProducts}** products on the platform, with no recorded sales volume yet.`
+          : `Sàn hiện có **${ctx.stats.totalProducts}** sản phẩm nhưng chưa phát sinh lượt bán thực tế.`;
+      }
+      const lines = ctx.topProducts
+        .slice(0, 3)
+        .map((p) => `• [${p.name}](${p.productUrl}) (${p.brandName}): ${p.price.toLocaleString('vi-VN')}₫ · đã bán ${p.soldCount}`)
+        .join('\n');
+      return isEn
+        ? `Top products on FitVision 3D:\n${lines}`
+        : `Top sản phẩm nổi bật trên toàn sàn:\n${lines}`;
+    }
+
+    if (/(shop.*bán chạy|cửa hàng.*bán chạy|top shop|best.*shop|uy tín)/i.test(q)) {
+      if (ctx.topShops.length === 0) {
+        return isEn
+          ? `There are **${ctx.stats.approvedStores}** approved stores on FitVision 3D, with no completed shop order revenue recorded yet.`
+          : `Hệ thống hiện có **${ctx.stats.approvedStores}** gian hàng đã duyệt, chưa có giao dịch hoàn tất để xếp hạng doanh thu.`;
+      }
+      const lines = ctx.topShops
+        .slice(0, 3)
+        .map((s) => `• [${s.shopName}](${s.shopUrl}): ${s.ordersCount} đơn · ${s.revenueVnd.toLocaleString('vi-VN')}₫`)
+        .join('\n');
+      return isEn
+        ? `Top performing shops on FitVision 3D:\n${lines}`
+        : `Các gian hàng hoạt động nổi bật trên sàn:\n${lines}`;
+    }
+
+    if (/(doanh thu|gmv|tiền|giải ngân|paypal|revenue|payout)/i.test(q)) {
+      return isEn
+        ? `Platform GMV: **${ctx.stats.gmvVnd.toLocaleString('en-US')} VND** across **${ctx.stats.totalOrders}** order(s) (5% platform fee on PayPal Escrow disbursements).`
+        : `Tổng doanh thu toàn sàn (GMV): **${ctx.stats.gmvVnd.toLocaleString('vi-VN')}₫** từ **${ctx.stats.totalOrders}** đơn hàng (phí sàn 5% qua PayPal Escrow).`;
+    }
+
+    if (/(voucher|mã giảm|khuyến mãi|coupon)/i.test(q)) {
+      if (ctx.activeVouchers.length === 0) {
+        return isEn ? 'There are currently **0** active vouchers.' : 'Hiện tại không có mã giảm giá nào đang bật.';
+      }
+      const lines = ctx.activeVouchers
+        .slice(0, 5)
+        .map((v) => `• \`${v.code}\` (${v.discountType === 'percent' ? `${v.discountValue}%` : `${v.discountValue.toLocaleString('vi-VN')}₫`})`)
+        .join('\n');
+      return isEn ? `Active platform vouchers:\n${lines}` : `Các mã giảm giá đang bật trên sàn:\n${lines}`;
+    }
+
     if (q.includes('duyệt') || q.includes('pending') || q.includes('shop')) {
       if (ctx.pendingShops.length === 0) {
         return isEn
