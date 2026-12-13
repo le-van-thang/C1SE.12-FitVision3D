@@ -39,6 +39,6 @@ export const env = {
     .map((m) => m.trim())
     .filter(Boolean),
   NVIDIA_API_KEY: (process.env.NVIDIA_API_KEY || '').trim(),
-  NVIDIA_MODEL: (process.env.NVIDIA_MODEL || 'meta/llama-3.3-70b-instruct').trim(),
+  NVIDIA_MODEL: (process.env.NVIDIA_MODEL || 'z-ai/glm-5.3-flash').trim(),
 };
 

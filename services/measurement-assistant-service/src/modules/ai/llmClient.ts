@@ -112,11 +112,11 @@ async function callGeminiChain(params: LlmGenerateParams, totalBudgetMs: number)
         return result.text;
       }
 
-      // Cool down rate-limited (429), unauthorized/quota-blocked (401/403), or unavailable (404) pairs
+      // Cool down rate-limited (429), unauthorized/quota-blocked (401/403), location-blocked (400), or unavailable (404) pairs
       if (result.status === 429 || result.status === 403 || result.status === 401) {
         markPairCooldown(pairKey, 60_000);
-      } else if (result.status === 404) {
-        markPairCooldown(pairKey, 300_000);
+      } else if (result.status === 400 || result.status === 404) {
+        markPairCooldown(pairKey, 3_600_000);
       }
     }
   }
@@ -127,7 +127,7 @@ async function callGeminiChain(params: LlmGenerateParams, totalBudgetMs: number)
 async function callNvidiaNim(params: LlmGenerateParams, attemptTimeoutMs: number): Promise<string | null> {
   if (!env.NVIDIA_API_KEY) return null;
 
-  const model = env.NVIDIA_MODEL || 'meta/llama-3.3-70b-instruct';
+  const model = env.NVIDIA_MODEL || 'z-ai/glm-5.3-flash';
   const messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = [
     { role: 'system', content: params.systemInstruction },
   ];
@@ -156,7 +156,7 @@ async function callNvidiaNim(params: LlmGenerateParams, attemptTimeoutMs: number
         model,
         messages,
         temperature: 0.4,
-        max_tokens: params.maxOutputTokens ?? 320,
+        max_tokens: Math.max(params.maxOutputTokens ?? 320, 1024),
       }),
       signal: controller.signal,
     });
@@ -192,7 +192,7 @@ export async function generateLlmReply(params: LlmGenerateParams): Promise<strin
     const geminiReply = await callGeminiChain(params, Math.min(14_000, totalBudgetMs));
     if (geminiReply) return geminiReply;
 
-    const nvidiaReply = await callNvidiaNim(params, Math.min(8_000, totalBudgetMs));
+    const nvidiaReply = await callNvidiaNim(params, Math.min(12_000, totalBudgetMs));
     if (nvidiaReply) return nvidiaReply;
 
     return null;
