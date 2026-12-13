@@ -18,7 +18,7 @@ const historyTurnSchema = z.object({
 const chatBodySchema = z.object({
   query: z.string().trim().min(1).max(1000),
   locale: z.enum(['vi', 'en']).default('vi'),
-  history: z.array(historyTurnSchema).max(6).optional().default([]),
+  history: z.array(historyTurnSchema).max(8).optional().default([]),
   // Only used by customer bot when actor is an unauthenticated Guest
   guestBody: z
     .object({
@@ -31,6 +31,27 @@ const chatBodySchema = z.object({
     .nullable()
     .optional(),
 });
+
+const VI_UNACCENTED_HINTS_RE =
+  /\b(sp|dh|kh|sz|sl|dt|cc|cn|ko|dc|ib|rep|tk|mk|qtv|1s|2s|3s|4s|5s|xin chao|chao|cam on|giup|tu van|don hang|doi tra|hoan tien|hoan hang|giao hang|van chuyen|lien he|ho tro|kich co|bang size|chieu cao|can nang|phong thu|dang nhap|san pham|cua hang|gian hang|mo shop|duyet shop|bao mat|freeship|bao nhieu|ban chay|danh gia|ao|quan|vay|dam|blazer|mua|tim|xem|cho hoi|co khong|co k)\b/i;
+
+function detectMessageLocale(query: string, fallback: 'vi' | 'en'): 'vi' | 'en' {
+  const clean = query.trim();
+  if (
+    /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i.test(clean) ||
+    VI_UNACCENTED_HINTS_RE.test(clean)
+  ) {
+    return 'vi';
+  }
+  if (
+    /\b(hi|hello|hey|where|what|who|how|why|when|can|do|does|is|are|you|your|from|please|thanks|thank|size|order|ship|shipping|return|refund|contact|help|price|product|shirt|dress|pants|blazer|polo|shop|store|voucher|link|show|recommend|suggest)\b/i.test(
+      clean
+    )
+  ) {
+    return 'en';
+  }
+  return fallback;
+}
 
 async function handleBotChat(
   rawBotId: string,
@@ -76,9 +97,15 @@ async function handleBotChat(
       guestBody: parsed.data.guestBody ?? null,
     };
 
+    const effectiveLocale = detectMessageLocale(input.query, input.locale);
+
     // 4. Build role-scoped DB context & isolated system prompt
     const ctx = await bot.buildContext(req.user, input);
-    const systemInstruction = bot.buildSystemPrompt(ctx, input.locale);
+    const baseInstruction = bot.buildSystemPrompt(ctx, effectiveLocale);
+    const systemInstruction =
+      effectiveLocale === 'en'
+        ? `${baseInstruction}\n\nCRITICAL OVERRIDE: The user's latest message is in English. You MUST reply strictly in English, ignoring the language of earlier turns.`
+        : baseInstruction;
 
     // 5. Call Gemini via header-auth + timeout client; fall back gracefully to domain reply
     const llmReply = await generateLlmReply({
@@ -87,7 +114,7 @@ async function handleBotChat(
       userQuery: input.query,
     });
 
-    const reply = llmReply || bot.buildFallbackReply(ctx, input.query, input.locale);
+    const reply = llmReply || bot.buildFallbackReply(ctx, input.query, effectiveLocale);
     sendSuccess(res, {
       botId: bot.id,
       reply,

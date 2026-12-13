@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   X,
   ArrowUp,
@@ -7,17 +8,21 @@ import {
   Minimize2,
   LogIn,
   ShieldCheck,
+  ExternalLink,
 } from 'lucide-react';
 import { useI18n } from '@/i18n';
 import { authApi, getAccessToken, setAccessToken } from '@/services/authApi';
 import { GATEWAY_ORIGIN } from '@/services/apiClient';
+import { commerceApi, type DbProduct } from '@/services/commerceApi';
 import { BOT_UI_PROFILES, type AiBotId, type BotUiProfile } from './botProfiles';
+import { buildGuestMockReply, type GuestBotLang } from './guestBotFallback';
 
 export interface ChatMessage {
   id: string;
   sender: 'ai' | 'user';
   text: string;
   timestamp: string;
+  lang?: GuestBotLang;
 }
 
 export interface UserBiometricContext {
@@ -109,13 +114,58 @@ const FitVisionMascot: React.FC<{
   );
 };
 
-/** Render **bold** and `code`, convert leading markdown `* ` / `- ` bullets cleanly */
-const renderFormattedText = (text: string, isUser: boolean): React.ReactNode => {
-  const lines = text.split('\n');
+/** Render **bold**, `code`, and safe [label](url) links cleanly */
+const renderFormattedText = (
+  text: string,
+  isUser: boolean,
+  onNavigateUrl?: (url: string) => void
+): React.ReactNode => {
+  const normalizedText = text
+    .replace(/([•*-])\s*\n+\s*/g, '$1 ')
+    .replace(/\n+\s*([:：])/g, '$1');
+  const lines = normalizedText.split('\n');
   return lines.map((rawLine, lineIdx) => {
     const cleanLine = rawLine.replace(/^\s*[-*]\s+/, '• ');
-    const parts = cleanLine.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+    const parts = cleanLine.split(/(\[[^\]]+\]\((?:\/[^)\s]*|https?:\/\/[^)\s]+)\)|\*\*[^*]+\*\*|`[^`]+`)/g);
     const renderedParts = parts.map((part, partIdx) => {
+      const linkMatch = part.match(/^\[([^\]]+)\]\(((?:\/|https?:\/\/)[^)\s]*)\)$/);
+      if (linkMatch) {
+        const [, label, href] = linkMatch;
+        if (href.startsWith('/') && onNavigateUrl) {
+          return (
+            <span
+              key={partIdx}
+              role="button"
+              tabIndex={0}
+              onClick={() => onNavigateUrl(href)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onNavigateUrl(href);
+                }
+              }}
+              className={`inline underline underline-offset-2 font-semibold cursor-pointer ${
+                isUser ? 'text-white hover:text-blue-100' : 'text-blue-600 hover:text-blue-800'
+              }`}
+            >
+              {label}
+            </span>
+          );
+        }
+        return (
+          <a
+            key={partIdx}
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`underline underline-offset-2 font-semibold ${
+              isUser ? 'text-white' : 'text-blue-600 hover:text-blue-800'
+            }`}
+          >
+            {label}
+          </a>
+        );
+      }
       if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
         return (
           <strong
@@ -152,6 +202,25 @@ const renderFormattedText = (text: string, isUser: boolean): React.ReactNode => 
   });
 };
 
+/** Extract real DB products referenced via /?product=<slugOrId> in bot text (0 extra LLM tokens) */
+const extractReferencedProducts = (text: string, catalog: DbProduct[]): DbProduct[] => {
+  if (!text || catalog.length === 0) return [];
+  const matches = Array.from(text.matchAll(/\/\?product=([A-Za-z0-9_-]+)/g));
+  const seen = new Set<string>();
+  const resolved: DbProduct[] = [];
+  for (const m of matches) {
+    const key = decodeURIComponent(m[1] || '').trim();
+    if (!key) continue;
+    const found = catalog.find((p) => p.slug === key || p.id === key);
+    if (found && !seen.has(found.id)) {
+      seen.add(found.id);
+      resolved.push(found);
+      if (resolved.length >= 4) break;
+    }
+  }
+  return resolved;
+};
+
 export const GeminiAssistantWidget: React.FC<GeminiAssistantWidgetProps> = ({
   botId = 'customer',
   accountKey = null,
@@ -161,6 +230,7 @@ export const GeminiAssistantWidget: React.FC<GeminiAssistantWidgetProps> = ({
   onOpenSignIn,
 }) => {
   const { t, locale } = useI18n();
+  const navigate = useNavigate();
   const profile = BOT_UI_PROFILES[botId] || BOT_UI_PROFILES.customer;
 
   const [isOpen, setIsOpen] = useState<boolean>(false);
@@ -172,8 +242,11 @@ export const GeminiAssistantWidget: React.FC<GeminiAssistantWidgetProps> = ({
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const chatWindowRef = useRef<HTMLDivElement>(null);
   const requestEpochRef = useRef<number>(0);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const [catalogProducts, setCatalogProducts] = useState<DbProduct[]>([]);
+  const catalogLoadedRef = useRef(false);
 
   const hasVerifiedMeasurements = botId === 'customer' && isAuthenticated && hasBodyProfile && !!userBody;
   const floatingHints = profile.floatingHintKeys.map((k) => t(k));
@@ -212,11 +285,51 @@ export const GeminiAssistantWidget: React.FC<GeminiAssistantWidgetProps> = ({
   }, [isOpen, showFloatingHint, floatingHints.length]);
 
   useEffect(() => {
+    if (!isOpen || catalogLoadedRef.current) return;
+    catalogLoadedRef.current = true;
+    void commerceApi
+      .getBootstrap(false)
+      .then((res) => {
+        if (res.success && Array.isArray(res.data?.products)) {
+          setCatalogProducts(res.data.products);
+        }
+      })
+      .catch(() => {
+        catalogLoadedRef.current = false;
+      });
+  }, [isOpen]);
+
+  useEffect(() => {
     if (isOpen) {
       messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
       setTimeout(() => inputRef.current?.focus(), 150);
     }
   }, [isOpen, messages]);
+
+  // Close chatbot automatically when clicking outside the chat window or pressing Escape
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handlePointerDownOutside = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (chatWindowRef.current && target && !chatWindowRef.current.contains(target)) {
+        setIsOpen(false);
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsOpen(false);
+      }
+    };
+
+    document.addEventListener('pointerdown', handlePointerDownOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDownOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen]);
 
   const handleResetChat = () => {
     setMessages([buildInitialGreetingBubble()]);
@@ -263,10 +376,16 @@ export const GeminiAssistantWidget: React.FC<GeminiAssistantWidgetProps> = ({
     query: string,
     priorMessages: ChatMessage[],
     signal?: AbortSignal
-  ): Promise<string> => {
+  ): Promise<{ text: string; lang?: GuestBotLang }> => {
+    // Guest visitors use local bilingual mock FAQ (no live LLM API calls required)
+    if (botId === 'customer' && !isAuthenticated) {
+      await new Promise((resolve) => setTimeout(resolve, 260));
+      return buildGuestMockReply(query, locale);
+    }
+
     const historyPayload = priorMessages
       .filter((m) => !m.id.startsWith('welcome-'))
-      .slice(-6)
+      .slice(-8)
       .map((m) => ({
         role: m.sender === 'user' ? ('user' as const) : ('model' as const),
         text: m.text.slice(0, 1000),
@@ -289,33 +408,33 @@ export const GeminiAssistantWidget: React.FC<GeminiAssistantWidgetProps> = ({
       if (res.ok) {
         const json = await res.json();
         const replyText = json?.data?.reply;
-        if (replyText) return replyText;
+        if (replyText) return { text: replyText };
       }
 
       if (res.status === 401) {
-        return t('aiBotW3.errUnauthorized');
+        return { text: t('aiBotW3.errUnauthorized') };
       }
 
       if (res.status === 403) {
-        return t('aiBotW3.errForbidden');
+        return { text: t('aiBotW3.errForbidden') };
       }
 
       if (res.status === 429) {
         const errJson = await res.json().catch(() => null);
-        return errJson?.error?.message || t('aiBotW3.errRateLimit');
+        return { text: errJson?.error?.message || t('aiBotW3.errRateLimit') };
       }
     } catch {
       // Network offline fallback handled below
     }
 
     if (botId === 'shop') {
-      return t('aiBotW3.errShopOffline');
+      return { text: t('aiBotW3.errShopOffline') };
     }
     if (botId === 'admin') {
-      return t('aiBotW3.errAdminOffline');
+      return { text: t('aiBotW3.errAdminOffline') };
     }
 
-    return t('aiBotW3.errCustomerOffline');
+    return { text: t('aiBotW3.errCustomerOffline') };
   };
 
   const handleSendMessage = async (customQuery?: string) => {
@@ -345,7 +464,8 @@ export const GeminiAssistantWidget: React.FC<GeminiAssistantWidgetProps> = ({
       const aiMsg: ChatMessage = {
         id: `ai-${Date.now()}`,
         sender: 'ai',
-        text: reply,
+        text: reply.text,
+        lang: reply.lang,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       };
       setMessages((prev) => [...prev, aiMsg]);
@@ -421,6 +541,7 @@ export const GeminiAssistantWidget: React.FC<GeminiAssistantWidgetProps> = ({
       {/* ── ROLE-SPECIFIC ASSISTANT CHAT WINDOW ── */}
       {isOpen && (
         <div
+          ref={chatWindowRef}
           className={`gemini-assistant-container fixed z-[60] transition-all duration-200 ease-out flex flex-col bg-white border border-slate-200/90 text-slate-900 shadow-[0_20px_50px_-12px_rgba(15,23,42,0.25)] rounded-3xl overflow-hidden font-sans ${
             isExpanded
               ? 'inset-4 sm:inset-10 md:inset-x-28 md:inset-y-10'
@@ -544,10 +665,21 @@ export const GeminiAssistantWidget: React.FC<GeminiAssistantWidgetProps> = ({
 
             {messages.map((msg) => {
               const isUser = msg.sender === 'user';
+              const showGuestSignInCta =
+                !isUser &&
+                !msg.id.startsWith('welcome-') &&
+                botId === 'customer' &&
+                !isAuthenticated &&
+                Boolean(onOpenSignIn);
+              const ctaLang = msg.lang || (locale === 'en' ? 'en' : 'vi');
+              const referencedProducts = !isUser
+                ? extractReferencedProducts(msg.text, catalogProducts)
+                : [];
+
               return (
                 <div
                   key={msg.id}
-                  className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}
+                  className={`flex flex-col ${isUser ? 'items-end' : 'items-start'} gap-1.5`}
                 >
                   <div
                     className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-[13px] leading-relaxed ${
@@ -556,8 +688,111 @@ export const GeminiAssistantWidget: React.FC<GeminiAssistantWidgetProps> = ({
                         : 'bg-white text-slate-800 border border-slate-200/80 rounded-bl-sm shadow-2xs'
                     }`}
                   >
-                    <div>{renderFormattedText(msg.text, isUser)}</div>
+                    <div>
+                      {renderFormattedText(msg.text, isUser, (url) => {
+                        setIsOpen(false);
+                        navigate(url);
+                      })}
+                    </div>
                   </div>
+                  {referencedProducts.length > 0 && (
+                    <div className="w-full max-w-[88%] space-y-1.5">
+                      {referencedProducts.map((p) => {
+                        const effectivePrice = Number(p.sale_price || p.price || 0);
+                        const hasDiscount = Boolean(p.sale_price && p.sale_price < p.price);
+                        const inStockSizes = Array.from(
+                          new Set(
+                            (p.variants || [])
+                              .filter((v) => Number(v.stock ?? 0) > 0 && v.size_label)
+                              .map((v) => v.size_label)
+                          )
+                        );
+                        const productHref = `/?product=${encodeURIComponent(p.slug || p.id)}`;
+                        const displayName =
+                          ctaLang === 'en' && p.name_en ? p.name_en : p.name;
+
+                        return (
+                          <button
+                            key={p.id}
+                            type="button"
+                            onClick={() => {
+                              setIsOpen(false);
+                              navigate(productHref);
+                            }}
+                            className="w-full flex items-center gap-2.5 p-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200/90 hover:border-blue-300 shadow-2xs transition-all text-left cursor-pointer group"
+                          >
+                            <img
+                              src={p.image_url}
+                              alt={displayName}
+                              className="w-12 h-14 rounded-lg object-cover border border-slate-100 flex-shrink-0"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <span
+                                role="button"
+                                tabIndex={0}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setIsOpen(false);
+                                  navigate(`/stores/${encodeURIComponent(p.brand_name)}`);
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' || e.key === ' ') {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    setIsOpen(false);
+                                    navigate(`/stores/${encodeURIComponent(p.brand_name)}`);
+                                  }
+                                }}
+                                className="inline-block text-[10px] font-bold uppercase tracking-wider text-blue-600 hover:underline truncate max-w-full"
+                                title={ctaLang === 'en' ? `Visit ${p.brand_name}` : `Xem gian hàng ${p.brand_name}`}
+                              >
+                                {p.brand_name}
+                              </span>
+                              <p className="text-xs font-bold text-slate-900 line-clamp-1 group-hover:text-blue-600 transition-colors">
+                                {displayName}
+                              </p>
+                              <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                                <span className="text-xs font-black text-rose-600">
+                                  {effectivePrice.toLocaleString('vi-VN')} ₫
+                                </span>
+                                {hasDiscount && (
+                                  <span className="text-[10px] text-slate-400 line-through">
+                                    {Number(p.price).toLocaleString('vi-VN')} ₫
+                                  </span>
+                                )}
+                                {inStockSizes.length > 0 && (
+                                  <span className="text-[10px] font-medium text-slate-500 ml-auto">
+                                    {inStockSizes.slice(0, 4).join('/')}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                            <ExternalLink
+                              size={13}
+                              className="text-slate-400 group-hover:text-blue-600 flex-shrink-0"
+                            />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                  {showGuestSignInCta && onOpenSignIn && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsOpen(false);
+                        onOpenSignIn();
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-semibold transition-colors cursor-pointer"
+                    >
+                      <LogIn size={11} />
+                      <span>
+                        {ctaLang === 'en'
+                          ? 'Sign in for full AI 3D sizing & order tracking'
+                          : 'Đăng nhập để trải nghiệm AI 3D & theo dõi đơn hàng'}
+                      </span>
+                    </button>
+                  )}
                 </div>
               );
             })}

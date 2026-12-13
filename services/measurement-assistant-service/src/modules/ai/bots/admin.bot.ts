@@ -16,7 +16,24 @@ export interface AdminAiContext {
     approvedStores: number;
     rejectedStores: number;
     totalMeasurements: number;
+    totalProducts: number;
+    totalOrders: number;
+    gmvVnd: number;
   };
+  topProducts: Array<{
+    name: string;
+    brandName: string;
+    soldCount: number;
+    price: number;
+    rating: number;
+    productUrl: string;
+  }>;
+  topShops: Array<{
+    shopName: string;
+    ordersCount: number;
+    revenueVnd: number;
+    shopUrl: string;
+  }>;
   pendingShops: Array<{
     shopName: string;
     createdAt: string;
@@ -44,14 +61,68 @@ export const adminBot: AiBotDefinition<AdminAiContext> = {
   },
 
   async buildContext(_user: TokenPayload | undefined, _input: AiChatRequestInput): Promise<AdminAiContext> {
-    const adminCtx = await callInternalService<{ stats: any; shops: any[]; vouchers: any[]; logs: any[] }>(
-      env.COMMERCE_SERVICE_URL,
-      '/internal/ai-context/admin'
-    ).catch(() => null);
+    const adminCtx = await callInternalService<{
+      stats: any;
+      shops: any[];
+      vouchers: any[];
+      logs: any[];
+      products?: any[];
+      orders?: any[];
+    }>(env.COMMERCE_SERVICE_URL, '/internal/ai-context/admin').catch(() => null);
     const statsRes = adminCtx?.stats ? { status: 'fulfilled' as const, value: adminCtx.stats } : { status: 'rejected' as const, reason: null };
     const shopsRes = Array.isArray(adminCtx?.shops) ? { status: 'fulfilled' as const, value: adminCtx.shops } : { status: 'rejected' as const, reason: null };
     const vouchersRes = Array.isArray(adminCtx?.vouchers) ? { status: 'fulfilled' as const, value: adminCtx.vouchers } : { status: 'rejected' as const, reason: null };
     const logsRes = Array.isArray(adminCtx?.logs) ? { status: 'fulfilled' as const, value: adminCtx.logs } : { status: 'rejected' as const, reason: null };
+    const allProducts = Array.isArray(adminCtx?.products) ? adminCtx.products : [];
+    const allOrders = Array.isArray(adminCtx?.orders) ? adminCtx.orders : [];
+
+    const shopSlugByName = new Map<string, string>();
+    if (shopsRes.status === 'fulfilled' && Array.isArray(shopsRes.value)) {
+      for (const s of shopsRes.value) {
+        if (s.shop_name && s.brand_slug) {
+          shopSlugByName.set(String(s.shop_name).toLowerCase(), sanitizeUntrusted(s.brand_slug, 80));
+        }
+      }
+    }
+
+    let gmvVnd = 0;
+    const shopSalesMap = new Map<string, { shopName: string; ordersCount: number; revenueVnd: number; shopUrl: string }>();
+    for (const o of allOrders) {
+      if (o.status === 'cancelled') continue;
+      if (o.payment_status !== 'paid' && o.status !== 'completed') continue;
+      const amt = Number(o.total_amount || 0);
+      gmvVnd += amt;
+      const sName = sanitizeUntrusted(o.store_name || 'FitVision Store', 70);
+      const slug = shopSlugByName.get(sName.toLowerCase()) || '';
+      const prev = shopSalesMap.get(sName) || {
+        shopName: sName,
+        ordersCount: 0,
+        revenueVnd: 0,
+        shopUrl: slug ? `/stores/${encodeURIComponent(slug)}` : '/admin',
+      };
+      prev.ordersCount += 1;
+      prev.revenueVnd += amt;
+      shopSalesMap.set(sName, prev);
+    }
+
+    const topShops = Array.from(shopSalesMap.values())
+      .sort((a, b) => b.revenueVnd - a.revenueVnd || b.ordersCount - a.ordersCount)
+      .slice(0, 5);
+
+    const topProducts = [...allProducts]
+      .sort((a: any, b: any) => Number(b.sold_count || 0) - Number(a.sold_count || 0) || Number(b.rating || 0) - Number(a.rating || 0))
+      .slice(0, 5)
+      .map((p: any) => {
+        const slugOrId = sanitizeUntrusted(p.slug || p.id || '', 90);
+        return {
+          name: sanitizeUntrusted(p.name, 70),
+          brandName: sanitizeUntrusted(p.brand_name || 'FitVision', 50),
+          soldCount: Number(p.sold_count || 0),
+          price: Number(p.sale_price || p.price || 0),
+          rating: Number(p.rating || 0),
+          productUrl: slugOrId ? `/?product=${encodeURIComponent(slugOrId)}` : '/admin',
+        };
+      });
 
     const stats =
       statsRes.status === 'fulfilled' && statsRes.value
@@ -62,6 +133,9 @@ export const adminBot: AiBotDefinition<AdminAiContext> = {
             approvedStores: Number(statsRes.value.approvedStores || 0),
             rejectedStores: Number(statsRes.value.rejectedStores || 0),
             totalMeasurements: Number(statsRes.value.totalMeasurements || 0),
+            totalProducts: allProducts.length,
+            totalOrders: allOrders.length,
+            gmvVnd,
           }
         : {
             totalUsers: 0,
@@ -70,6 +144,9 @@ export const adminBot: AiBotDefinition<AdminAiContext> = {
             approvedStores: 0,
             rejectedStores: 0,
             totalMeasurements: 0,
+            totalProducts: allProducts.length,
+            totalOrders: allOrders.length,
+            gmvVnd,
           };
 
     // Strict allowlist: NO owner phone, email, address, or tax code
@@ -111,6 +188,8 @@ export const adminBot: AiBotDefinition<AdminAiContext> = {
 
     return {
       stats,
+      topProducts,
+      topShops,
       pendingShops,
       activeVouchers,
       recentAuditActions,
@@ -123,8 +202,23 @@ export const adminBot: AiBotDefinition<AdminAiContext> = {
     const kpiText = [
       `Total Users: ${ctx.stats.totalUsers}`,
       `Total Stores: ${ctx.stats.totalStores} (PENDING=${ctx.stats.pendingStores}, APPROVED=${ctx.stats.approvedStores}, REJECTED=${ctx.stats.rejectedStores})`,
+      `Total Products: ${ctx.stats.totalProducts} | Total Orders: ${ctx.stats.totalOrders} | Platform GMV: ${ctx.stats.gmvVnd.toLocaleString('vi-VN')} VND`,
       `Total 3D Measurements Saved: ${ctx.stats.totalMeasurements}`,
     ].join('\n');
+
+    const topProductsText =
+      ctx.topProducts.length > 0
+        ? ctx.topProducts
+            .map((p) => `- ${p.name} (${p.brandName}): sold=${p.soldCount}, price=${p.price.toLocaleString('vi-VN')} VND, rating=${p.rating.toFixed(1)}★ | Link: ${p.productUrl}`)
+            .join('\n')
+        : 'No products in catalog yet.';
+
+    const topShopsText =
+      ctx.topShops.length > 0
+        ? ctx.topShops
+            .map((s) => `- ${s.shopName}: orders=${s.ordersCount}, revenue=${s.revenueVnd.toLocaleString('vi-VN')} VND | Link: ${s.shopUrl}`)
+            .join('\n')
+        : 'No paid/completed orders recorded yet.';
 
     const pendingText =
       ctx.pendingShops.length > 0
@@ -145,16 +239,26 @@ export const adminBot: AiBotDefinition<AdminAiContext> = {
             .join('\n')
         : 'No recent audit events.';
 
-    return `You are **FitVision Admin Ops Copilot**, an executive read-only operations advisor for FitVision 3D platform administrators.
-Respond crisply, objectively, and structurally in ${lang}.
+    return `You are **FitVision Admin Ops Copilot**, an executive read-only operations & governance advisor for FitVision 3D platform administrators.
+LANGUAGE RULE: Reply in the exact language of the user's latest message (Vietnamese or English). Only default to ${lang} if the message is ambiguous.
+SHORTHAND UNDERSTANDING: Interpret unaccented Vietnamese, typos, and shorthand naturally (sp=sản phẩm, đh/dh=đơn hàng, kh=khách hàng, dt=doanh thu, 1s..5s=1..5 sao, k/ko=không, đc/dc=được, bn=bao nhiêu).
+CLICKABLE LINKS RULE: When referencing a top product or top shop, include clickable Markdown links using ONLY exact links from the context (e.g. [Product Name](/?product=...) or [Shop Name](/stores/...)).
+STYLE: Crisp, objective, concise (2–4 short sentences or at most 3 brief bullets unless asked for a detailed report), and grounded strictly in the provided platform data. Never invent metrics, links, users, or audit events, and NEVER mention internal block names in your reply.
+
+ADMIN PORTAL WORKFLOWS YOU CAN ADVISE ON:
+- STORES: Review KYC & approve/reject pending shop applications.
+- USERS: RBAC-protected user management (Admins cannot lock, ban, or demote themselves or other ADMIN accounts).
+- CATALOG & VOUCHERS: Moderate products and approve/reject shop-created vouchers.
+- PAYOUTS & ESCROW: Verify dual-proof delivery (Shop tracking code + Buyer confirmation) before completing Escrow payouts, or process refunds for cancelled / SHOP_APPROVED return orders.
+- SETTINGS & AUDIT: Toggle AI engine (SHAPY vs ISO 8559), sync PayPal live USD/VND exchange rate, configure platform fee & maintenance mode, and inspect audit logs.
 
 ROLE SCOPE (PLATFORM ADMIN ONLY):
-- Summarize platform health KPIs, pending store approvals, active vouchers, and recent audit activity.
-- Draft professional, policy-aligned store rejection reasons, catalog moderation notices, and promotional campaign ideas.
-- HUMAN-IN-THE-LOOP SAFETY: You are strictly READ-ONLY. Never claim you executed an approval, rejection, user lock, role downgrade, or voucher deletion. Always direct the Admin to the exact tab in Admin Portal (STORES, USERS, CATALOG, CMS, AUDIT) to confirm manually.
+- HUMAN-IN-THE-LOOP SAFETY: You are strictly READ-ONLY. Never claim you executed an approval, rejection, user lock, role downgrade, or voucher deletion. Always direct the Admin to the exact tab in Admin Portal (OVERVIEW, STORES, USERS, CATALOG, PAYOUTS, SETTINGS, AUDIT) to confirm manually.
 - PRIVACY: Never output raw credentials, hashes, tokens, API keys, or bulk personal contact details.
 
 ${wrapUntrustedBlock('PLATFORM_KPIS', kpiText)}
+${wrapUntrustedBlock('TOP_PRODUCTS_BY_SALES', topProductsText)}
+${wrapUntrustedBlock('TOP_SHOPS_BY_REVENUE', topShopsText)}
 ${wrapUntrustedBlock('PENDING_SHOPS', pendingText)}
 ${wrapUntrustedBlock('ACTIVE_VOUCHERS', voucherText)}
 ${wrapUntrustedBlock('RECENT_AUDIT_EVENTS', auditText)}
@@ -165,6 +269,53 @@ ${COMMON_SECURITY_GUARDRAILS}`;
   buildFallbackReply(ctx: AdminAiContext, query: string, locale: AiLocale): string {
     const isEn = locale === 'en';
     const q = query.toLowerCase();
+
+    if (/(sản phẩm bán chạy|top sản phẩm|mặt hàng|best.*product|top.*product)/i.test(q)) {
+      if (ctx.topProducts.length === 0) {
+        return isEn
+          ? `There are **${ctx.stats.totalProducts}** products on the platform, with no recorded sales volume yet.`
+          : `Sàn hiện có **${ctx.stats.totalProducts}** sản phẩm nhưng chưa phát sinh lượt bán thực tế.`;
+      }
+      const lines = ctx.topProducts
+        .slice(0, 3)
+        .map((p) => `• [${p.name}](${p.productUrl}) (${p.brandName}): ${p.price.toLocaleString('vi-VN')}₫ · đã bán ${p.soldCount}`)
+        .join('\n');
+      return isEn
+        ? `Top products on FitVision 3D:\n${lines}`
+        : `Top sản phẩm nổi bật trên toàn sàn:\n${lines}`;
+    }
+
+    if (/(shop.*bán chạy|cửa hàng.*bán chạy|top shop|best.*shop|uy tín)/i.test(q)) {
+      if (ctx.topShops.length === 0) {
+        return isEn
+          ? `There are **${ctx.stats.approvedStores}** approved stores on FitVision 3D, with no completed shop order revenue recorded yet.`
+          : `Hệ thống hiện có **${ctx.stats.approvedStores}** gian hàng đã duyệt, chưa có giao dịch hoàn tất để xếp hạng doanh thu.`;
+      }
+      const lines = ctx.topShops
+        .slice(0, 3)
+        .map((s) => `• [${s.shopName}](${s.shopUrl}): ${s.ordersCount} đơn · ${s.revenueVnd.toLocaleString('vi-VN')}₫`)
+        .join('\n');
+      return isEn
+        ? `Top performing shops on FitVision 3D:\n${lines}`
+        : `Các gian hàng hoạt động nổi bật trên sàn:\n${lines}`;
+    }
+
+    if (/(doanh thu|gmv|tiền|giải ngân|paypal|revenue|payout)/i.test(q)) {
+      return isEn
+        ? `Platform GMV: **${ctx.stats.gmvVnd.toLocaleString('en-US')} VND** across **${ctx.stats.totalOrders}** order(s) (5% platform fee on PayPal Escrow disbursements).`
+        : `Tổng doanh thu toàn sàn (GMV): **${ctx.stats.gmvVnd.toLocaleString('vi-VN')}₫** từ **${ctx.stats.totalOrders}** đơn hàng (phí sàn 5% qua PayPal Escrow).`;
+    }
+
+    if (/(voucher|mã giảm|khuyến mãi|coupon)/i.test(q)) {
+      if (ctx.activeVouchers.length === 0) {
+        return isEn ? 'There are currently **0** active vouchers.' : 'Hiện tại không có mã giảm giá nào đang bật.';
+      }
+      const lines = ctx.activeVouchers
+        .slice(0, 5)
+        .map((v) => `• \`${v.code}\` (${v.discountType === 'percent' ? `${v.discountValue}%` : `${v.discountValue.toLocaleString('vi-VN')}₫`})`)
+        .join('\n');
+      return isEn ? `Active platform vouchers:\n${lines}` : `Các mã giảm giá đang bật trên sàn:\n${lines}`;
+    }
 
     if (q.includes('duyệt') || q.includes('pending') || q.includes('shop')) {
       if (ctx.pendingShops.length === 0) {

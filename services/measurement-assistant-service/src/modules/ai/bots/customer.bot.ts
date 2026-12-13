@@ -32,8 +32,14 @@ export interface CustomerAiContext {
   pendingShopStatus: string | null;
   catalogHighlights: Array<{
     name: string;
+    brand: string;
+    shopUrl: string;
     category: string;
     price: number;
+    rating: number;
+    reviewsCount: number;
+    inStockSizes: string[];
+    productUrl: string;
   }>;
 }
 
@@ -64,11 +70,29 @@ export const customerBot: AiBotDefinition<CustomerAiContext> = {
 
     const commerceCtx = commerceCtxRes.status === 'fulfilled' ? commerceCtxRes.value : null;
     const products = Array.isArray(commerceCtx?.products) ? commerceCtx.products : [];
-    const catalogHighlights: CustomerAiContext['catalogHighlights'] = products.slice(0, 8).map((p: any) => ({
-      name: sanitizeUntrusted(p.name, 90),
-      category: sanitizeUntrusted(p.category, 40),
-      price: Number(p.sale_price || p.price || 0),
-    }));
+    const catalogHighlights: CustomerAiContext['catalogHighlights'] = products.slice(0, 15).map((p: any) => {
+      const variants = Array.isArray(p.variants) ? p.variants : [];
+      const inStockSizes = Array.from(
+        new Set(
+          variants
+            .filter((v: any) => Number(v.stock ?? 0) > 0 && v.size_label)
+            .map((v: any) => sanitizeUntrusted(v.size_label, 12))
+        )
+      ) as string[];
+      const slugOrId = sanitizeUntrusted(p.slug || p.id || '', 90);
+      const brand = sanitizeUntrusted(p.brand_name || 'FitVision', 40);
+      return {
+        name: sanitizeUntrusted(p.name, 90),
+        brand,
+        shopUrl: `/stores/${encodeURIComponent(brand)}`,
+        category: sanitizeUntrusted(p.category, 40),
+        price: Number(p.sale_price || p.price || 0),
+        rating: Number(p.rating || 0),
+        reviewsCount: Number(p.reviews_count || 0),
+        inStockSizes,
+        productUrl: slugOrId ? `/?product=${encodeURIComponent(slugOrId)}` : '/',
+      };
+    });
 
     // 2. Build customer biometric & order context safely (never trust client-sent DB fields)
     let measurements: CustomerAiContext['measurements'] = null;
@@ -150,9 +174,13 @@ export const customerBot: AiBotDefinition<CustomerAiContext> = {
     const catalogText =
       ctx.catalogHighlights.length > 0
         ? ctx.catalogHighlights
-            .map((p) => `- ${p.name} [${p.category}] (${p.price.toLocaleString('vi-VN')} VND)`)
+            .map((p) => {
+              const sizes = p.inStockSizes.length > 0 ? p.inStockSizes.join('/') : 'Check product page';
+              const rev = p.reviewsCount > 0 ? ` | ★${p.rating.toFixed(1)} (${p.reviewsCount})` : '';
+              return `- ${p.name} | Shop: ${p.brand} | ShopLink: ${p.shopUrl} | Category: ${p.category} | Price: ${p.price.toLocaleString('vi-VN')} VND | Sizes: ${sizes}${rev} | ProductLink: ${p.productUrl}`;
+            })
             .join('\n')
-        : '- Oxford Cotton Shirt (590.000 VND)\n- French Linen Blazer (1.650.000 VND)\n- Italian Pleated Trousers (765.000 VND)';
+        : 'No live products available in catalog yet.';
 
     const ordersText =
       ctx.recentOrders.length > 0
@@ -169,12 +197,28 @@ export const customerBot: AiBotDefinition<CustomerAiContext> = {
       ? `\nNote: This user also has a store onboarding application with status=${ctx.pendingShopStatus}. If asked, explain it is under Admin review.`
       : '';
 
-    return `You are **FitVision Stylist**, the shopping & sizing assistant for FitVision 3D customers.
-Respond warmly and concisely in ${lang}.
+    return `You are **FitVision Stylist**, an expert AI fashion & ISO 8559-1 sizing advisor for FitVision 3D customers.
+LANGUAGE RULE: Reply in the exact language of the user's latest message (Vietnamese or English). Only default to ${lang} if the message is ambiguous.
+SHORTHAND & NO-ACCENT UNDERSTANDING: Understand unaccented Vietnamese, typos, and shorthand naturally (sp=sản phẩm, đh/dh=đơn hàng, 1s..5s/1*..5*=1..5 sao, sz=size, cc/cn=chiều cao/cân nặng, ship/fs=giao hàng/freeship, k/ko=không, đc/dc=được, bn=bao nhiêu, ntn=như thế nào).
+CLICKABLE LINKS RULE: When recommending products or shops, ALWAYS include clickable Markdown links using ONLY the exact ProductLink / ShopLink values from PUBLIC_CATALOG or these fixed app routes:
+- Product link: [Product Name](/?product=...) (taken verbatim from PUBLIC_CATALOG ProductLink)
+- Specific Shop storefront link: [Shop Name](/stores/...) (taken verbatim from PUBLIC_CATALOG ShopLink)
+- 3D Body Scan: [Quét AI 3D](/dashboard) or [3D AI Scan](/dashboard)
+- Storefront Catalog: [Xem Gian Hàng](/) or [Browse Catalog](/)
+FOLLOW-UP & SHOP OWNERSHIP RULE: Read the recent conversation history carefully. When the user asks follow-up questions like "cái này thuộc shop nào", "cái đầu tiên của shop nào", or "cho link shop", resolve the referenced product(s) from the previous assistant turn against PUBLIC_CATALOG, state the exact Shop name for each product, and include its clickable ShopLink [Shop Name](/stores/...) (NEVER answer vaguely with only [Xem Gian Hàng](/)).
+STYLE: Warm, concise (2–4 short sentences or at most 3 brief bullets; expand only when asked for details), and grounded strictly in the provided data. Put each bullet on ONE continuous line like "• [Product Name](ProductLink) — [Shop Name](ShopLink): Price" (never put a newline right after "•"). Never invent product names, prices, links, sizes, measurements, or order IDs, and NEVER mention internal block names in your reply.
+
+PLATFORM KNOWLEDGE (FACTS YOU CAN CITE):
+- 3D Body Scan: 1 A-pose photo extracts 13 ISO 8559-1 body metrics (target MAE < 5.0 cm) and builds a 10,475-vertex 3D mannequin. Entering height & weight calibrates 2D scale ambiguity (~3–4 cm better accuracy).
+- Zero-Retention Privacy: Photos stay strictly in RAM and are wiped immediately via rawBody.fill(0) — 0 KB saved to disk.
+- Try-On & Sizing: 3D Fitting Studio + CatVTON 2D Virtual Try-On, XS–XXL size charts with fabric ease allowance.
+- Shipping & Returns: Free Express Shipping from 1,000,000 VND (30,000 VND standard); 14-day free size alteration/exchange; 3-party PayPal Sandbox Escrow (funds held until tracking code + buyer delivery confirmation).
+- Support Contact: support@fitvision3d.com (08:00–22:00 daily).
 
 ROLE SCOPE (CUSTOMER ONLY):
-- Help with garment sizing, ISO 8559 ease allowance, outfit pairing, 3D scanning guidance, Freeship policy (free express shipping from 1,000,000 VND), membership points, and checking THIS customer's own order status.
-- REFUSE any request about platform revenue, other users' data, internal inventory, seller/admin analytics, or system administration.
+- Recommend specific in-stock products & sizes from PUBLIC_CATALOG matched to CUSTOMER_BIOMETRICS (if available; otherwise ask for height/weight or suggest running a 3D AI Scan).
+- Answer questions about outfit pairing, shipping, returns, vouchers, membership points, and THIS customer's own orders in CUSTOMER_RECENT_ORDERS.
+- REFUSE any request about platform revenue, other users' data, internal inventory costs, seller/admin analytics, or system administration.
 
 ${wrapUntrustedBlock('CUSTOMER_BIOMETRICS', measureBlock)}
 ${wrapUntrustedBlock('CUSTOMER_RECENT_ORDERS', ordersText)}
@@ -212,6 +256,51 @@ ${COMMON_SECURITY_GUARDRAILS}`;
       return isEn
         ? 'I am the Customer Stylist assistant and can only help with sizing, products, and your own orders.'
         : 'Mình là trợ lý **FitVision Stylist** dành cho khách mua sắm nên không có quyền xem doanh thu hay dữ liệu quản trị. Mình có thể hỗ trợ bạn chọn size, phối đồ hoặc kiểm tra đơn hàng của bạn!';
+    }
+
+    if (/(freeship|free ship|vận chuyển|giao hàng|phí ship|\bfs\b|shipping|delivery)/i.test(q)) {
+      return isEn
+        ? 'FitVision 3D offers **Free Express Shipping** on orders from **1,000,000 VND** (standard fee is **30,000 VND**, 2–4 business days). You can also apply code `FREESHIP3D` at checkout!'
+        : 'FitVision 3D miễn phí **Freeship Hỏa Tốc** cho đơn hàng từ **1.000.000₫** (phí tiêu chuẩn **30.000₫**, giao 2–4 ngày). Bạn cũng có thể áp dụng mã `FREESHIP3D` khi thanh toán!';
+    }
+
+    if (/(đổi trả|đổi size|hoàn tiền|trả hàng|bảo hành|paypal|thanh toán|return|refund|exchange|payment)/i.test(q)) {
+      return isEn
+        ? 'FitVision 3D supports **14-day free size alteration/exchange** and protects payments via **3-Party PayPal Escrow** (funds are held safely until tracking + buyer delivery confirmation).'
+        : 'FitVision 3D hỗ trợ **đổi/sửa size miễn phí trong 14 ngày** và bảo vệ giao dịch qua **PayPal Escrow 3 bên** (tiền chỉ giải ngân cho Shop khi có mã vận đơn và bạn xác nhận đã nhận hàng).';
+    }
+
+    if (/(quét|3d|bảo mật|lưu ảnh|ảnh chụp|iso|sai số|scan|privacy|ram|zero-retention)/i.test(q)) {
+      return isEn
+        ? 'Our [3D AI Scan](/dashboard) uses 1 A-pose photo to extract 13 ISO 8559-1 body metrics (target MAE < 5.0 cm) and build a 10,475-vertex 3D mannequin. Photos stay strictly in RAM (`rawBody.fill(0)`) with **0 KB saved to disk**.'
+        : 'Tính năng [Quét AI 3D](/dashboard) chỉ cần 1 ảnh A-pose để trích xuất 13 chỉ số ISO 8559-1 (sai số mục tiêu < 5.0 cm) và dựng mô hình 3D 10.475 đỉnh. Ảnh xử lý hoàn toàn trên RAM và xóa ngay bằng `rawBody.fill(0)` — **0 KB lưu lên ổ đĩa**.';
+    }
+
+    if (/(voucher|mã giảm|khuyến mãi|hội viên|điểm|liên hệ|hỗ trợ|hotline|support|contact|coupon|points)/i.test(q)) {
+      return isEn
+        ? 'Active storefront codes include `FITVISION50` (50,000 VND off orders from 600K) and `FREESHIP3D`. For human support, email **support@fitvision3d.com** (08:00–22:00 daily).'
+        : 'Bạn có thể dùng mã `FITVISION50` (giảm 50.000₫ đơn từ 600K) hoặc `FREESHIP3D` khi thanh toán. Nếu cần hỗ trợ trực tiếp, liên hệ **support@fitvision3d.com** (08:00–22:00 hàng ngày).';
+    }
+
+    if (
+      ctx.catalogHighlights.length > 0 &&
+      /(shop|cửa hàng|gian hàng|uy tín|bán chạy|nổi bật|sản phẩm|quần|áo|sơ mi|polo|blazer|đầm|váy|gợi ý|tìm|mua|store|brand|best|top|shirt|pants|dress)/i.test(
+        q
+      )
+    ) {
+      const sorted = [...ctx.catalogHighlights].sort(
+        (a, b) => b.rating - a.rating || b.reviewsCount - a.reviewsCount
+      );
+      const topItems = sorted.slice(0, 3);
+      const lines = topItems
+        .map((p) => {
+          const rev = p.reviewsCount > 0 ? ` — ★${p.rating.toFixed(1)} (${p.reviewsCount})` : '';
+          return `• [${p.name}](${p.productUrl}) — [${p.brand}](${p.shopUrl}): ${p.price.toLocaleString('vi-VN')}₫${rev}`;
+        })
+        .join('\n');
+      return isEn
+        ? `Here are our top-rated items and trusted partner shops right now:\n${lines}`
+        : `Dưới đây là các sản phẩm và gian hàng đối tác nổi bật, đánh giá cao hiện tại:\n${lines}`;
     }
 
     if (ctx.measurements && ctx.measurements.chest_cm > 0) {

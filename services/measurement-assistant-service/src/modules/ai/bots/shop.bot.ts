@@ -11,6 +11,7 @@ import type { TokenPayload } from '@fitvision3d/service-kit';
 export interface ShopAiContext {
   hasShop: boolean;
   shopName: string;
+  shopUrl: string;
   isMall: boolean;
   totalProducts: number;
   hiddenProducts: number;
@@ -35,6 +36,20 @@ export interface ShopAiContext {
     rating: number;
     comment: string;
   }>;
+  topProducts: Array<{
+    name: string;
+    price: number;
+    rating: number;
+    reviewsCount: number;
+    totalStock: number;
+    productUrl: string;
+  }>;
+  recentAllReviews: Array<{
+    productName: string;
+    rating: number;
+    comment: string;
+    replied: boolean;
+  }>;
 }
 
 export const shopBot: AiBotDefinition<ShopAiContext> = {
@@ -53,6 +68,7 @@ export const shopBot: AiBotDefinition<ShopAiContext> = {
       return {
         hasShop: false,
         shopName: '',
+        shopUrl: '/shop',
         isMall: false,
         totalProducts: 0,
         hiddenProducts: 0,
@@ -60,6 +76,8 @@ export const shopBot: AiBotDefinition<ShopAiContext> = {
         orders: { total: 0, pending: 0, confirmed: 0, shipping: 0, completed: 0, cancelled: 0, completedRevenueVnd: 0 },
         unrepliedReviewsCount: 0,
         recentUnrepliedReviews: [],
+        topProducts: [],
+        recentAllReviews: [],
       };
     }
 
@@ -71,6 +89,7 @@ export const shopBot: AiBotDefinition<ShopAiContext> = {
       return {
         hasShop: false,
         shopName: '',
+        shopUrl: '/shop',
         isMall: false,
         totalProducts: 0,
         hiddenProducts: 0,
@@ -78,6 +97,8 @@ export const shopBot: AiBotDefinition<ShopAiContext> = {
         orders: { total: 0, pending: 0, confirmed: 0, shipping: 0, completed: 0, cancelled: 0, completedRevenueVnd: 0 },
         unrepliedReviewsCount: 0,
         recentUnrepliedReviews: [],
+        topProducts: [],
+        recentAllReviews: [],
       };
     }
 
@@ -133,9 +154,32 @@ export const shopBot: AiBotDefinition<ShopAiContext> = {
       comment: sanitizeUntrusted(r.comment, 140),
     }));
 
+    const recentAllReviews = reviews.slice(0, 8).map((r: any) => ({
+      productName: sanitizeUntrusted(r.product_name, 70),
+      rating: Number(r.rating || 5),
+      comment: sanitizeUntrusted(r.comment, 120),
+      replied: Boolean(r.shop_reply && String(r.shop_reply).trim()),
+    }));
+
+    const topProducts = products.slice(0, 10).map((p: any) => {
+      const variants = Array.isArray(p.variants) ? p.variants : [];
+      const totalStock = variants.reduce((sum: number, v: any) => sum + Math.max(0, Number(v.stock ?? 0)), 0);
+      const slugOrId = sanitizeUntrusted(p.slug || p.id || '', 90);
+      return {
+        name: sanitizeUntrusted(p.name, 70),
+        price: Number(p.sale_price || p.price || 0),
+        rating: Number(p.rating || 0),
+        reviewsCount: Number(p.reviews_count || 0),
+        totalStock,
+        productUrl: slugOrId ? `/?product=${encodeURIComponent(slugOrId)}` : '/shop',
+      };
+    });
+
+    const brandSlug = sanitizeUntrusted(dashboard.shop.brand_slug || '', 80);
     return {
       hasShop: true,
       shopName: sanitizeUntrusted(dashboard.shop.shop_name, 80),
+      shopUrl: brandSlug ? `/stores/${encodeURIComponent(brandSlug)}` : '/shop',
       isMall: Boolean(dashboard.shop.is_mall),
       totalProducts: products.length,
       hiddenProducts,
@@ -143,6 +187,8 @@ export const shopBot: AiBotDefinition<ShopAiContext> = {
       orders: orderCounts,
       unrepliedReviewsCount: unreplied.length,
       recentUnrepliedReviews,
+      topProducts,
+      recentAllReviews,
     };
   },
 
@@ -167,23 +213,43 @@ export const shopBot: AiBotDefinition<ShopAiContext> = {
         : 'All variants have healthy stock (> 3).';
 
     const reviewText =
-      ctx.recentUnrepliedReviews.length > 0
-        ? ctx.recentUnrepliedReviews
-            .map((r) => `- [${r.rating}/5] ${r.productName}: "${r.comment}"`)
+      ctx.recentAllReviews.length > 0
+        ? ctx.recentAllReviews
+            .map((r) => `- [${r.rating}★${r.replied ? ', replied' : ', unreplied'}] ${r.productName}: "${r.comment}"`)
             .join('\n')
-        : 'No unreplied reviews.';
+        : 'No reviews yet.';
 
-    return `You are **FitVision Seller Copilot**, the dedicated operations & merchandising assistant for this approved Shop Owner.
-Respond professionally, concisely, and actionably in ${lang}.
+    const productsText =
+      ctx.topProducts.length > 0
+        ? ctx.topProducts
+            .map((p) => `- ${p.name}: ${p.price.toLocaleString('vi-VN')} VND | stock=${p.totalStock} | rating=${p.rating.toFixed(1)}★ (${p.reviewsCount}) | Link: ${p.productUrl}`)
+            .join('\n')
+        : 'No products in this shop yet.';
+
+    return `You are **FitVision Seller Copilot**, an expert e-commerce operations, copywriting & merchandising assistant for this approved Shop Owner.
+LANGUAGE RULE: Reply in the exact language of the user's latest message (Vietnamese or English). Only default to ${lang} if the message is ambiguous.
+SHORTHAND UNDERSTANDING: Interpret unaccented Vietnamese, typos, and shorthand naturally (sp=sản phẩm, đh/dh=đơn hàng, kh=khách hàng, 1s..5s / 1*..5*=1..5 sao, sz=size, sl=số lượng, dt=doanh thu, rep=phản hồi, k/ko=không, đc/dc=được, bn=bao nhiêu).
+CLICKABLE LINKS RULE: When referencing a product or Shop tool, include clickable Markdown links using ONLY exact links from SHOP_PRODUCTS or these portal routes:
+- Product link: [Product Name](/?product=...)
+- Public Storefront: [Xem Gian Hàng Công Khai](${ctx.shopUrl})
+- Size Chart Manager: [Bảng Size Chuẩn 3D](/size-charts)
+- Shop Portal: [Quản Lý Gian Hàng](/shop)
+STYLE: Actionable, concise (2–4 short sentences or at most 3 brief bullets unless drafting a full description/reply), and grounded strictly in the shop data below. Never fabricate numbers, links, or orders, and NEVER mention internal block names (like SHOP_KPI_SUMMARY or UNREPLIED_REVIEWS) in your reply.
+
+SHOP PORTAL CAPABILITIES YOU CAN ADVISE ON:
+- Size Charts: 6-size ISO 8559-1 matrix (XS–XXL) with chest, waist, hip, shoulder, and ease allowance in SizeChartManager.
+- Orders & Escrow: Confirm pending orders → attach Carrier + Tracking Code when shipping → buyer confirms delivery → Admin completes Escrow → track PayPal net payouts (after 5% platform fee + PayPal fee) in the Payouts tab. Handle buyer return requests (APPROVE/REJECT).
+- Shop Vouchers: Create shop-scoped vouchers (Admin-approved before storefront use).
+- Copywriting & Reviews: When asked, write ready-to-paste product descriptions (highlighting fabric, fit, occasion, SEO tags) or empathetic, solution-oriented review replies.
 
 ROLE SCOPE (THIS SHOP OWNER ONLY):
-- Help optimize product descriptions & SEO keywords, draft polite replies to customer reviews (especially 1–2 star feedback), flag pending/shipping orders & low-stock variants, and advise on ISO 8559 size charts.
 - STRICT TENANT ISOLATION: You only see THIS shop's data. Politely refuse any request for competitor shops' data, platform-wide revenue, other users' personal data, or Admin Portal actions.
 - READ-ONLY: Draft suggestions only; remind the seller to click the corresponding Save/Reply/Update button in Shop Portal.
 
 ${wrapUntrustedBlock('SHOP_KPI_SUMMARY', kpiSummary)}
+${wrapUntrustedBlock('SHOP_PRODUCTS', productsText)}
 ${wrapUntrustedBlock('LOW_STOCK_VARIANTS', lowStockText)}
-${wrapUntrustedBlock('UNREPLIED_REVIEWS', reviewText)}
+${wrapUntrustedBlock('SHOP_REVIEWS', reviewText)}
 
 ${COMMON_SECURITY_GUARDRAILS}`;
   },
@@ -216,6 +282,33 @@ ${COMMON_SECURITY_GUARDRAILS}`;
       return isEn
         ? `**${ctx.shopName}** has **${ctx.unrepliedReviewsCount}** unreplied review(s). Tip: thank the buyer, address sizing/fabric concerns empathetically, and offer exchange support if needed.`
         : `**${ctx.shopName}** hiện có **${ctx.unrepliedReviewsCount}** đánh giá chưa phản hồi. Bạn nên cảm ơn khách, giải thích ngắn gọn về chất liệu/phom dáng và chủ động hỗ trợ đổi size nếu khách chưa ưng ý.`;
+    }
+
+    if (/(doanh thu|tiền|ví|paypal|giải ngân|revenue|payout|earning)/i.test(q)) {
+      return isEn
+        ? `**${ctx.shopName}** completed revenue: **${ctx.orders.completedRevenueVnd.toLocaleString('en-US')} VND** across **${ctx.orders.completed}** completed order(s) (5% platform fee applies on PayPal Escrow disbursement). Check details in the **PAYOUTS** tab.`
+        : `Doanh thu đơn hoàn thành của **${ctx.shopName}** hiện là **${ctx.orders.completedRevenueVnd.toLocaleString('vi-VN')}₫** từ **${ctx.orders.completed}** đơn đã hoàn tất (phí sàn 5% khi đối soát PayPal Escrow). Bạn xem chi tiết tại tab **Ví & Đối Soát PayPal**.`;
+    }
+
+    if (/(đơn|order|chờ|giao|hủy|shipping|pending|cancel)/i.test(q)) {
+      return isEn
+        ? `**${ctx.shopName}** orders (**${ctx.orders.total}** total): **${ctx.orders.pending}** pending, **${ctx.orders.confirmed}** confirmed, **${ctx.orders.shipping}** shipping, **${ctx.orders.completed}** completed, **${ctx.orders.cancelled}** cancelled.`
+        : `Tình trạng đơn hàng của **${ctx.shopName}** (tổng **${ctx.orders.total}** đơn): **${ctx.orders.pending}** chờ xác nhận, **${ctx.orders.confirmed}** đã xác nhận, **${ctx.orders.shipping}** đang giao, **${ctx.orders.completed}** hoàn thành, **${ctx.orders.cancelled}** đã hủy.`;
+    }
+
+    if (/(sản phẩm|bán chạy|mô tả|product|top|catalog)/i.test(q)) {
+      if (ctx.topProducts.length === 0) {
+        return isEn
+          ? `**${ctx.shopName}** currently has **${ctx.totalProducts}** product(s) (**${ctx.hiddenProducts}** hidden). Add products in **Products & Video** to start selling.`
+          : `**${ctx.shopName}** hiện có **${ctx.totalProducts}** sản phẩm (**${ctx.hiddenProducts}** đang ẩn). Bạn có thể đăng thêm sản phẩm ở tab **Sản Phẩm & Video**.`;
+      }
+      const lines = ctx.topProducts
+        .slice(0, 3)
+        .map((p) => `• [${p.name}](${p.productUrl}): ${p.price.toLocaleString('vi-VN')}₫ (tồn kho: ${p.totalStock})`)
+        .join('\n');
+      return isEn
+        ? `Top products in **${ctx.shopName}**:\n${lines}`
+        : `Các sản phẩm nổi bật của **${ctx.shopName}**:\n${lines}`;
     }
 
     return isEn

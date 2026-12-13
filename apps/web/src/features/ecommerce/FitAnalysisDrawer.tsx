@@ -18,6 +18,7 @@ import {
   Video,
   Camera,
   Ruler,
+  Share2,
 } from 'lucide-react';
 import type { FashionProduct, UserBodyProfile, FitMatchResult, ProductVariant } from './types';
 import { MOCK_PRODUCTS } from './mockProducts';
@@ -26,6 +27,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useOrders } from '@/context/OrderContext';
 import { commerceApi, type DbProductReview } from '@/services/commerceApi';
 import { showGlobalToast } from '@/components/common/GlobalToastHost';
+import { copyProductShareLink } from '@/utils/productShare';
 
 interface FitAnalysisDrawerProps {
   isOpen: boolean;
@@ -62,6 +64,7 @@ export const FitAnalysisDrawer: React.FC<FitAnalysisDrawerProps> = ({
   const [activeImage, setActiveImage] = useState<string>('');
   const [isShowingVideo, setIsShowingVideo] = useState(false);
   const [copiedVoucher, setCopiedVoucher] = useState<string | null>(null);
+  const [copiedProductLink, setCopiedProductLink] = useState(false);
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
   const [reviews, setReviews] = useState<DbProductReview[]>([]);
   const [liveRating, setLiveRating] = useState<number | null>(null);
@@ -210,6 +213,13 @@ export const FitAnalysisDrawer: React.FC<FitAnalysisDrawerProps> = ({
     navigator.clipboard?.writeText(code).catch(() => undefined);
     setCopiedVoucher(code);
     setTimeout(() => setCopiedVoucher(null), 1800);
+  };
+
+  const handleCopyProductLink = async () => {
+    if (!product) return;
+    await copyProductShareLink(product, locale === 'en' ? 'en' : 'vi');
+    setCopiedProductLink(true);
+    setTimeout(() => setCopiedProductLink(false), 1800);
   };
 
   const resolvedFabric = locale === 'en' && product.fabric_material_en ? product.fabric_material_en : product.fabric_material;
@@ -391,6 +401,28 @@ export const FitAnalysisDrawer: React.FC<FitAnalysisDrawerProps> = ({
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
                       Freeship
                     </span>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyProductLink()}
+                      className={`ml-auto inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer ${
+                        copiedProductLink
+                          ? 'bg-emerald-50 border-emerald-300 text-emerald-700'
+                          : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'
+                      }`}
+                      title={locale === 'en' ? 'Copy product link' : 'Sao chép link sản phẩm'}
+                    >
+                      {copiedProductLink ? (
+                        <>
+                          <Check size={12} className="text-emerald-600" />
+                          <span>{locale === 'en' ? 'Copied' : 'Đã chép'}</span>
+                        </>
+                      ) : (
+                        <>
+                          <Share2 size={12} />
+                          <span>{locale === 'en' ? 'Share' : 'Chia sẻ'}</span>
+                        </>
+                      )}
+                    </button>
                   </div>
                 </div>
               </div>
