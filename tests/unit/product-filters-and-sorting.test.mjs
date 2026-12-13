@@ -170,8 +170,10 @@ describe('Storefront Product Filters & Ranking (Bestseller, Top-Rated, Most-Revi
     const shopRepoSrc = read('services/commerce-service/src/modules/commerce/repositories/shop.repository.ts');
     const storeHomeSrc = read('apps/web/src/features/ecommerce/FashionStoreHome.tsx');
 
-    // No fake seeded review counts (142, 98, 73, 64, 51, 110) in commerce.bootstrap.ts
+    // No fake seeded review counts (142, 98, 73, 64, 51, 110) or fake usr-101/usr-102 demo reviews in commerce.bootstrap.ts
     assert.doesNotMatch(bootstrapSrc, /reviews_count:\s*(142|98|73|64|51|110)/);
+    assert.doesNotMatch(bootstrapSrc, /const seedReviews\s*=/);
+    assert.match(bootstrapSrc, /DELETE FROM product_reviews WHERE user_id IN \('usr-101', 'usr-102'\)/);
     assert.match(bootstrapSrc, /LEFT JOIN product_reviews pr ON pr\.product_id = p2\.id/);
 
     // Live SQL aggregation in listProducts and public storefront
