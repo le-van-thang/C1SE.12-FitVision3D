@@ -102,22 +102,77 @@ commerceInternalRouter.get('/ai-context/customer', async (req, res, next) => {
   try {
     await ensureCommerceTablesAndSeed();
     const userId = typeof req.query.userId === 'string' ? req.query.userId.trim() : '';
-    const products = await commerceRepository.listProducts(false).catch(() => []);
+
+    const [productsRes, combosRes, vouchersRes, shopsRes] = await Promise.allSettled([
+      commerceRepository.listProducts(false),
+      commerceRepository.listPublicCombos(),
+      commerceRepository.listVouchers(),
+      query(
+        `SELECT shop_name, brand_slug, shop_address, city, phone_number,
+                COALESCE(is_mall, FALSE) AS is_mall,
+                COALESCE(operational_mode, 'ACTIVE') AS operational_mode,
+                COALESCE(prep_time_days, '1_2_DAYS') AS prep_time_days
+         FROM shops
+         WHERE status = 'APPROVED'
+         ORDER BY shop_name ASC`
+      ),
+    ]);
+
+    const products = productsRes.status === 'fulfilled' ? productsRes.value : [];
+    const combos = combosRes.status === 'fulfilled' ? combosRes.value : [];
+    const vouchers = vouchersRes.status === 'fulfilled' ? vouchersRes.value : [];
+    const shops = shopsRes.status === 'fulfilled' ? shopsRes.value : [];
 
     if (!userId) {
-      sendSuccess(res, { products, orders: [], wallet: null, myShop: null });
+      sendSuccess(res, {
+        products,
+        combos,
+        vouchers,
+        shops,
+        orders: [],
+        cartItems: [],
+        wishlist: [],
+        wallet: null,
+        myShop: null,
+      });
       return;
     }
 
-    const [ordersRes, walletRes, myShopRes] = await Promise.allSettled([
+    const [ordersRes, walletRes, myShopRes, cartRes, wishlistRes] = await Promise.allSettled([
       commerceRepository.listOrdersForActor({ sub: userId, role: 'USER' }),
       commerceRepository.getMembershipWallet(userId),
       adminRepository.getShopByOwnerId(userId),
+      query(
+        `SELECT c.product_id, c.size_label, c.color_name, c.quantity,
+                p.name AS product_name, p.slug AS product_slug, p.brand_name,
+                COALESCE(p.sale_price, p.price) AS unit_price
+         FROM cart_items c
+         JOIN products p ON p.id = c.product_id
+         WHERE c.user_id = $1
+         ORDER BY c.updated_at DESC
+         LIMIT 20`,
+        [userId]
+      ),
+      query(
+        `SELECT w.product_id, p.name AS product_name, p.slug AS product_slug, p.brand_name,
+                COALESCE(p.sale_price, p.price) AS unit_price
+         FROM wishlists w
+         JOIN products p ON p.id = w.product_id
+         WHERE w.user_id = $1
+         ORDER BY w.created_at DESC
+         LIMIT 20`,
+        [userId]
+      ),
     ]);
 
     sendSuccess(res, {
       products,
+      combos,
+      vouchers,
+      shops,
       orders: ordersRes.status === 'fulfilled' ? ordersRes.value : [],
+      cartItems: cartRes.status === 'fulfilled' ? cartRes.value : [],
+      wishlist: wishlistRes.status === 'fulfilled' ? wishlistRes.value : [],
       wallet: walletRes.status === 'fulfilled' ? walletRes.value : null,
       myShop: myShopRes.status === 'fulfilled' ? myShopRes.value : null,
     });
@@ -135,7 +190,48 @@ commerceInternalRouter.get('/ai-context/shop', async (req, res, next) => {
       return;
     }
     const dashboard = await commerceRepository.getShopDashboard(ownerId);
-    sendSuccess(res, dashboard);
+    const shopId = dashboard?.shop?.id;
+    if (!shopId) {
+      sendSuccess(res, dashboard);
+      return;
+    }
+
+    const [combosRes, shopVouchersRes, payoutRes] = await Promise.allSettled([
+      query(
+        `SELECT id, title_vi, title_en, discount_amount_vnd, is_active
+         FROM shop_combos
+         WHERE shop_id = $1
+         ORDER BY created_at DESC`,
+        [shopId]
+      ),
+      query(
+        `SELECT code, discount_type, discount_value,
+                COALESCE(approval_status, 'APPROVED') AS approval_status,
+                is_active, used_count, usage_limit
+         FROM vouchers
+         WHERE shop_id = $1
+         ORDER BY created_at DESC`,
+        [shopId]
+      ),
+      query(
+        `SELECT COALESCE(SUM(CASE WHEN payout_status = 'READY_FOR_PAYOUT' THEN COALESCE(shop_payout_vnd, 0) ELSE 0 END), 0)::bigint AS ready_vnd,
+                COALESCE(SUM(CASE WHEN payout_status = 'PAID_OUT' THEN COALESCE(shop_payout_vnd, 0) ELSE 0 END), 0)::bigint AS paid_vnd,
+                COUNT(*) FILTER (WHERE payout_status = 'READY_FOR_PAYOUT')::int AS ready_count
+         FROM orders
+         WHERE shop_id = $1`,
+        [shopId]
+      ),
+    ]);
+
+    sendSuccess(res, {
+      ...dashboard,
+      combos: combosRes.status === 'fulfilled' ? combosRes.value : [],
+      shopVouchers: shopVouchersRes.status === 'fulfilled' ? shopVouchersRes.value : [],
+      payoutSummary:
+        payoutRes.status === 'fulfilled' && payoutRes.value[0]
+          ? payoutRes.value[0]
+          : { ready_vnd: 0, paid_vnd: 0, ready_count: 0 },
+    });
   } catch (err) {
     next(err);
   }
@@ -154,13 +250,14 @@ commerceInternalRouter.get('/system-settings', async (_req, res, next) => {
 commerceInternalRouter.get('/ai-context/admin', async (_req, res, next) => {
   try {
     await ensureCommerceTablesAndSeed();
-    const [statsRes, shopsRes, vouchersRes, logsRes, productsRes, ordersRes] = await Promise.allSettled([
+    const [statsRes, shopsRes, vouchersRes, logsRes, productsRes, ordersRes, settingsRes] = await Promise.allSettled([
       adminRepository.getStats(),
       adminRepository.getAllShops(),
       commerceRepository.listVouchers(),
       adminRepository.getAuditLogs(10),
       commerceRepository.listProducts(true),
       commerceRepository.listOrdersForActor({ sub: 'system-admin-ai', role: 'ADMIN' }),
+      settingsCatalogRepository.getSettings(),
     ]);
 
     sendSuccess(res, {
@@ -170,6 +267,7 @@ commerceInternalRouter.get('/ai-context/admin', async (_req, res, next) => {
       logs: logsRes.status === 'fulfilled' ? logsRes.value : [],
       products: productsRes.status === 'fulfilled' ? productsRes.value : [],
       orders: ordersRes.status === 'fulfilled' ? ordersRes.value : [],
+      settings: settingsRes.status === 'fulfilled' ? settingsRes.value : null,
     });
   } catch (err) {
     next(err);

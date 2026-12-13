@@ -186,13 +186,13 @@ export async function generateLlmReply(params: LlmGenerateParams): Promise<strin
     return null;
   }
 
-  const totalBudgetMs = params.timeoutMs ?? 18_000;
+  const totalBudgetMs = params.timeoutMs ?? 22_000;
 
   try {
-    const geminiReply = await callGeminiChain(params, Math.min(14_000, totalBudgetMs));
+    const geminiReply = await callGeminiChain(params, Math.min(12_000, totalBudgetMs));
     if (geminiReply) return geminiReply;
 
-    const nvidiaReply = await callNvidiaNim(params, Math.min(12_000, totalBudgetMs));
+    const nvidiaReply = await callNvidiaNim(params, Math.min(18_000, totalBudgetMs));
     if (nvidiaReply) return nvidiaReply;
 
     return null;

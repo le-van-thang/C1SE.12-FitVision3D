@@ -44,6 +44,40 @@ export interface ShopAiContext {
     totalStock: number;
     productUrl: string;
   }>;
+  shopProfile: {
+    address: string;
+    city: string;
+    phone: string;
+    prepTime: string;
+    tier: string;
+    mallAppStatus: string;
+  };
+  pendingOrders: Array<{
+    id: string;
+    totalAmount: number;
+    paymentStatus: string;
+  }>;
+  returnRequestedOrders: Array<{
+    id: string;
+    totalAmount: number;
+    reason: string;
+  }>;
+  combos: Array<{
+    title: string;
+    discountVnd: number;
+    isActive: boolean;
+  }>;
+  shopVouchers: Array<{
+    code: string;
+    approvalStatus: string;
+    isActive: boolean;
+    usedCount: number;
+  }>;
+  payoutBalance: {
+    readyVnd: number;
+    paidVnd: number;
+    readyCount: number;
+  };
   recentAllReviews: Array<{
     productName: string;
     rating: number;
@@ -77,6 +111,12 @@ export const shopBot: AiBotDefinition<ShopAiContext> = {
         unrepliedReviewsCount: 0,
         recentUnrepliedReviews: [],
         topProducts: [],
+        shopProfile: { address: '', city: '', phone: '', prepTime: '', tier: 'REGULAR', mallAppStatus: 'NONE' },
+        pendingOrders: [],
+        returnRequestedOrders: [],
+        combos: [],
+        shopVouchers: [],
+        payoutBalance: { readyVnd: 0, paidVnd: 0, readyCount: 0 },
         recentAllReviews: [],
       };
     }
@@ -98,6 +138,12 @@ export const shopBot: AiBotDefinition<ShopAiContext> = {
         unrepliedReviewsCount: 0,
         recentUnrepliedReviews: [],
         topProducts: [],
+        shopProfile: { address: '', city: '', phone: '', prepTime: '', tier: 'REGULAR', mallAppStatus: 'NONE' },
+        pendingOrders: [],
+        returnRequestedOrders: [],
+        combos: [],
+        shopVouchers: [],
+        payoutBalance: { readyVnd: 0, paidVnd: 0, readyCount: 0 },
         recentAllReviews: [],
       };
     }
@@ -175,6 +221,56 @@ export const shopBot: AiBotDefinition<ShopAiContext> = {
       };
     });
 
+    const pendingOrders: ShopAiContext['pendingOrders'] = orders
+      .filter((o: any) => String(o.status || '') === 'pending')
+      .slice(0, 8)
+      .map((o: any) => ({
+        id: sanitizeUntrusted(o.id, 32),
+        totalAmount: Number(o.total_amount || 0),
+        paymentStatus: sanitizeUntrusted(o.payment_status || 'unpaid', 20),
+      }));
+
+    const returnRequestedOrders: ShopAiContext['returnRequestedOrders'] = orders
+      .filter((o: any) => String(o.return_status || '').toUpperCase() === 'REQUESTED')
+      .slice(0, 8)
+      .map((o: any) => ({
+        id: sanitizeUntrusted(o.id, 32),
+        totalAmount: Number(o.total_amount || 0),
+        reason: sanitizeUntrusted(o.return_reason || o.note || 'Yêu cầu trả/đổi hàng', 100),
+      }));
+
+    const combos: ShopAiContext['combos'] = Array.isArray(dashboard.combos)
+      ? dashboard.combos.slice(0, 8).map((c: any) => ({
+          title: sanitizeUntrusted(c.title_vi || c.id, 80),
+          discountVnd: Number(c.discount_amount_vnd || 0),
+          isActive: c.is_active !== false,
+        }))
+      : [];
+
+    const shopVouchers: ShopAiContext['shopVouchers'] = Array.isArray(dashboard.shopVouchers)
+      ? dashboard.shopVouchers.slice(0, 10).map((v: any) => ({
+          code: sanitizeUntrusted(v.code, 32),
+          approvalStatus: sanitizeUntrusted(v.approval_status || 'APPROVED', 20),
+          isActive: v.is_active !== false,
+          usedCount: Number(v.used_count || 0),
+        }))
+      : [];
+
+    const payoutBalance: ShopAiContext['payoutBalance'] = {
+      readyVnd: Number(dashboard.payoutSummary?.ready_vnd || 0),
+      paidVnd: Number(dashboard.payoutSummary?.paid_vnd || 0),
+      readyCount: Number(dashboard.payoutSummary?.ready_count || 0),
+    };
+
+    const shopProfile: ShopAiContext['shopProfile'] = {
+      address: sanitizeUntrusted(dashboard.shop.shop_address || '', 120),
+      city: sanitizeUntrusted(dashboard.shop.city || '', 40),
+      phone: sanitizeUntrusted(dashboard.shop.phone_number || '', 24),
+      prepTime: sanitizeUntrusted(dashboard.shop.prep_time_days || '1_2_DAYS', 20),
+      tier: sanitizeUntrusted(dashboard.shop.shop_tier || (dashboard.shop.is_mall ? 'MALL' : 'REGULAR'), 20),
+      mallAppStatus: sanitizeUntrusted(dashboard.shop.mall_application_status || 'NONE', 20),
+    };
+
     const brandSlug = sanitizeUntrusted(dashboard.shop.brand_slug || '', 80);
     return {
       hasShop: true,
@@ -188,6 +284,12 @@ export const shopBot: AiBotDefinition<ShopAiContext> = {
       unrepliedReviewsCount: unreplied.length,
       recentUnrepliedReviews,
       topProducts,
+      shopProfile,
+      pendingOrders,
+      returnRequestedOrders,
+      combos,
+      shopVouchers,
+      payoutBalance,
       recentAllReviews,
     };
   },
@@ -197,13 +299,32 @@ export const shopBot: AiBotDefinition<ShopAiContext> = {
 
     const kpiSummary = ctx.hasShop
       ? [
-          `Shop: ${ctx.shopName} (Mall: ${ctx.isMall ? 'Yes' : 'No'})`,
+          `Shop: ${ctx.shopName} | Tier: ${ctx.shopProfile.tier} (MallApp: ${ctx.shopProfile.mallAppStatus})`,
+          `Address: ${ctx.shopProfile.address || ctx.shopProfile.city || 'N/A'} | Phone: ${ctx.shopProfile.phone || 'N/A'} | Prep: ${ctx.shopProfile.prepTime}`,
           `Products: ${ctx.totalProducts} total (${ctx.hiddenProducts} hidden)`,
           `Orders: ${ctx.orders.total} total | pending=${ctx.orders.pending}, confirmed=${ctx.orders.confirmed}, shipping=${ctx.orders.shipping}, completed=${ctx.orders.completed}, cancelled=${ctx.orders.cancelled}`,
-          `Completed revenue: ${ctx.orders.completedRevenueVnd.toLocaleString('vi-VN')} VND`,
+          `Completed revenue: ${ctx.orders.completedRevenueVnd.toLocaleString('vi-VN')} VND | Ready for PayPal payout: ${ctx.payoutBalance.readyVnd.toLocaleString('vi-VN')} VND (${ctx.payoutBalance.readyCount} orders) | Already paid out: ${ctx.payoutBalance.paidVnd.toLocaleString('vi-VN')} VND`,
           `Unreplied reviews: ${ctx.unrepliedReviewsCount}`,
         ].join('\n')
       : 'No approved shop profile found for this account yet.';
+
+    const actionQueueText = [
+      ctx.pendingOrders.length > 0
+        ? `Pending orders to confirm: ${ctx.pendingOrders.map((o) => `${o.id} (${o.totalAmount.toLocaleString('vi-VN')} VND, ${o.paymentStatus})`).join('; ')}`
+        : 'Pending orders to confirm: none.',
+      ctx.returnRequestedOrders.length > 0
+        ? `Return requests (REQUESTED): ${ctx.returnRequestedOrders.map((r) => `${r.id} (${r.totalAmount.toLocaleString('vi-VN')} VND - "${r.reason}")`).join('; ')}`
+        : 'Return requests: none.',
+    ].join('\n');
+
+    const combosVouchersText = [
+      ctx.combos.length > 0
+        ? `Combos: ${ctx.combos.map((c) => `${c.title} (-${c.discountVnd.toLocaleString('vi-VN')} VND, active=${c.isActive})`).join('; ')}`
+        : 'Combos: none.',
+      ctx.shopVouchers.length > 0
+        ? `Shop Vouchers: ${ctx.shopVouchers.map((v) => `${v.code} [approval=${v.approvalStatus}, active=${v.isActive}, used=${v.usedCount}]`).join('; ')}`
+        : 'Shop Vouchers: none.',
+    ].join('\n');
 
     const lowStockText =
       ctx.lowStockItems.length > 0
@@ -247,6 +368,8 @@ ROLE SCOPE (THIS SHOP OWNER ONLY):
 - READ-ONLY: Draft suggestions only; remind the seller to click the corresponding Save/Reply/Update button in Shop Portal.
 
 ${wrapUntrustedBlock('SHOP_KPI_SUMMARY', kpiSummary)}
+${wrapUntrustedBlock('SHOP_ACTION_QUEUE', actionQueueText)}
+${wrapUntrustedBlock('SHOP_COMBOS_AND_VOUCHERS', combosVouchersText)}
 ${wrapUntrustedBlock('SHOP_PRODUCTS', productsText)}
 ${wrapUntrustedBlock('LOW_STOCK_VARIANTS', lowStockText)}
 ${wrapUntrustedBlock('SHOP_REVIEWS', reviewText)}
@@ -284,10 +407,45 @@ ${COMMON_SECURITY_GUARDRAILS}`;
         : `**${ctx.shopName}** hiện có **${ctx.unrepliedReviewsCount}** đánh giá chưa phản hồi. Bạn nên cảm ơn khách, giải thích ngắn gọn về chất liệu/phom dáng và chủ động hỗ trợ đổi size nếu khách chưa ưng ý.`;
     }
 
+    if (/(hoàn hàng|trả hàng|return|khiếu nại)/i.test(q)) {
+      if (ctx.returnRequestedOrders.length === 0) {
+        return isEn
+          ? `**${ctx.shopName}** currently has **0** pending return requests.`
+          : `**${ctx.shopName}** hiện không có đơn hàng nào đang yêu cầu hoàn/trả (\`REQUESTED = 0\`).`;
+      }
+      const list = ctx.returnRequestedOrders
+        .slice(0, 5)
+        .map((r) => `• **${r.id}** (${r.totalAmount.toLocaleString('vi-VN')}₫): ${r.reason}`)
+        .join('\n');
+      return isEn
+        ? `Pending return requests for **${ctx.shopName}**:\n${list}`
+        : `Các yêu cầu hoàn hàng cần xử lý tại **${ctx.shopName}**:\n${list}`;
+    }
+
+    if (/(combo|voucher|mã giảm|khuyến mãi)/i.test(q)) {
+      const cText =
+        ctx.combos.length > 0
+          ? ctx.combos.map((c) => `• Combo **${c.title}** (-${c.discountVnd.toLocaleString('vi-VN')}₫)`).join('\n')
+          : '• Chưa có combo nào.';
+      const vText =
+        ctx.shopVouchers.length > 0
+          ? ctx.shopVouchers.map((v) => `• \`${v.code}\` (${v.approvalStatus}, đã dùng ${v.usedCount})`).join('\n')
+          : '• Chưa có voucher riêng.';
+      return isEn
+        ? `Combos & Vouchers for **${ctx.shopName}**:\n${cText}\n${vText}`
+        : `Combo & Voucher của **${ctx.shopName}**:\n${cText}\n${vText}`;
+    }
+
+    if (/(địa chỉ|sđt|số điện thoại|hạng shop|mall|tier)/i.test(q)) {
+      return isEn
+        ? `**${ctx.shopName}** (${ctx.shopProfile.tier}) — Address: ${ctx.shopProfile.address || ctx.shopProfile.city || 'N/A'}, Phone: ${ctx.shopProfile.phone || 'N/A'}.`
+        : `**${ctx.shopName}** (Hạng **${ctx.shopProfile.tier}**, hồ sơ Mall: ${ctx.shopProfile.mallAppStatus}) — Địa chỉ: ${ctx.shopProfile.address || ctx.shopProfile.city || 'N/A'}, SĐT: ${ctx.shopProfile.phone || 'N/A'}.`;
+    }
+
     if (/(doanh thu|tiền|ví|paypal|giải ngân|revenue|payout|earning)/i.test(q)) {
       return isEn
-        ? `**${ctx.shopName}** completed revenue: **${ctx.orders.completedRevenueVnd.toLocaleString('en-US')} VND** across **${ctx.orders.completed}** completed order(s) (5% platform fee applies on PayPal Escrow disbursement). Check details in the **PAYOUTS** tab.`
-        : `Doanh thu đơn hoàn thành của **${ctx.shopName}** hiện là **${ctx.orders.completedRevenueVnd.toLocaleString('vi-VN')}₫** từ **${ctx.orders.completed}** đơn đã hoàn tất (phí sàn 5% khi đối soát PayPal Escrow). Bạn xem chi tiết tại tab **Ví & Đối Soát PayPal**.`;
+        ? `**${ctx.shopName}** completed revenue: **${ctx.orders.completedRevenueVnd.toLocaleString('en-US')} VND** | Ready for payout: **${ctx.payoutBalance.readyVnd.toLocaleString('en-US')} VND** (${ctx.payoutBalance.readyCount} orders) | Paid out: **${ctx.payoutBalance.paidVnd.toLocaleString('en-US')} VND**.`
+        : `**${ctx.shopName}** — Doanh thu hoàn thành: **${ctx.orders.completedRevenueVnd.toLocaleString('vi-VN')}₫** · Chờ giải ngân (\`READY_FOR_PAYOUT\`): **${ctx.payoutBalance.readyVnd.toLocaleString('vi-VN')}₫** (${ctx.payoutBalance.readyCount} đơn) · Đã giải ngân: **${ctx.payoutBalance.paidVnd.toLocaleString('vi-VN')}₫**.`;
     }
 
     if (/(đơn|order|chờ|giao|hủy|shipping|pending|cancel)/i.test(q)) {

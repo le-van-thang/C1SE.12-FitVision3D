@@ -24,12 +24,49 @@ export interface CustomerAiContext {
     status: string;
     totalAmount: number;
     paymentStatus: string;
+    returnStatus: string;
+    trackingCode: string;
+  }>;
+  cartItems: Array<{
+    productName: string;
+    brandName: string;
+    size: string;
+    color: string;
+    quantity: number;
+    unitPrice: number;
+    productUrl: string;
+  }>;
+  wishlist: Array<{
+    productName: string;
+    brandName: string;
+    unitPrice: number;
+    productUrl: string;
   }>;
   membership: {
     points: number;
     tier: string;
   } | null;
   pendingShopStatus: string | null;
+  publicShops: Array<{
+    shopName: string;
+    shopUrl: string;
+    address: string;
+    city: string;
+    phone: string;
+    isMall: boolean;
+    prepTime: string;
+  }>;
+  activeCombos: Array<{
+    title: string;
+    shopName: string;
+    discountVnd: number;
+    items: string[];
+  }>;
+  activeVouchers: Array<{
+    code: string;
+    title: string;
+    shopName: string;
+  }>;
   catalogHighlights: Array<{
     name: string;
     brand: string;
@@ -60,7 +97,17 @@ export const customerBot: AiBotDefinition<CustomerAiContext> = {
     // 1. Fetch public catalog + optional authenticated orders/wallet/shop via commerce-service
     const [latestMeasureRes, commerceCtxRes] = await Promise.allSettled([
       isAuthenticated && user?.sub ? measurementsRepository.getLatestByUser(user.sub) : Promise.resolve(null),
-      callInternalService<{ products: any[]; orders: any[]; wallet: any; myShop: any }>(
+      callInternalService<{
+        products: any[];
+        combos?: any[];
+        vouchers?: any[];
+        shops?: any[];
+        orders: any[];
+        cartItems?: any[];
+        wishlist?: any[];
+        wallet: any;
+        myShop: any;
+      }>(
         env.COMMERCE_SERVICE_URL,
         isAuthenticated && user?.sub
           ? `/internal/ai-context/customer?userId=${encodeURIComponent(user.sub)}`
@@ -94,9 +141,54 @@ export const customerBot: AiBotDefinition<CustomerAiContext> = {
       };
     });
 
-    // 2. Build customer biometric & order context safely (never trust client-sent DB fields)
+    // 2. Build customer biometric, cart, wishlist, shops, combos, vouchers & order context safely
+    const publicShops: CustomerAiContext['publicShops'] = Array.isArray(commerceCtx?.shops)
+      ? commerceCtx.shops.slice(0, 15).map((s: any) => {
+          const sName = sanitizeUntrusted(s.shop_name, 70);
+          const slug = sanitizeUntrusted(s.brand_slug || sName, 80);
+          return {
+            shopName: sName,
+            shopUrl: `/stores/${encodeURIComponent(slug)}`,
+            address: sanitizeUntrusted(s.shop_address || '', 120),
+            city: sanitizeUntrusted(s.city || '', 40),
+            phone: sanitizeUntrusted(s.phone_number || '', 24),
+            isMall: Boolean(s.is_mall),
+            prepTime: sanitizeUntrusted(s.prep_time_days || '1_2_DAYS', 20),
+          };
+        })
+      : [];
+
+    const activeCombos: CustomerAiContext['activeCombos'] = Array.isArray(commerceCtx?.combos)
+      ? commerceCtx.combos.slice(0, 8).map((c: any) => ({
+          title: sanitizeUntrusted(c.title_vi || c.titleVi || c.id, 80),
+          shopName: sanitizeUntrusted(c.shop_name || c.shopName || 'FitVision', 60),
+          discountVnd: Number(c.discount_amount_vnd ?? c.discountAmountVnd ?? 0),
+          items: Array.isArray(c.items)
+            ? c.items.map((it: any) => sanitizeUntrusted(it.product_name || it.productName || it.productId, 60))
+            : [],
+        }))
+      : [];
+
+    const activeVouchers: CustomerAiContext['activeVouchers'] = Array.isArray(commerceCtx?.vouchers)
+      ? commerceCtx.vouchers
+          .filter(
+            (v: any) =>
+              v.is_active !== false &&
+              v.active !== false &&
+              (!v.approval_status || v.approval_status === 'APPROVED')
+          )
+          .slice(0, 10)
+          .map((v: any) => ({
+            code: sanitizeUntrusted(v.code, 32),
+            title: sanitizeUntrusted(v.title_vi || v.titleVi || '', 90),
+            shopName: sanitizeUntrusted(v.shop_name || v.shopName || 'Toàn sàn', 50),
+          }))
+      : [];
+
     let measurements: CustomerAiContext['measurements'] = null;
     let recentOrders: CustomerAiContext['recentOrders'] = [];
+    let cartItems: CustomerAiContext['cartItems'] = [];
+    let wishlist: CustomerAiContext['wishlist'] = [];
     let membership: CustomerAiContext['membership'] = null;
     let pendingShopStatus: string | null = null;
 
@@ -120,7 +212,36 @@ export const customerBot: AiBotDefinition<CustomerAiContext> = {
           status: sanitizeUntrusted(o.status, 24),
           totalAmount: Number(o.total_amount || 0),
           paymentStatus: sanitizeUntrusted(o.payment_status || 'unpaid', 20),
+          returnStatus: sanitizeUntrusted(o.return_status || 'NONE', 20),
+          trackingCode: sanitizeUntrusted(o.tracking_code || '', 32),
         }));
+      }
+
+      if (Array.isArray(commerceCtx?.cartItems)) {
+        cartItems = commerceCtx.cartItems.slice(0, 15).map((c: any) => {
+          const slugOrId = sanitizeUntrusted(c.product_slug || c.product_id || '', 90);
+          return {
+            productName: sanitizeUntrusted(c.product_name, 80),
+            brandName: sanitizeUntrusted(c.brand_name || 'FitVision', 50),
+            size: sanitizeUntrusted(c.size_label || '', 12),
+            color: sanitizeUntrusted(c.color_name || '', 24),
+            quantity: Number(c.quantity || 1),
+            unitPrice: Number(c.unit_price || 0),
+            productUrl: slugOrId ? `/?product=${encodeURIComponent(slugOrId)}` : '/',
+          };
+        });
+      }
+
+      if (Array.isArray(commerceCtx?.wishlist)) {
+        wishlist = commerceCtx.wishlist.slice(0, 15).map((w: any) => {
+          const slugOrId = sanitizeUntrusted(w.product_slug || w.product_id || '', 90);
+          return {
+            productName: sanitizeUntrusted(w.product_name, 80),
+            brandName: sanitizeUntrusted(w.brand_name || 'FitVision', 50),
+            unitPrice: Number(w.unit_price || 0),
+            productUrl: slugOrId ? `/?product=${encodeURIComponent(slugOrId)}` : '/',
+          };
+        });
       }
 
       if (commerceCtx?.wallet) {
@@ -156,8 +277,13 @@ export const customerBot: AiBotDefinition<CustomerAiContext> = {
       isAuthenticated,
       measurements,
       recentOrders,
+      cartItems,
+      wishlist,
       membership,
       pendingShopStatus,
+      publicShops,
+      activeCombos,
+      activeVouchers,
       catalogHighlights,
     };
   },
@@ -185,9 +311,46 @@ export const customerBot: AiBotDefinition<CustomerAiContext> = {
     const ordersText =
       ctx.recentOrders.length > 0
         ? ctx.recentOrders
-            .map((o) => `- ${o.id}: status=${o.status}, payment=${o.paymentStatus}, total=${o.totalAmount.toLocaleString('vi-VN')} VND`)
+            .map((o) => `- ${o.id}: status=${o.status}, payment=${o.paymentStatus}, return=${o.returnStatus}${o.trackingCode ? `, tracking=${o.trackingCode}` : ''}, total=${o.totalAmount.toLocaleString('vi-VN')} VND`)
             .join('\n')
         : 'No recent orders.';
+
+    const cartText =
+      ctx.cartItems.length > 0
+        ? ctx.cartItems
+            .map((c) => `- ${c.productName} (${c.brandName}) | Size ${c.size}${c.color ? `, ${c.color}` : ''} x${c.quantity} — ${c.unitPrice.toLocaleString('vi-VN')} VND | Link: ${c.productUrl}`)
+            .join('\n')
+        : ctx.isAuthenticated
+          ? 'Shopping cart is empty.'
+          : 'Guest user (not signed in).';
+
+    const wishlistText =
+      ctx.wishlist.length > 0
+        ? ctx.wishlist
+            .map((w) => `- ${w.productName} (${w.brandName}) — ${w.unitPrice.toLocaleString('vi-VN')} VND | Link: ${w.productUrl}`)
+            .join('\n')
+        : 'No wishlist items.';
+
+    const shopsText =
+      ctx.publicShops.length > 0
+        ? ctx.publicShops
+            .map((s) => `- ${s.shopName}${s.isMall ? ' [MALL]' : ''} | Address: ${s.address || s.city || 'Việt Nam'}${s.phone ? ` | Phone: ${s.phone}` : ''} | Prep: ${s.prepTime} | ShopLink: ${s.shopUrl}`)
+            .join('\n')
+        : 'No public shops.';
+
+    const combosText =
+      ctx.activeCombos.length > 0
+        ? ctx.activeCombos
+            .map((c) => `- ${c.title} (${c.shopName}): save ${c.discountVnd.toLocaleString('vi-VN')} VND | Items: ${c.items.join(' + ')}`)
+            .join('\n')
+        : 'No active shop combos.';
+
+    const vouchersText =
+      ctx.activeVouchers.length > 0
+        ? ctx.activeVouchers
+            .map((v) => `- ${v.code} (${v.shopName}): ${v.title}`)
+            .join('\n')
+        : 'No active vouchers.';
 
     const memberText = ctx.membership
       ? `Tier: ${ctx.membership.tier}, FitPoints: ${ctx.membership.points}`
@@ -217,12 +380,17 @@ PLATFORM KNOWLEDGE (FACTS YOU CAN CITE):
 
 ROLE SCOPE (CUSTOMER ONLY):
 - Recommend specific in-stock products & sizes from PUBLIC_CATALOG matched to CUSTOMER_BIOMETRICS (if available; otherwise ask for height/weight or suggest running a 3D AI Scan).
-- Answer questions about outfit pairing, shipping, returns, vouchers, membership points, and THIS customer's own orders in CUSTOMER_RECENT_ORDERS.
+- Answer questions about THIS user's shopping cart (CUSTOMER_CART), wishlist (CUSTOMER_WISHLIST), orders (CUSTOMER_RECENT_ORDERS), membership points, active combos (ACTIVE_COMBOS), active vouchers (ACTIVE_VOUCHERS), and public shop addresses/phones/shipping prep times (PUBLIC_SHOPS).
 - REFUSE any request about platform revenue, other users' data, internal inventory costs, seller/admin analytics, or system administration.
 
 ${wrapUntrustedBlock('CUSTOMER_BIOMETRICS', measureBlock)}
+${wrapUntrustedBlock('CUSTOMER_CART', cartText)}
+${wrapUntrustedBlock('CUSTOMER_WISHLIST', wishlistText)}
 ${wrapUntrustedBlock('CUSTOMER_RECENT_ORDERS', ordersText)}
 ${wrapUntrustedBlock('CUSTOMER_MEMBERSHIP', memberText)}
+${wrapUntrustedBlock('PUBLIC_SHOPS', shopsText)}
+${wrapUntrustedBlock('ACTIVE_COMBOS', combosText)}
+${wrapUntrustedBlock('ACTIVE_VOUCHERS', vouchersText)}
 ${wrapUntrustedBlock('PUBLIC_CATALOG', catalogText)}${shopAppNote}
 
 ${COMMON_SECURITY_GUARDRAILS}`;
@@ -231,6 +399,57 @@ ${COMMON_SECURITY_GUARDRAILS}`;
   buildFallbackReply(ctx: CustomerAiContext, query: string, locale: AiLocale): string {
     const q = query.toLowerCase();
     const isEn = locale === 'en';
+
+    if (/(giỏ hàng|trong giỏ|cart|bag)/i.test(q)) {
+      if (!ctx.isAuthenticated) {
+        return isEn
+          ? 'Please **Sign In** so I can view items saved in your Smart Cart.'
+          : 'Bạn vui lòng **Đăng nhập** để mình kiểm tra các sản phẩm đang lưu trong Giỏ Hàng của bạn nhé.';
+      }
+      if (ctx.cartItems.length === 0) {
+        return isEn
+          ? 'Your Smart Cart is currently empty. Ask me for outfit recommendations!'
+          : 'Giỏ hàng của bạn hiện đang trống. Bạn muốn mình gợi ý áo hoặc quần phù hợp không?';
+      }
+      const lines = ctx.cartItems
+        .slice(0, 5)
+        .map((c) => `• [${c.productName}](${c.productUrl}) (Size ${c.size} × ${c.quantity}): ${c.unitPrice.toLocaleString('vi-VN')}₫`)
+        .join('\n');
+      return isEn ? `Items in your Smart Cart:\n${lines}` : `Các sản phẩm hiện có trong Giỏ Hàng của bạn:\n${lines}`;
+    }
+
+    if (/(yêu thích|wishlist|đã lưu|favorite)/i.test(q)) {
+      if (!ctx.isAuthenticated) {
+        return isEn ? 'Please **Sign In** to view your wishlist.' : 'Bạn vui lòng **Đăng nhập** để xem danh sách yêu thích nhé.';
+      }
+      if (ctx.wishlist.length === 0) {
+        return isEn ? 'Your wishlist is empty.' : 'Danh sách yêu thích của bạn hiện chưa có sản phẩm nào.';
+      }
+      const lines = ctx.wishlist
+        .slice(0, 5)
+        .map((w) => `• [${w.productName}](${w.productUrl}) (${w.brandName}): ${w.unitPrice.toLocaleString('vi-VN')}₫`)
+        .join('\n');
+      return isEn ? `Your saved wishlist items:\n${lines}` : `Sản phẩm bạn đã lưu yêu thích:\n${lines}`;
+    }
+
+    if (/(combo|bộ phối|mua cả bộ)/i.test(q)) {
+      if (ctx.activeCombos.length === 0) {
+        return isEn ? 'No active shop combos right now.' : 'Hiện tại chưa có combo giảm giá nào đang mở.';
+      }
+      const lines = ctx.activeCombos
+        .slice(0, 4)
+        .map((c) => `• **${c.title}** (${c.shopName}): giảm **${c.discountVnd.toLocaleString('vi-VN')}₫** (${c.items.join(' + ')})`)
+        .join('\n');
+      return isEn ? `Active Shop Combos:\n${lines}` : `Các bộ Combo đang giảm giá trên sàn:\n${lines}`;
+    }
+
+    if (/(địa chỉ|ở đâu|sđt|số điện thoại|điện thoại|liên hệ shop|address|phone)/i.test(q) && ctx.publicShops.length > 0) {
+      const lines = ctx.publicShops
+        .slice(0, 4)
+        .map((s) => `• [${s.shopName}](${s.shopUrl}): ${s.address || s.city || 'Việt Nam'}${s.phone ? ` · SĐT: ${s.phone}` : ''}`)
+        .join('\n');
+      return isEn ? `Partner shop details:\n${lines}` : `Thông tin địa chỉ & liên hệ các gian hàng đối tác:\n${lines}`;
+    }
 
     if (q.includes('đơn') || q.includes('order')) {
       if (!ctx.isAuthenticated) {

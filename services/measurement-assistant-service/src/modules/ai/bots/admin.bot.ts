@@ -38,6 +38,34 @@ export interface AdminAiContext {
     shopName: string;
     createdAt: string;
   }>;
+  pendingMallApplications: Array<{
+    shopName: string;
+    businessName: string;
+    taxCode: string;
+  }>;
+  pendingShopVouchers: Array<{
+    code: string;
+    shopName: string;
+    discountType: string;
+    discountValue: number;
+  }>;
+  refundQueueOrders: Array<{
+    id: string;
+    totalAmount: number;
+    paymentStatus: string;
+    returnStatus: string;
+  }>;
+  readyForPayout: {
+    count: number;
+    totalVnd: number;
+  };
+  systemSettings: {
+    aiMeasurementEnabled: boolean;
+    paypalVndPerUsdRate: number;
+    maintenanceMode: boolean;
+    platformFeePercent: number;
+    freeshipThresholdVnd: number;
+  };
   activeVouchers: Array<{
     code: string;
     discountType: string;
@@ -68,6 +96,7 @@ export const adminBot: AiBotDefinition<AdminAiContext> = {
       logs: any[];
       products?: any[];
       orders?: any[];
+      settings?: any;
     }>(env.COMMERCE_SERVICE_URL, '/internal/ai-context/admin').catch(() => null);
     const statsRes = adminCtx?.stats ? { status: 'fulfilled' as const, value: adminCtx.stats } : { status: 'rejected' as const, reason: null };
     const shopsRes = Array.isArray(adminCtx?.shops) ? { status: 'fulfilled' as const, value: adminCtx.shops } : { status: 'rejected' as const, reason: null };
@@ -161,10 +190,72 @@ export const adminBot: AiBotDefinition<AdminAiContext> = {
             }))
         : [];
 
+    const pendingMallApplications: AdminAiContext['pendingMallApplications'] =
+      shopsRes.status === 'fulfilled' && Array.isArray(shopsRes.value)
+        ? shopsRes.value
+            .filter((s: any) => String(s.mall_application_status || '').toUpperCase() === 'PENDING')
+            .slice(0, 8)
+            .map((s: any) => ({
+              shopName: sanitizeUntrusted(s.shop_name || s.brandName, 70),
+              businessName: sanitizeUntrusted(s.mall_business_name || '', 80),
+              taxCode: sanitizeUntrusted(s.mall_tax_code || '', 30),
+            }))
+        : [];
+
+    const pendingShopVouchers: AdminAiContext['pendingShopVouchers'] =
+      vouchersRes.status === 'fulfilled' && Array.isArray(vouchersRes.value)
+        ? vouchersRes.value
+            .filter((v: any) => String(v.approval_status || '').toUpperCase() === 'PENDING')
+            .slice(0, 10)
+            .map((v: any) => ({
+              code: sanitizeUntrusted(v.code, 30),
+              shopName: sanitizeUntrusted(v.shop_name || v.shopName || 'Shop', 50),
+              discountType: sanitizeUntrusted(v.discountType || v.discount_type || 'fixed', 16),
+              discountValue: Number(v.discountValue ?? v.discount_value ?? 0),
+            }))
+        : [];
+
+    const refundQueueOrders: AdminAiContext['refundQueueOrders'] = allOrders
+      .filter(
+        (o: any) =>
+          String(o.return_status || '').toUpperCase() === 'SHOP_APPROVED' ||
+          String(o.payment_status || '') === 'refund_failed'
+      )
+      .slice(0, 10)
+      .map((o: any) => ({
+        id: sanitizeUntrusted(o.id, 32),
+        totalAmount: Number(o.total_amount || 0),
+        paymentStatus: sanitizeUntrusted(o.payment_status || '', 24),
+        returnStatus: sanitizeUntrusted(o.return_status || 'NONE', 24),
+      }));
+
+    let readyCount = 0;
+    let readyTotalVnd = 0;
+    for (const o of allOrders) {
+      if (String(o.payout_status || '') === 'READY_FOR_PAYOUT') {
+        readyCount += 1;
+        readyTotalVnd += Number(o.shop_payout_vnd || o.total_amount || 0);
+      }
+    }
+
+    const rawSettings = adminCtx?.settings || {};
+    const systemSettings: AdminAiContext['systemSettings'] = {
+      aiMeasurementEnabled: rawSettings.ai_measurement_enabled !== false && rawSettings.aiMeasurementEnabled !== false,
+      paypalVndPerUsdRate: Number(rawSettings.paypal_vnd_per_usd_rate ?? rawSettings.paypalVndPerUsdRate ?? 25400),
+      maintenanceMode: Boolean(rawSettings.maintenance_mode ?? rawSettings.maintenanceMode ?? false),
+      platformFeePercent: Number(rawSettings.platform_fee_percent ?? rawSettings.platformFeePercent ?? 5),
+      freeshipThresholdVnd: Number(rawSettings.freeship_threshold_vnd ?? rawSettings.freeshipThresholdVnd ?? 1000000),
+    };
+
     const activeVouchers =
       vouchersRes.status === 'fulfilled' && Array.isArray(vouchersRes.value)
         ? vouchersRes.value
-            .filter((v: any) => v.active !== false && v.is_active !== false)
+            .filter(
+              (v: any) =>
+                v.active !== false &&
+                v.is_active !== false &&
+                (!v.approval_status || v.approval_status === 'APPROVED')
+            )
             .slice(0, 8)
             .map((v: any) => ({
               code: sanitizeUntrusted(v.code, 30),
@@ -191,6 +282,11 @@ export const adminBot: AiBotDefinition<AdminAiContext> = {
       topProducts,
       topShops,
       pendingShops,
+      pendingMallApplications,
+      pendingShopVouchers,
+      refundQueueOrders,
+      readyForPayout: { count: readyCount, totalVnd: readyTotalVnd },
+      systemSettings,
       activeVouchers,
       recentAuditActions,
     };
@@ -232,6 +328,26 @@ export const adminBot: AiBotDefinition<AdminAiContext> = {
             .join('\n')
         : 'No active vouchers.';
 
+    const urgentQueuesText = [
+      ctx.pendingMallApplications.length > 0
+        ? `Pending Mall KYC: ${ctx.pendingMallApplications.map((m) => `${m.shopName} (${m.businessName}, MST: ${m.taxCode})`).join('; ')}`
+        : 'Pending Mall KYC: none.',
+      ctx.pendingShopVouchers.length > 0
+        ? `Pending Shop Vouchers: ${ctx.pendingShopVouchers.map((v) => `${v.code} (${v.shopName})`).join('; ')}`
+        : 'Pending Shop Vouchers: none.',
+      ctx.refundQueueOrders.length > 0
+        ? `Refund Queue (SHOP_APPROVED / refund_failed): ${ctx.refundQueueOrders.map((o) => `${o.id} [${o.paymentStatus}/${o.returnStatus}] ${o.totalAmount.toLocaleString('vi-VN')} VND`).join('; ')}`
+        : 'Refund Queue: none.',
+      `Ready for PayPal Escrow Payout: ${ctx.readyForPayout.count} order(s), total ${ctx.readyForPayout.totalVnd.toLocaleString('vi-VN')} VND`,
+    ].join('\n');
+
+    const settingsText = [
+      `3D AI Measurement Engine: ${ctx.systemSettings.aiMeasurementEnabled ? 'ON (SHAPY/3D AI)' : 'OFF (ISO 8559-1 Algorithm)'}`,
+      `Maintenance Mode: ${ctx.systemSettings.maintenanceMode ? 'ON' : 'OFF'}`,
+      `PayPal Exchange Rate: 1 USD = ${ctx.systemSettings.paypalVndPerUsdRate.toLocaleString('vi-VN')} VND`,
+      `Platform Fee: ${ctx.systemSettings.platformFeePercent}% | Freeship Threshold: ${ctx.systemSettings.freeshipThresholdVnd.toLocaleString('vi-VN')} VND`,
+    ].join('\n');
+
     const auditText =
       ctx.recentAuditActions.length > 0
         ? ctx.recentAuditActions
@@ -257,6 +373,8 @@ ROLE SCOPE (PLATFORM ADMIN ONLY):
 - PRIVACY: Never output raw credentials, hashes, tokens, API keys, or bulk personal contact details.
 
 ${wrapUntrustedBlock('PLATFORM_KPIS', kpiText)}
+${wrapUntrustedBlock('URGENT_ADMIN_QUEUES', urgentQueuesText)}
+${wrapUntrustedBlock('SYSTEM_SETTINGS', settingsText)}
 ${wrapUntrustedBlock('TOP_PRODUCTS_BY_SALES', topProductsText)}
 ${wrapUntrustedBlock('TOP_SHOPS_BY_REVENUE', topShopsText)}
 ${wrapUntrustedBlock('PENDING_SHOPS', pendingText)}
@@ -300,10 +418,41 @@ ${COMMON_SECURITY_GUARDRAILS}`;
         : `Các gian hàng hoạt động nổi bật trên sàn:\n${lines}`;
     }
 
+    if (/(hoàn tiền|refund|shop_approved|refund_failed)/i.test(q)) {
+      if (ctx.refundQueueOrders.length === 0) {
+        return isEn
+          ? 'There are currently **0** orders waiting for Admin refund.'
+          : 'Hiện tại không có đơn hàng nào đang chờ Admin hoàn tiền (`SHOP_APPROVED` / `refund_failed` = 0).';
+      }
+      const list = ctx.refundQueueOrders
+        .slice(0, 5)
+        .map((o) => `• **${o.id}** (${o.totalAmount.toLocaleString('vi-VN')}₫) — ${o.paymentStatus} / ${o.returnStatus}`)
+        .join('\n');
+      return isEn
+        ? `Orders awaiting Admin refund:\n${list}`
+        : `Các đơn hàng cần Admin xử lý hoàn tiền:\n${list}`;
+    }
+
+    if (/(cài đặt|settings|bảo trì|maintenance|tỷ giá|mô hình|shapy|iso)/i.test(q)) {
+      return isEn
+        ? `Current System Settings: AI Engine = **${ctx.systemSettings.aiMeasurementEnabled ? '3D AI (ON)' : 'ISO 8559-1 (OFF)'}**, Maintenance Mode = **${ctx.systemSettings.maintenanceMode ? 'ON' : 'OFF'}**, PayPal Rate = **${ctx.systemSettings.paypalVndPerUsdRate.toLocaleString('en-US')} VND/USD**, Fee = **${ctx.systemSettings.platformFeePercent}%**.`
+        : `Cài đặt hệ thống hiện tại: Mô hình đo = **${ctx.systemSettings.aiMeasurementEnabled ? 'AI 3D (Bật)' : 'Thuật toán ISO 8559-1 (Tắt AI ảnh)'}**, Chế độ bảo trì = **${ctx.systemSettings.maintenanceMode ? 'Đang bật' : 'Tắt'}**, Tỷ giá PayPal = **${ctx.systemSettings.paypalVndPerUsdRate.toLocaleString('vi-VN')}₫/USD**, Phí sàn = **${ctx.systemSettings.platformFeePercent}%**.`;
+    }
+
+    if (/(mall|voucher chờ duyệt|chờ duyệt)/i.test(q)) {
+      const sList = ctx.pendingShops.map((s) => `• Shop mới: **${s.shopName}**`).join('\n');
+      const mList = ctx.pendingMallApplications.map((m) => `• Hồ sơ Mall: **${m.shopName}** (MST: ${m.taxCode})`).join('\n');
+      const vList = ctx.pendingShopVouchers.map((v) => `• Voucher Shop: \`${v.code}\` (${v.shopName})`).join('\n');
+      const combined = [sList, mList, vList].filter(Boolean).join('\n');
+      return combined
+        ? (isEn ? `Items awaiting Admin approval:\n${combined}` : `Các mục đang chờ Admin duyệt:\n${combined}`)
+        : (isEn ? 'All queues are clear — 0 pending shops, Mall apps, or vouchers.' : 'Hiện tại không có shop, hồ sơ Mall hay voucher nào đang chờ duyệt.');
+    }
+
     if (/(doanh thu|gmv|tiền|giải ngân|paypal|revenue|payout)/i.test(q)) {
       return isEn
-        ? `Platform GMV: **${ctx.stats.gmvVnd.toLocaleString('en-US')} VND** across **${ctx.stats.totalOrders}** order(s) (5% platform fee on PayPal Escrow disbursements).`
-        : `Tổng doanh thu toàn sàn (GMV): **${ctx.stats.gmvVnd.toLocaleString('vi-VN')}₫** từ **${ctx.stats.totalOrders}** đơn hàng (phí sàn 5% qua PayPal Escrow).`;
+        ? `Platform GMV: **${ctx.stats.gmvVnd.toLocaleString('en-US')} VND** (${ctx.stats.totalOrders} orders) | Ready for Escrow Payout: **${ctx.readyForPayout.count}** order(s) (**${ctx.readyForPayout.totalVnd.toLocaleString('en-US')} VND**).`
+        : `Tổng doanh thu sàn (GMV): **${ctx.stats.gmvVnd.toLocaleString('vi-VN')}₫** (${ctx.stats.totalOrders} đơn) · Sẵn sàng giải ngân Escrow: **${ctx.readyForPayout.count}** đơn (**${ctx.readyForPayout.totalVnd.toLocaleString('vi-VN')}₫**).`;
     }
 
     if (/(voucher|mã giảm|khuyến mãi|coupon)/i.test(q)) {
