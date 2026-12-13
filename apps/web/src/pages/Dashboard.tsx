@@ -29,6 +29,7 @@ import { MannequinViewer, type MetricKey } from "../features/avatar3d/MannequinV
 import { MeasurementsPanel } from "../features/anthropometry/MeasurementsPanel";
 import { AiGarmentCard } from "../features/anthropometry/AiGarmentCard";
 import { runAiMeasurement, type AiMeasurementResponse } from "../services/aiService";
+import { loadPlatformConfig, syncPlatformConfigFromBackend } from "../services/platformConfig";
 import {
   saveFullScanSnapshot,
   loadFullScanSnapshot,
@@ -75,6 +76,23 @@ export const Dashboard: React.FC = () => {
   const [processing, setProcessing] = useState(false);
   const [isLiveBackend, setIsLiveBackend] = useState(false);
   const [executionTime, setExecutionTime] = useState(1.25);
+  const [aiMeasurementEnabled, setAiMeasurementEnabled] = useState<boolean>(
+    () => loadPlatformConfig().aiMeasurementEnabled !== false
+  );
+
+  useEffect(() => {
+    let active = true;
+    void syncPlatformConfigFromBackend(false)
+      .then((res) => {
+        if (active && res?.config) {
+          setAiMeasurementEnabled(res.config.aiMeasurementEnabled !== false);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
   const [tab, setTab] = useState<Tab>("capture");
   const [activeMetric, setActiveMetric] = useState<MetricKey>("chest_circ_cm");
 
@@ -395,6 +413,7 @@ export const Dashboard: React.FC = () => {
               <PhotoUploadCapture
                 onScan={handleScan}
                 isProcessing={processing}
+                requireBiometrics={!aiMeasurementEnabled}
                 initialHeight={initBio.height}
                 initialWeight={initBio.weight}
                 initialGender={initBio.gender}

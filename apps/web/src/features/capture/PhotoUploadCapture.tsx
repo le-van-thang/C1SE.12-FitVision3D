@@ -29,6 +29,7 @@ export interface PhotoUploadCaptureProps {
     gender: "male" | "female" | "neutral";
   }) => void;
   isProcessing: boolean;
+  requireBiometrics?: boolean;
   initialHeight?: number;
   initialWeight?: number;
   initialGender?: "male" | "female" | "neutral";
@@ -37,6 +38,7 @@ export interface PhotoUploadCaptureProps {
 export const PhotoUploadCapture: React.FC<PhotoUploadCaptureProps> = ({
   onScan,
   isProcessing,
+  requireBiometrics = false,
   initialHeight,
   initialWeight,
   initialGender = "male",
@@ -171,6 +173,16 @@ export const PhotoUploadCapture: React.FC<PhotoUploadCaptureProps> = ({
       }
     }
 
+    if (requireBiometrics && (finalHeight === undefined || finalWeight === undefined)) {
+      setValidationError(
+        t(
+          'cap.biometricsRequiredError',
+          'Chế độ Thuật toán ISO 8559-1 yêu cầu nhập đầy đủ Chiều cao và Cân nặng để tính số đo chính xác.'
+        )
+      );
+      return;
+    }
+
     onScan({
       frontFile: frontImage.file,
       height_cm: finalHeight,
@@ -284,8 +296,16 @@ export const PhotoUploadCapture: React.FC<PhotoUploadCaptureProps> = ({
             {t("cap.calibTitle", "THÔNG SỐ HIỆU CHUẨN NHÂN TRẮC HỌC")}
           </span>
           {!height || !weight ? (
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300">
-              {t("cap.optionalRecommended", "Khuyên nhập · Không bắt buộc")}
+            <span
+              className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                requireBiometrics
+                  ? "bg-rose-100 text-rose-800 border-rose-300"
+                  : "bg-amber-100 text-amber-800 border-amber-300"
+              }`}
+            >
+              {requireBiometrics
+                ? t("cap.requiredAlgorithm", "Bắt buộc · Thuật toán ISO")
+                : t("cap.optionalRecommended", "Khuyên nhập · Không bắt buộc")}
             </span>
           ) : (
             <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">
@@ -333,11 +353,22 @@ export const PhotoUploadCapture: React.FC<PhotoUploadCaptureProps> = ({
           </div>
         </div>
         {(!height || !weight) && (
-          <p className="text-[11px] leading-snug text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-2.5 py-1.5 font-medium">
-            {t(
-              "cap.calibNudge",
-              "Gợi ý: Nhập chiều cao & cân nặng để AI đo chuẩn dáng bạn hơn (có thể bỏ trống — tự dùng mức 172 cm · 70 kg)."
-            )}
+          <p
+            className={`text-[11px] leading-snug rounded-xl px-2.5 py-1.5 font-medium border ${
+              requireBiometrics
+                ? "text-rose-800 bg-rose-50 border-rose-200"
+                : "text-amber-800 bg-amber-50 border-amber-200"
+            }`}
+          >
+            {requireBiometrics
+              ? t(
+                  "cap.calibRequiredNudge",
+                  "Chế độ Thuật toán ISO 8559-1 đang bật (không dùng mô hình ảnh 3D): vui lòng nhập Chiều cao & Cân nặng thực tế để tính số đo."
+                )
+              : t(
+                  "cap.calibNudge",
+                  "Gợi ý: Nhập chiều cao & cân nặng để mô hình AI hiệu chuẩn tỷ lệ chuẩn xác nhất (có thể bỏ trống nếu dùng mô hình AI 3D)."
+                )}
           </p>
         )}
 
