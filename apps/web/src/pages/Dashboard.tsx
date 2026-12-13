@@ -29,6 +29,7 @@ import { MannequinViewer, type MetricKey } from "../features/avatar3d/MannequinV
 import { MeasurementsPanel } from "../features/anthropometry/MeasurementsPanel";
 import { AiGarmentCard } from "../features/anthropometry/AiGarmentCard";
 import { runAiMeasurement, type AiMeasurementResponse } from "../services/aiService";
+import { loadPlatformConfig, syncPlatformConfigFromBackend } from "../services/platformConfig";
 import {
   saveFullScanSnapshot,
   loadFullScanSnapshot,
@@ -65,7 +66,25 @@ export const Dashboard: React.FC = () => {
   // Guests may scan + view the 3D model only. Measurements / size charts stay locked and are never stored.
   const locked = !isAuthenticated;
   const [lockedFeature, setLockedFeature] = useState<string | null>(null);
-  const initBio = loadInitialBiometric();
+  const [initBio, setInitBio] = useState(() => loadInitialBiometric());
+  const [resetSeq, setResetSeq] = useState(0);
+  const [aiMeasurementEnabled, setAiMeasurementEnabled] = useState<boolean>(
+    () => loadPlatformConfig().aiMeasurementEnabled !== false
+  );
+
+  useEffect(() => {
+    let active = true;
+    void syncPlatformConfigFromBackend(false)
+      .then((res) => {
+        if (active && res?.config) {
+          setAiMeasurementEnabled(res.config.aiMeasurementEnabled !== false);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const [measurement, setMeasurement] = useState<Measurement | null>(null);
   const [mesh, setMesh] = useState<MeshParameter | null>(null);
@@ -315,6 +334,11 @@ export const Dashboard: React.FC = () => {
 
   const resetAll = () => {
     clearFullScanSnapshot(currentUser?.id);
+    try {
+      sessionStorage.removeItem("fv3d_estimator");
+    } catch {}
+    setInitBio({ height: undefined, weight: undefined, gender: "male" });
+    setResetSeq((n) => n + 1);
     setMeasurement(null);
     setMesh(null);
     setBiometric(null);
@@ -393,8 +417,10 @@ export const Dashboard: React.FC = () => {
               </div>
 
               <PhotoUploadCapture
+                key={resetSeq}
                 onScan={handleScan}
                 isProcessing={processing}
+                requireBiometrics={!aiMeasurementEnabled}
                 initialHeight={initBio.height}
                 initialWeight={initBio.weight}
                 initialGender={initBio.gender}
