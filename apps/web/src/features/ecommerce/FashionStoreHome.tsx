@@ -705,11 +705,13 @@ export const FashionStoreHome: React.FC = () => {
         imageUrl: targetVariant.image_url || product.image_url,
         sourceEl,
       });
-      showGlobalToast({
-        type: 'success',
-        title: t('storefrontW1.savedToCartTitle'),
-        message: `${getProductName(product)} · Size ${targetVariant.size_label}`,
-      });
+      if (!sourceEl) {
+        showGlobalToast({
+          type: 'success',
+          title: t('storefrontW1.savedToCartTitle'),
+          message: `${getProductName(product)} · Size ${targetVariant.size_label}`,
+        });
+      }
     }
   };
 
