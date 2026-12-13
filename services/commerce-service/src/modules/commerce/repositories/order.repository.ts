@@ -1634,7 +1634,8 @@ export const orderRepository = {
     const isRefundEligibleOrder =
       order.status === 'cancelled' ||
       order.payment_status === 'refunded' ||
-      order.payment_status === 'refund_pending';
+      order.payment_status === 'refund_pending' ||
+      order.payment_status === 'refund_failed';
 
     let refundBank: {
       bankCode: string;

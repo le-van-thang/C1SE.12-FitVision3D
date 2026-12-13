@@ -463,6 +463,7 @@ export const AdminOrdersSection: React.FC<OrdersProps> = ({
                             !isRefunded &&
                             (isReturnApproved ||
                               order.payment_status === 'refund_pending' ||
+                              order.payment_status === 'refund_failed' ||
                               (order.status === 'cancelled' && order.payment_status === 'paid'));
                           const isPendingOrFailedSubRefund =
                             order.status !== 'cancelled' &&
