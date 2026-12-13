@@ -64,7 +64,11 @@ import {
   AdminStats,
   AdminAuditLogItem,
 } from '@/services/adminApi';
-import { commerceApi, type AdminPayoutOverviewResponse } from '@/services/commerceApi';
+import {
+  commerceApi,
+  type AdminPayoutOverviewResponse,
+  type AdminMallApplicationItem,
+} from '@/services/commerceApi';
 
 export type AdminMainTab =
   | 'OVERVIEW'
@@ -134,6 +138,8 @@ export const AdminPortal: React.FC = () => {
     totalMeasurements: 0,
   });
   const [stores, setStores] = useState<AdminStoreItem[]>([]);
+  const [mallApplications, setMallApplications] = useState<AdminMallApplicationItem[]>([]);
+  const [mallActionShopId, setMallActionShopId] = useState<string | null>(null);
   const [users, setUsers] = useState<AdminUserItem[]>([]);
 
   // Admin Provision Shop Modal (Cách A tách tài khoản Shop riêng + hiển thị mật khẩu / Cách B nâng cấp trực tiếp)
@@ -186,13 +192,14 @@ export const AdminPortal: React.FC = () => {
     if (!quiet) setIsLoading(true);
     setIsRefreshing(true);
     try {
-      const [statsRes, storesRes, usersRes, logsRes, commerceRes, payoutsRes] = await Promise.all([
+      const [statsRes, storesRes, usersRes, logsRes, commerceRes, payoutsRes, mallRes] = await Promise.all([
         adminApi.getStats(),
         adminApi.getStores(),
         adminApi.getUsers(),
         adminApi.getAuditLogs(30),
         syncPlatformConfigFromBackend(true),
         commerceApi.getAdminPayouts(),
+        commerceApi.getAdminMallApplications(),
       ]);
 
       if (commerceRes?.config) {
@@ -213,6 +220,9 @@ export const AdminPortal: React.FC = () => {
       }
       if (payoutsRes.success && payoutsRes.data) {
         setPayoutOverview(payoutsRes.data);
+      }
+      if (mallRes.success && Array.isArray(mallRes.data)) {
+        setMallApplications(mallRes.data);
       }
     } catch (err: any) {
       showToast('error', t('adminPortalW3.toastDbError'));
@@ -527,6 +537,42 @@ export const AdminPortal: React.FC = () => {
       showToast('error', t('adminPortalW3.toastRoleNetError'));
     } finally {
       setActionLoadingId(null);
+    }
+  };
+
+  const handleReviewMallApplication = async (
+    item: AdminMallApplicationItem,
+    action: 'APPROVE' | 'REJECT' | 'REVOKE'
+  ) => {
+    let reason: string | undefined;
+    if (action === 'REJECT' || action === 'REVOKE') {
+      const promptMsg =
+        action === 'REJECT'
+          ? `Nhập lý do từ chối hồ sơ FitVision Mall của "${item.shop_name}" (>= 5 ký tự):`
+          : `Nhập lý do thu hồi nhãn FitVision Mall của "${item.shop_name}" (>= 5 ký tự):`;
+      const input = window.prompt(promptMsg);
+      if (input === null) return;
+      if (input.trim().length < 5) {
+        showToast('error', 'Lý do phải có tối thiểu 5 ký tự.');
+        return;
+      }
+      reason = input.trim();
+    }
+    setMallActionShopId(item.id);
+    const res = await commerceApi.reviewAdminMallApplication(item.id, action, reason);
+    setMallActionShopId(null);
+    if (res.success) {
+      showToast(
+        'success',
+        action === 'APPROVE'
+          ? `Đã phê duyệt "${item.shop_name}" lên FitVision Mall và đồng bộ toàn bộ sản phẩm.`
+          : action === 'REJECT'
+            ? `Đã từ chối hồ sơ Mall của "${item.shop_name}".`
+            : `Đã thu hồi nhãn FitVision Mall của "${item.shop_name}".`
+      );
+      await fetchLiveData(true);
+    } else {
+      showToast('error', res.error?.message || 'Không thể xử lý hồ sơ Mall.');
     }
   };
 
@@ -1593,6 +1639,119 @@ export const AdminPortal: React.FC = () => {
                     )}
                   </tbody>
                 </table>
+              </div>
+            </div>
+
+            {/* FitVision Mall Applications & Shop Tier Governance Panel */}
+            <div className="rounded-2xl bg-white border border-slate-200/90 shadow-xs overflow-hidden">
+              <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-black text-slate-950 flex items-center gap-2">
+                    <span className="px-1.5 py-0.5 rounded bg-rose-600 text-white text-[9px] font-black uppercase">MALL</span>
+                    <span>Thẩm Định Hồ Sơ FitVision Mall & Phân Hạng Gian Hàng</span>
+                  </h3>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    Shop Thường tự động lên Shop Yêu Thích theo chỉ số thực (≥ 5 đơn hoàn thành, ≥ 4.7★, ≥ 3 đánh giá, phản hồi ≥ 80%, hoàn hàng ≤ 10%). FitVision Mall yêu cầu thẩm định hồ sơ pháp lý.
+                  </p>
+                </div>
+                {mallApplications.filter((m) => m.mall_application_status === 'PENDING_MALL').length > 0 && (
+                  <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-black">
+                    {mallApplications.filter((m) => m.mall_application_status === 'PENDING_MALL').length} hồ sơ Mall chờ duyệt
+                  </span>
+                )}
+              </div>
+
+              <div className="divide-y divide-slate-100">
+                {mallApplications.length === 0 ? (
+                  <div className="p-6 text-center text-xs text-slate-400">
+                    Chưa có gian hàng đang hoạt động nào để xét hạng.
+                  </div>
+                ) : (
+                  mallApplications.map((m) => {
+                    const isMallPending = m.mall_application_status === 'PENDING_MALL';
+                    const isBusyMall = mallActionShopId === m.id;
+                    return (
+                      <div key={m.id} className="p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 hover:bg-slate-50/70">
+                        <div className="space-y-1 min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-xs font-black text-slate-950">{m.shop_name}</span>
+                            {m.reputation.tier === 'MALL' ? (
+                              <span className="px-2 py-0.5 rounded-full bg-rose-600 text-white text-[9.5px] font-black uppercase">MALL</span>
+                            ) : m.reputation.tier === 'PREFERRED' ? (
+                              <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[9.5px] font-black">★ Yêu Thích</span>
+                            ) : (
+                              <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 text-[9.5px] font-bold">Shop Thường</span>
+                            )}
+                            {isMallPending && (
+                              <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-300 text-[9.5px] font-black">
+                                ⏳ Chờ duyệt Mall
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[11px] text-slate-600 flex flex-wrap gap-x-3 gap-y-0.5 font-mono">
+                            <span>Đơn xong: <b>{m.reputation.completedOrdersCount ?? 0}</b></span>
+                            <span>Sao: <b>{m.reputation.ratingAvg.toFixed(1)}★ ({m.reputation.ratingCount})</b></span>
+                            <span>Phản hồi: <b>{m.reputation.responseRate}%</b></span>
+                            <span>Hoàn hàng: <b>{m.reputation.issueRatePct ?? 0}%</b></span>
+                            <span>Hạn mức SP: <b>{m.reputation.productQuota ?? 50}</b></span>
+                          </div>
+                          {(m.mall_business_name || m.mall_tax_code || m.mall_license_url) && (
+                            <div className="text-[11px] text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 inline-flex flex-wrap items-center gap-x-3 gap-y-1 mt-1">
+                              {m.mall_business_name && <span>DN: <b>{m.mall_business_name}</b></span>}
+                              {m.mall_tax_code && <span className="font-mono">MST: <b>{m.mall_tax_code}</b></span>}
+                              {m.mall_license_url && (
+                                <a
+                                  href={m.mall_license_url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-blue-700 hover:underline font-bold"
+                                >
+                                  Xem chứng từ GPKD ↗
+                                </a>
+                              )}
+                            </div>
+                          )}
+                          {m.mall_application_status === 'REJECTED' && m.mall_rejection_reason && (
+                            <p className="text-[11px] text-rose-700">Lý do từ chối/thu hồi: {m.mall_rejection_reason}</p>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          {isMallPending && (
+                            <>
+                              <button
+                                type="button"
+                                disabled={isBusyMall}
+                                onClick={() => void handleReviewMallApplication(m, 'APPROVE')}
+                                className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                              >
+                                ✓ Duyệt lên Mall
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isBusyMall}
+                                onClick={() => void handleReviewMallApplication(m, 'REJECT')}
+                                className="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                              >
+                                Từ chối
+                              </button>
+                            </>
+                          )}
+                          {m.is_mall && (
+                            <button
+                              type="button"
+                              disabled={isBusyMall}
+                              onClick={() => void handleReviewMallApplication(m, 'REVOKE')}
+                              className="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                            >
+                              Thu hồi nhãn Mall
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
               </div>
             </div>
           </div>

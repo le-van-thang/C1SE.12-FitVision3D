@@ -9,6 +9,13 @@ import {
   sanitizeAndValidateSizeSpecs,
 } from './commerce.shared.js';
 import { hydrateOrderItemsImages } from './order.repository.js';
+import {
+  assertAdminCanReviewMall,
+  evaluateShopTierAndProgress,
+  resolveProductQuotaForTier,
+  validateMallApplicationInput,
+  type MallApplicationPayload,
+} from '../shopTier.helpers.js';
 
 export const shopRepository = {
   async ensureShopForUser(userId: string) {
@@ -27,6 +34,10 @@ export const shopRepository = {
               COALESCE(notify_new_order_email, TRUE) AS notify_new_order_email,
               COALESCE(notify_low_stock_email, TRUE) AS notify_low_stock_email,
               size_specs,
+              COALESCE(mall_application_status, 'NONE') AS mall_application_status,
+              mall_business_name, mall_tax_code, mall_license_url,
+              COALESCE(mall_commitment_accepted, FALSE) AS mall_commitment_accepted,
+              mall_applied_at, mall_reviewed_at, mall_rejection_reason,
               approved_at, created_at
        FROM shops
        WHERE owner_id = $1
@@ -37,46 +48,83 @@ export const shopRepository = {
   },
 
   async computeShopReputation(shopId: string, shopName: string, isMall: boolean) {
-    const revStats = await query<{
-      avg_rating: string | null;
-      total_reviews: string;
-      replied_reviews: string;
-    }>(
-      `SELECT ROUND(AVG(r.rating)::numeric, 1)::text AS avg_rating,
-              COUNT(r.id)::text AS total_reviews,
-              COUNT(CASE WHEN r.shop_reply IS NOT NULL AND LENGTH(TRIM(r.shop_reply)) > 0 THEN 1 END)::text AS replied_reviews
-       FROM product_reviews r
-       INNER JOIN products p ON p.id = r.product_id
-       WHERE p.shop_id = $1 OR LOWER(p.brand_name) = LOWER($2)`,
-      [shopId, shopName]
-    );
+    const [revStats, prodStats, orderStats, settingsRows] = await Promise.all([
+      query<{
+        avg_rating: string | null;
+        total_reviews: string;
+        replied_reviews: string;
+      }>(
+        `SELECT ROUND(AVG(r.rating)::numeric, 1)::text AS avg_rating,
+                COUNT(r.id)::text AS total_reviews,
+                COUNT(CASE WHEN r.shop_reply IS NOT NULL AND LENGTH(TRIM(r.shop_reply)) > 0 THEN 1 END)::text AS replied_reviews
+         FROM product_reviews r
+         INNER JOIN products p ON p.id = r.product_id
+         WHERE p.shop_id = $1 OR LOWER(p.brand_name) = LOWER($2)`,
+        [shopId, shopName]
+      ),
+      query<{ cnt: string }>(
+        `SELECT COUNT(*)::text AS cnt
+         FROM products
+         WHERE (shop_id = $1 OR LOWER(brand_name) = LOWER($2)) AND is_hidden = FALSE`,
+        [shopId, shopName]
+      ),
+      query<{
+        completed_orders: string;
+        tracked_orders: string;
+        issue_orders: string;
+      }>(
+        `SELECT
+           COUNT(*) FILTER (WHERE status = 'completed')::text AS completed_orders,
+           COUNT(*) FILTER (WHERE payment_status IN ('paid', 'refunded') OR status = 'completed')::text AS tracked_orders,
+           COUNT(*) FILTER (
+             WHERE payment_status = 'refunded'
+                OR COALESCE(return_status, 'NONE') IN ('SHOP_APPROVED', 'REFUNDED')
+           )::text AS issue_orders
+         FROM orders
+         WHERE shop_id = $1 OR LOWER(COALESCE(store_name, '')) = LOWER($2)`,
+        [shopId, shopName]
+      ),
+      query<{ max_products_per_shop: number }>(
+        `SELECT COALESCE(max_products_per_shop, 50) AS max_products_per_shop
+         FROM platform_settings WHERE id = 'default' LIMIT 1`
+      ).catch(() => [] as Array<{ max_products_per_shop: number }>),
+    ]);
 
     const row = revStats[0];
     const totalReviews = parseInt(row?.total_reviews || '0', 10);
     const repliedReviews = parseInt(row?.replied_reviews || '0', 10);
     const avgRating = totalReviews > 0 ? parseFloat(row?.avg_rating || '0') : 0;
     const responseRate = totalReviews > 0 ? Math.round((repliedReviews / totalReviews) * 100) : 0;
-
-    const prodStats = await query<{ cnt: string }>(
-      `SELECT COUNT(*)::text AS cnt
-       FROM products
-       WHERE (shop_id = $1 OR LOWER(brand_name) = LOWER($2)) AND is_hidden = FALSE`,
-      [shopId, shopName]
-    );
     const activeProductsCount = parseInt(prodStats[0]?.cnt || '0', 10);
 
-    const tier: 'MALL' | 'PREFERRED' | 'REGULAR' = isMall
-      ? 'MALL'
-      : avgRating >= 4.7 && responseRate >= 80 && totalReviews >= 1
-        ? 'PREFERRED'
-        : 'REGULAR';
+    const ordRow = orderStats[0];
+    const completedOrdersCount = parseInt(ordRow?.completed_orders || '0', 10);
+    const totalTrackedOrdersCount = parseInt(ordRow?.tracked_orders || '0', 10);
+    const issueOrdersCount = parseInt(ordRow?.issue_orders || '0', 10);
+
+    const evaluation = evaluateShopTierAndProgress({
+      isMall,
+      completedOrdersCount,
+      totalTrackedOrdersCount,
+      issueOrdersCount,
+      avgRating,
+      totalReviews,
+      responseRatePct: responseRate,
+    });
+
+    const baseQuota = Number(settingsRows[0]?.max_products_per_shop || 50);
+    const productQuota = resolveProductQuotaForTier(baseQuota, evaluation.tier);
 
     return {
       ratingAvg: avgRating,
       ratingCount: totalReviews,
       responseRate,
       activeProductsCount,
-      tier,
+      completedOrdersCount: evaluation.completedOrdersCount,
+      issueRatePct: evaluation.issueRatePct,
+      preferredProgress: evaluation.preferredProgress,
+      productQuota,
+      tier: evaluation.tier,
     };
   },
 
@@ -566,6 +614,144 @@ export const shopRepository = {
       orders: hydratedOrders,
       reviews,
     };
+  },
+
+  async submitMallApplication(userId: string, rawPayload: Partial<MallApplicationPayload>) {
+    await ensureCommerceTablesAndSeed();
+    const shop = await shopRepository.ensureShopForUser(userId);
+    if (!shop) {
+      throw new AppError(404, ErrorCode.RESOURCE_NOT_FOUND, 'Không tìm thấy hồ sơ gian hàng.');
+    }
+    const clean = validateMallApplicationInput(shop, rawPayload);
+    const rows = await query(
+      `UPDATE shops
+       SET mall_application_status = 'PENDING_MALL',
+           mall_business_name = $2,
+           mall_tax_code = $3,
+           mall_license_url = $4,
+           mall_commitment_accepted = $5,
+           mall_applied_at = NOW(),
+           mall_rejection_reason = NULL,
+           updated_at = NOW()
+       WHERE id = $1
+       RETURNING id, owner_id, shop_name, brand_slug, status, COALESCE(is_mall, FALSE) AS is_mall,
+                 COALESCE(mall_application_status, 'NONE') AS mall_application_status,
+                 mall_business_name, mall_tax_code, mall_license_url,
+                 COALESCE(mall_commitment_accepted, FALSE) AS mall_commitment_accepted,
+                 mall_applied_at, mall_reviewed_at, mall_rejection_reason`,
+      [shop.id, clean.businessName, clean.taxCode, clean.licenseUrl, clean.commitmentAccepted]
+    );
+    return rows[0];
+  },
+
+  async listAdminMallApplications() {
+    await ensureCommerceTablesAndSeed();
+    const shops = await query<any>(
+      `SELECT id, owner_id, shop_name, brand_slug, contact_email, phone_number, status,
+              COALESCE(is_mall, FALSE) AS is_mall,
+              COALESCE(mall_application_status, 'NONE') AS mall_application_status,
+              mall_business_name, mall_tax_code, mall_license_url,
+              COALESCE(mall_commitment_accepted, FALSE) AS mall_commitment_accepted,
+              mall_applied_at, mall_reviewed_at, mall_rejection_reason,
+              paypal_payout_email, created_at
+       FROM shops
+       WHERE status = 'APPROVED'
+       ORDER BY
+         CASE COALESCE(mall_application_status, 'NONE')
+           WHEN 'PENDING_MALL' THEN 0
+           WHEN 'APPROVED' THEN 1
+           WHEN 'REJECTED' THEN 2
+           ELSE 3
+         END,
+         mall_applied_at DESC NULLS LAST,
+         created_at DESC`
+    );
+
+    const enriched = await Promise.all(
+      shops.map(async (s) => {
+        const reputation = await shopRepository.computeShopReputation(s.id, s.shop_name, Boolean(s.is_mall));
+        return { ...s, reputation };
+      })
+    );
+    return enriched;
+  },
+
+  async adminReviewMallApplication(
+    shopId: string,
+    adminUserId: string,
+    action: 'APPROVE' | 'REJECT' | 'REVOKE',
+    reason?: string
+  ) {
+    await ensureCommerceTablesAndSeed();
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const found = await client.query<any>(
+        `SELECT id, shop_name, status, COALESCE(is_mall, FALSE) AS is_mall,
+                COALESCE(mall_application_status, 'NONE') AS mall_application_status
+         FROM shops
+         WHERE id = $1
+         FOR UPDATE`,
+        [shopId]
+      );
+      const shop = found.rows[0];
+      if (!shop) {
+        throw new AppError(404, ErrorCode.RESOURCE_NOT_FOUND, 'Không tìm thấy gian hàng.');
+      }
+
+      assertAdminCanReviewMall(shop, action, reason);
+      const cleanReason = String(reason || '').trim().slice(0, 600);
+
+      let nextIsMall = Boolean(shop.is_mall);
+      let nextStatus = String(shop.mall_application_status || 'NONE');
+      let nextRejection: string | null = null;
+
+      if (action === 'APPROVE') {
+        nextIsMall = true;
+        nextStatus = 'APPROVED';
+        nextRejection = null;
+      } else if (action === 'REJECT') {
+        nextIsMall = false;
+        nextStatus = 'REJECTED';
+        nextRejection = cleanReason;
+      } else if (action === 'REVOKE') {
+        nextIsMall = false;
+        nextStatus = 'REJECTED';
+        nextRejection = cleanReason;
+      }
+
+      const updatedShopRes = await client.query(
+        `UPDATE shops
+         SET is_mall = $2,
+             mall_application_status = $3,
+             mall_reviewed_at = NOW(),
+             mall_reviewed_by = $4,
+             mall_rejection_reason = $5,
+             updated_at = NOW()
+         WHERE id = $1
+         RETURNING id, owner_id, shop_name, brand_slug, status, COALESCE(is_mall, FALSE) AS is_mall,
+                   COALESCE(mall_application_status, 'NONE') AS mall_application_status,
+                   mall_business_name, mall_tax_code, mall_license_url,
+                   mall_applied_at, mall_reviewed_at, mall_rejection_reason`,
+        [shop.id, nextIsMall, nextStatus, adminUserId, nextRejection]
+      );
+
+      // Keep all products of this shop synchronized with the shop's live Mall status
+      await client.query(
+        `UPDATE products
+         SET is_mall = $2, updated_at = NOW()
+         WHERE shop_id = $1 OR LOWER(brand_name) = LOWER($3)`,
+        [shop.id, nextIsMall, shop.shop_name]
+      );
+
+      await client.query('COMMIT');
+      return updatedShopRes.rows[0];
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
   },
 };
 

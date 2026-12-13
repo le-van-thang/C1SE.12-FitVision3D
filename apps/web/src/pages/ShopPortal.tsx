@@ -328,6 +328,12 @@ export const ShopPortal: React.FC = () => {
 
   // Order & Review interactions
   const [replyingReviewId, setReplyingReviewId] = useState<number | null>(null);
+  const [mallBusinessName, setMallBusinessName] = useState('');
+  const [mallTaxCode, setMallTaxCode] = useState('');
+  const [mallLicenseUrl, setMallLicenseUrl] = useState('');
+  const [mallCommitmentAccepted, setMallCommitmentAccepted] = useState(false);
+  const [isSubmittingMall, setIsSubmittingMall] = useState(false);
+  const [showMallForm, setShowMallForm] = useState(false);
   const [replyDraft, setReplyDraft] = useState('');
   const [isSendingReply, setIsSendingReply] = useState(false);
 
@@ -1032,6 +1038,37 @@ export const ShopPortal: React.FC = () => {
     }
   };
 
+  const handleSubmitMallApplication = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsSubmittingMall(true);
+    const res = await commerceApi.submitShopMallApplication({
+      businessName: mallBusinessName.trim(),
+      taxCode: mallTaxCode.trim().toUpperCase(),
+      licenseUrl: mallLicenseUrl.trim(),
+      commitmentAccepted: mallCommitmentAccepted,
+    });
+    setIsSubmittingMall(false);
+    if (res.success && res.data) {
+      setShop((prev) => (prev ? { ...prev, ...res.data } : res.data!));
+      setShowMallForm(false);
+      showGlobalToast({
+        type: 'success',
+        title: locale === 'en' ? 'Mall application submitted' : 'Đã nộp hồ sơ FitVision Mall',
+        message:
+          locale === 'en'
+            ? 'Your legal documents have been sent to FitVision 3D administrators for verification.'
+            : 'Hồ sơ pháp lý của gian hàng đã được gửi tới hệ thống FitVision 3D để thẩm định.',
+      });
+      void loadShopData();
+    } else {
+      showGlobalToast({
+        type: 'error',
+        title: locale === 'en' ? 'Could not submit Mall application' : 'Không thể nộp hồ sơ Mall',
+        message: res.error?.message || t('shopPortalW2.tryAgain'),
+      });
+    }
+  };
+
   if (!isAuthenticated || (userRole !== 'store' && userRole !== 'admin')) {
     return (
       <div className="min-h-screen bg-[#F7F7F5] text-slate-900 flex items-center justify-center p-6 font-sans">
@@ -1518,6 +1555,225 @@ export const ShopPortal: React.FC = () => {
                       </p>
                     </div>
                   </div>
+
+                  {/* Shop Tier & Upgrade Progress Card (REGULAR -> PREFERRED -> MALL) */}
+                  {reputation && (
+                    <div className="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 shadow-2xs space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <h3 className="text-sm font-black text-slate-950">
+                              {locale === 'en' ? 'Shop Tier & Upgrade Roadmap' : 'Hạng Gian Hàng & Lộ Trình Thăng Hạng'}
+                            </h3>
+                            {reputation.tier === 'MALL' ? (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black uppercase">
+                                <BadgeCheck size={12} /> FitVision Mall
+                              </span>
+                            ) : reputation.tier === 'PREFERRED' ? (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-black uppercase">
+                                ★ {locale === 'en' ? 'Preferred Shop' : 'Shop Yêu Thích'}
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-bold uppercase">
+                                {locale === 'en' ? 'Regular Shop' : 'Shop Thường'}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-slate-500">
+                            {locale === 'en'
+                              ? `Product quota for your current tier: ${products.length} / ${reputation.productQuota ?? 50} items.`
+                              : `Hạn mức sản phẩm theo hạng hiện tại: ${products.length} / ${reputation.productQuota ?? 50} sản phẩm (Thường: 50 · Yêu Thích: 100 · Mall: 200).`}
+                          </p>
+                        </div>
+
+                        {!shop?.is_mall && shop?.mall_application_status !== 'PENDING_MALL' && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMallBusinessName((prev) => prev || shop?.mall_business_name || shop?.shop_name || '');
+                              setMallTaxCode((prev) => prev || shop?.mall_tax_code || '');
+                              setMallLicenseUrl((prev) => prev || shop?.mall_license_url || '');
+                              setShowMallForm((v) => !v);
+                            }}
+                            className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer transition-colors"
+                          >
+                            {showMallForm
+                              ? (locale === 'en' ? 'Close Mall Form' : 'Đóng biểu mẫu Mall')
+                              : (locale === 'en' ? 'Apply for FitVision Mall' : 'Đăng ký lên FitVision Mall')}
+                          </button>
+                        )}
+                      </div>
+
+                      {/* Preferred Shop Auto-Graduation Progress */}
+                      {reputation.preferredProgress && !shop?.is_mall && (
+                        <div className="space-y-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <span className="font-bold text-slate-800">
+                              {locale === 'en'
+                                ? 'Auto-upgrade to Preferred Shop (Real Metrics)'
+                                : 'Tiến độ tự động lên Shop Yêu Thích (dữ liệu thực tế)'}
+                            </span>
+                            <span className="font-mono font-bold text-blue-700">
+                              {reputation.preferredProgress.metCount}/{reputation.preferredProgress.totalCount}{' '}
+                              {locale === 'en' ? 'criteria met' : 'tiêu chí đạt'}
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-2 text-[11px]">
+                            {[
+                              {
+                                label: locale === 'en' ? 'Completed orders' : 'Đơn hoàn thành',
+                                value: `${reputation.preferredProgress.completedOrders.current} / ${reputation.preferredProgress.completedOrders.target}`,
+                                met: reputation.preferredProgress.completedOrders.met,
+                              },
+                              {
+                                label: locale === 'en' ? 'Avg rating' : 'Đánh giá TB',
+                                value: `${reputation.preferredProgress.avgRating.current.toFixed(1)}★ / ${reputation.preferredProgress.avgRating.target}★`,
+                                met: reputation.preferredProgress.avgRating.met,
+                              },
+                              {
+                                label: locale === 'en' ? 'Verified reviews' : 'Lượt đánh giá thật',
+                                value: `${reputation.preferredProgress.reviewsCount.current} / ${reputation.preferredProgress.reviewsCount.target}`,
+                                met: reputation.preferredProgress.reviewsCount.met,
+                              },
+                              {
+                                label: locale === 'en' ? 'Reply rate' : 'Tỷ lệ phản hồi',
+                                value: `${reputation.preferredProgress.responseRatePct.current}% / ${reputation.preferredProgress.responseRatePct.target}%`,
+                                met: reputation.preferredProgress.responseRatePct.met,
+                              },
+                              {
+                                label: locale === 'en' ? 'Return/refund rate' : 'Tỷ lệ hoàn hàng',
+                                value: `${reputation.preferredProgress.issueRatePct.current}% (≤ ${reputation.preferredProgress.issueRatePct.maxAllowed}%)`,
+                                met: reputation.preferredProgress.issueRatePct.met,
+                              },
+                            ].map((item) => (
+                              <div
+                                key={item.label}
+                                className={`p-2.5 rounded-xl border ${
+                                  item.met
+                                    ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900'
+                                    : 'bg-slate-50 border-slate-200 text-slate-700'
+                                }`}
+                              >
+                                <div className="text-[10px] font-semibold opacity-80">{item.label}</div>
+                                <div className="font-mono font-black mt-0.5 flex items-center justify-between gap-1">
+                                  <span>{item.value}</span>
+                                  <span>{item.met ? '✓' : '○'}</span>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Mall Application Status Banners */}
+                      {shop?.is_mall && (
+                        <div className="p-3.5 rounded-2xl bg-rose-50/80 border border-rose-200 text-xs text-rose-950 flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <div className="font-black">✓ Gian hàng chính hãng FitVision Mall</div>
+                            <p className="text-[11px] text-rose-900/80 mt-0.5">
+                              Toàn bộ sản phẩm được gắn nhãn MALL đỏ, xuất hiện trong bộ lọc Chính hãng và hưởng hạn mức tối đa {reputation.productQuota ?? 200} sản phẩm.
+                            </p>
+                          </div>
+                        </div>
+                      )}
+
+                      {!shop?.is_mall && shop?.mall_application_status === 'PENDING_MALL' && (
+                        <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-300 text-xs text-amber-950 space-y-1">
+                          <div className="font-black">⏳ Hồ sơ đăng ký FitVision Mall đang chờ thẩm định</div>
+                          <p className="text-[11px] text-amber-900">
+                            Doanh nghiệp: <b>{shop.mall_business_name}</b> · MST: <span className="font-mono font-bold">{shop.mall_tax_code}</span>
+                          </p>
+                        </div>
+                      )}
+
+                      {!shop?.is_mall && shop?.mall_application_status === 'REJECTED' && shop.mall_rejection_reason && (
+                        <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-900 space-y-1">
+                          <div className="font-black">⚠ Hồ sơ FitVision Mall cần bổ sung / bị từ chối</div>
+                          <p className="text-[11px]">Lý do: {shop.mall_rejection_reason}</p>
+                        </div>
+                      )}
+
+                      {/* Mall Application Form */}
+                      {showMallForm && !shop?.is_mall && shop?.mall_application_status !== 'PENDING_MALL' && (
+                        <form onSubmit={handleSubmitMallApplication} className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+                          <div className="text-xs font-black text-slate-900">
+                            {locale === 'en'
+                              ? 'FitVision Mall Legal Verification Form'
+                              : 'Hồ Sơ Kiểm Định Thương Hiệu Chính Hãng (FitVision Mall)'}
+                          </div>
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            <div>
+                              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                                Tên doanh nghiệp / Hộ kinh doanh *
+                              </label>
+                              <input
+                                type="text"
+                                required
+                                value={mallBusinessName}
+                                onChange={(e) => setMallBusinessName(e.target.value)}
+                                placeholder="VD: Công ty TNHH Thời Trang Atelier Việt Nam"
+                                className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs outline-none focus:border-rose-500"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                                Mã số thuế (MST) *
+                              </label>
+                              <input
+                                type="text"
+                                required
+                                value={mallTaxCode}
+                                onChange={(e) => setMallTaxCode(e.target.value)}
+                                placeholder="VD: 0401234567"
+                                className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-mono outline-none focus:border-rose-500"
+                              />
+                            </div>
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                              Link Giấy phép kinh doanh / Chứng nhận thương hiệu (https://...) *
+                            </label>
+                            <input
+                              type="url"
+                              required
+                              value={mallLicenseUrl}
+                              onChange={(e) => setMallLicenseUrl(e.target.value)}
+                              placeholder="https://drive.google.com/... hoặc URL ảnh giấy phép"
+                              className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-mono outline-none focus:border-rose-500"
+                            />
+                          </div>
+                          <label className="flex items-start gap-2 text-[11px] text-slate-700 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              required
+                              checked={mallCommitmentAccepted}
+                              onChange={(e) => setMallCommitmentAccepted(e.target.checked)}
+                              className="mt-0.5 accent-rose-600 cursor-pointer"
+                            />
+                            <span>
+                              Tôi cam kết 100% sản phẩm là hàng chính hãng, xuất xứ minh bạch và tuân thủ chính sách đổi trả chuẩn FitVision Mall.
+                            </span>
+                          </label>
+                          <div className="flex items-center justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setShowMallForm(false)}
+                              className="px-3.5 py-2 rounded-xl bg-white border border-slate-300 text-xs font-bold text-slate-700 cursor-pointer"
+                            >
+                              Hủy
+                            </button>
+                            <button
+                              type="submit"
+                              disabled={isSubmittingMall}
+                              className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                            >
+                              {isSubmittingMall ? 'Đang gửi hồ sơ...' : 'Gửi hồ sơ xét duyệt Mall'}
+                            </button>
+                          </div>
+                        </form>
+                      )}
+                    </div>
+                  )}
 
                   {/* Quick How-To Flow Card */}
                   <div className="bg-[#14171C] text-white rounded-3xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">

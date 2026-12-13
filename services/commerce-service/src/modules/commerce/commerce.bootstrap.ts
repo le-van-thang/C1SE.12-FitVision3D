@@ -486,6 +486,16 @@ export async function ensureCommerceTablesAndSeed(): Promise<void> {
         ALTER TABLE shops ADD COLUMN IF NOT EXISTS notify_new_order_email BOOLEAN NOT NULL DEFAULT TRUE;
         ALTER TABLE shops ADD COLUMN IF NOT EXISTS notify_low_stock_email BOOLEAN NOT NULL DEFAULT TRUE;
         ALTER TABLE shops ADD COLUMN IF NOT EXISTS size_specs JSONB;
+        ALTER TABLE shops ADD COLUMN IF NOT EXISTS mall_application_status VARCHAR(25) NOT NULL DEFAULT 'NONE';
+        ALTER TABLE shops ADD COLUMN IF NOT EXISTS mall_business_name VARCHAR(180);
+        ALTER TABLE shops ADD COLUMN IF NOT EXISTS mall_tax_code VARCHAR(64);
+        ALTER TABLE shops ADD COLUMN IF NOT EXISTS mall_license_url TEXT;
+        ALTER TABLE shops ADD COLUMN IF NOT EXISTS mall_commitment_accepted BOOLEAN NOT NULL DEFAULT FALSE;
+        ALTER TABLE shops ADD COLUMN IF NOT EXISTS mall_applied_at TIMESTAMPTZ;
+        ALTER TABLE shops ADD COLUMN IF NOT EXISTS mall_reviewed_at TIMESTAMPTZ;
+        ALTER TABLE shops ADD COLUMN IF NOT EXISTS mall_reviewed_by UUID;
+        ALTER TABLE shops ADD COLUMN IF NOT EXISTS mall_rejection_reason TEXT;
+        UPDATE shops SET mall_application_status = 'APPROVED' WHERE is_mall = TRUE AND mall_application_status = 'NONE';
         ALTER TABLE shops DROP CONSTRAINT IF EXISTS chk_shops_status;
         ALTER TABLE shops ADD CONSTRAINT chk_shops_status CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED', 'SUSPENDED'));
 
@@ -696,54 +706,10 @@ export async function ensureCommerceTablesAndSeed(): Promise<void> {
         }
       }
 
-      const reviewCountRes = await query<{ count: string }>('SELECT COUNT(*) as count FROM product_reviews');
-      if (parseInt(reviewCountRes[0]?.count || '0', 10) === 0) {
-        const seedReviews = [
-          {
-            product_id: 'prod-01',
-            user_id: 'usr-101',
-            user_name: 'Lê Văn Thắng',
-            rating: 5,
-            comment: 'Vải Cotton Giza đứng phom rất đẹp, mặc đi làm cả ngày ít nhăn. Chọn size M theo gợi ý AI 3D chuẩn vừa vai luôn.',
-            is_verified_purchase: true,
-            shop_reply: 'Cảm ơn anh Thắng đã tin tưởng Sartoria Milan Mall! Rất vui vì gợi ý AI giúp anh chọn vừa size M ngay lần đầu.',
-          },
-          {
-            product_id: 'prod-03',
-            user_id: 'usr-102',
-            user_name: 'TS. Lê Minh Thái',
-            rating: 5,
-            comment: 'Chất len Úc rủ phom, phần cạp quần rất thoải mái khi ngồi lâu.',
-            is_verified_purchase: true,
-            shop_reply: null,
-          },
-          {
-            product_id: 'prod-02',
-            user_id: 'usr-101',
-            user_name: 'Minh Khôi',
-            rating: 5,
-            comment: 'Áo Polo mát, cổ áo dệt đứng form không bị nhão sau khi giặt.',
-            is_verified_purchase: false,
-            shop_reply: 'Nordic Thread cảm ơn bạn đã đánh giá 5 sao!',
-          },
-          {
-            product_id: 'prod-05',
-            user_id: 'usr-101',
-            user_name: 'Hoàng Nam',
-            rating: 5,
-            comment: 'Blazer Linen nhẹ, mặc mùa hè cực thoáng mà vẫn lịch sự.',
-            is_verified_purchase: true,
-            shop_reply: null,
-          },
-        ];
-        for (const r of seedReviews) {
-          await query(
-            `INSERT INTO product_reviews (product_id, user_id, user_name, rating, comment, is_verified_purchase, shop_reply)
-             VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-            [r.product_id, r.user_id, r.user_name, r.rating, r.comment, r.is_verified_purchase, r.shop_reply]
-          );
-        }
-      }
+      // Remove legacy fake demo reviews (usr-101 / usr-102) that have no real backing orders
+      await query(
+        `DELETE FROM product_reviews WHERE user_id IN ('usr-101', 'usr-102')`
+      ).catch(() => undefined);
 
       // Seed default platform settings
       await query(

@@ -80,6 +80,8 @@ commerceRouter.patch('/admin/products/:id', requireAuth, requireRole('ADMIN'), c
 commerceRouter.get('/admin/payouts', requireAuth, requireRole('ADMIN'), commerceController.getAdminPayouts);
 commerceRouter.post('/admin/payouts/disburse', requireAuth, requireRole('ADMIN'), commerceController.disburseAdminPayouts);
 commerceRouter.post('/admin/payouts/:id/sync', requireAuth, requireRole('ADMIN'), commerceController.syncAdminPayoutBatch);
+commerceRouter.get('/admin/mall-applications', requireAuth, requireRole('ADMIN'), commerceController.listAdminMallApplications);
+commerceRouter.post('/admin/shops/:shopId/mall-review', requireAuth, requireRole('ADMIN'), commerceController.reviewAdminMallApplication);
 
 // Shop Owner Seller Center Endpoints (Kênh Người Bán - khóa cứng khi Shop chưa APPROVED)
 commerceRouter.get('/shop/dashboard', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), commerceController.getShopDashboard);
@@ -87,6 +89,7 @@ commerceRouter.get('/shop/payouts', requireAuth, requireRole('SHOP_OWNER', 'ADMI
 commerceRouter.put('/shop/paypal-account', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), requireApprovedShop, commerceController.updateShopPayPalAccount);
 commerceRouter.post('/shop/bank-account/request-otp', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), requireApprovedShop, registerRateLimiter, commerceController.requestShopBankOtp);
 commerceRouter.patch('/shop/profile', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), requireApprovedShop, shopWriteRateLimiter, commerceController.updateShopProfile);
+commerceRouter.post('/shop/mall-application', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), requireApprovedShop, shopWriteRateLimiter, commerceController.submitShopMallApplication);
 commerceRouter.post('/shop/suggest-description', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), requireApprovedShop, shopWriteRateLimiter, commerceController.suggestProductDescription);
 commerceRouter.get('/shop/vouchers', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), requireApprovedShop, commerceController.listShopVouchers);
 commerceRouter.post('/shop/vouchers', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), requireApprovedShop, shopWriteRateLimiter, commerceController.createShopVoucher);

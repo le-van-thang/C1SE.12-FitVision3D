@@ -106,7 +106,40 @@ export interface ShopReputationSummary {
   ratingCount: number;
   responseRate: number;
   activeProductsCount: number;
+  completedOrdersCount?: number;
+  issueRatePct?: number;
+  productQuota?: number;
+  preferredProgress?: {
+    completedOrders: { current: number; target: number; met: boolean };
+    avgRating: { current: number; target: number; met: boolean };
+    reviewsCount: { current: number; target: number; met: boolean };
+    responseRatePct: { current: number; target: number; met: boolean };
+    issueRatePct: { current: number; maxAllowed: number; met: boolean };
+    metCount: number;
+    totalCount: number;
+  };
   tier: 'MALL' | 'PREFERRED' | 'REGULAR';
+}
+
+export interface AdminMallApplicationItem {
+  id: string;
+  owner_id: string;
+  shop_name: string;
+  brand_slug?: string | null;
+  contact_email?: string | null;
+  phone_number?: string | null;
+  status: string;
+  is_mall: boolean;
+  mall_application_status: 'NONE' | 'PENDING_MALL' | 'APPROVED' | 'REJECTED';
+  mall_business_name?: string | null;
+  mall_tax_code?: string | null;
+  mall_license_url?: string | null;
+  mall_commitment_accepted?: boolean;
+  mall_applied_at?: string | null;
+  mall_reviewed_at?: string | null;
+  mall_rejection_reason?: string | null;
+  paypal_payout_email?: string | null;
+  reputation: ShopReputationSummary;
 }
 
 export interface PayPalPublicConfig {
@@ -243,6 +276,14 @@ export interface DbShopProfile {
   notify_new_order_email?: boolean;
   notify_low_stock_email?: boolean;
   size_specs?: Record<string, any[]> | null;
+  mall_application_status?: 'NONE' | 'PENDING_MALL' | 'APPROVED' | 'REJECTED';
+  mall_business_name?: string | null;
+  mall_tax_code?: string | null;
+  mall_license_url?: string | null;
+  mall_commitment_accepted?: boolean;
+  mall_applied_at?: string | null;
+  mall_reviewed_at?: string | null;
+  mall_rejection_reason?: string | null;
   created_at?: string;
 }
 
@@ -709,6 +750,29 @@ export const commerceApi = {
     return commerceRequest<DbShopProfile>('/shop/profile', {
       method: 'PATCH',
       body: JSON.stringify(payload),
+    });
+  },
+
+  submitShopMallApplication(payload: {
+    businessName: string;
+    taxCode: string;
+    licenseUrl: string;
+    commitmentAccepted: boolean;
+  }) {
+    return commerceRequest<DbShopProfile>('/shop/mall-application', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  getAdminMallApplications() {
+    return commerceRequest<AdminMallApplicationItem[]>('/admin/mall-applications');
+  },
+
+  reviewAdminMallApplication(shopId: string, action: 'APPROVE' | 'REJECT' | 'REVOKE', reason?: string) {
+    return commerceRequest<DbShopProfile>(`/admin/shops/${encodeURIComponent(shopId)}/mall-review`, {
+      method: 'POST',
+      body: JSON.stringify({ action, ...(reason ? { reason } : {}) }),
     });
   },
 
