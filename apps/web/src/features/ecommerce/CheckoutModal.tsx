@@ -358,7 +358,12 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       return;
     }
 
-    const baseSub = previewPricing?.subtotalVnd ?? 0;
+    const fallbackItemsSubtotal = items.reduce((sum, ci) => {
+      const unitPrice =
+        ci.product.sale_price && ci.product.sale_price > 0 ? ci.product.sale_price : ci.product.price;
+      return sum + unitPrice * ci.quantity;
+    }, 0);
+    const baseSub = previewPricing?.subtotalVnd ?? fallbackItemsSubtotal;
     const serverRes = await commerceApi.validateVoucher({
       code,
       subtotalVnd: baseSub,

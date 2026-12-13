@@ -441,23 +441,7 @@ export const commerceController = {
       const shopIds = Array.isArray(req.body?.shopIds) ? req.body.shopIds.map(String) : undefined;
       const result = await commerceRepository.disburseShopPayouts(shopIds, adminUserId);
       sendSuccess(res, result, 201);
-    } catch (err: any) {
-      if (err?.statusCode === 409 && err?.pricing) {
-        res.status(409).json({
-          success: false,
-          data: {
-            reason: err.reason || 'COMBO_OR_PRICE_CHANGED',
-            pricing: err.pricing,
-          },
-          error: {
-            code: err.code || ErrorCode.VALIDATION_FAILED,
-            message: err.message,
-            details: err.details,
-          },
-          timestamp: new Date().toISOString(),
-        });
-        return;
-      }
+    } catch (err) {
       next(err);
     }
   },
@@ -1061,23 +1045,7 @@ export const commerceController = {
         comment: cleanComment,
       });
       sendSuccess(res, result, 201);
-    } catch (err: any) {
-      if (err?.statusCode === 409 && err?.pricing) {
-        res.status(409).json({
-          success: false,
-          data: {
-            reason: err.reason || 'COMBO_OR_PRICE_CHANGED',
-            pricing: err.pricing,
-          },
-          error: {
-            code: err.code || ErrorCode.VALIDATION_FAILED,
-            message: err.message,
-            details: err.details,
-          },
-          timestamp: new Date().toISOString(),
-        });
-        return;
-      }
+    } catch (err) {
       next(err);
     }
   },

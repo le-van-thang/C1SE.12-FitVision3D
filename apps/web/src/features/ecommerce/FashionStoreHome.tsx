@@ -807,27 +807,32 @@ export const FashionStoreHome: React.FC = () => {
       });
     }
 
-    const addedOrUpdatedIds: string[] = [];
+    const preparedEntries = resolvedEntries.map((entry, idx) => {
+      const existing = cartItems.find(
+        (ci) => ci.product.id === entry.product.id && ci.variant.id === entry.variant.id
+      );
+      const targetId =
+        existing?.id || `cart-${Date.now()}-${idx}-${entry.product.id}-${Math.random().toString(36).slice(2, 6)}`;
+      return { ...entry, targetId };
+    });
+
+    const addedOrUpdatedIds = preparedEntries.map((e) => e.targetId);
 
     setCartItems((prev) => {
       const next = [...prev];
-      resolvedEntries.forEach(({ product, variant, requiredQty, fitScore, isAiRecommended }) => {
+      preparedEntries.forEach(({ product, variant, requiredQty, fitScore, isAiRecommended, targetId }) => {
         const existingIdx = next.findIndex(
           (ci) => ci.product.id === product.id && ci.variant.id === variant.id
         );
         if (existingIdx >= 0) {
           const maxStock = Number(variant.stock ?? 99);
-          const updated = {
+          next[existingIdx] = {
             ...next[existingIdx],
             quantity: Math.min(maxStock, next[existingIdx].quantity + requiredQty),
           };
-          addedOrUpdatedIds.push(updated.id);
-          next[existingIdx] = updated;
         } else {
-          const newId = `cart-${Date.now()}-${product.id}-${Math.random().toString(36).slice(2, 6)}`;
-          addedOrUpdatedIds.push(newId);
           next.unshift({
-            id: newId,
+            id: targetId,
             product,
             variant,
             quantity: requiredQty,

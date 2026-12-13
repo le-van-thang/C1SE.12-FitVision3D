@@ -1088,6 +1088,26 @@ export const orderRepository = {
           idempotencyKey: `fv3d-refund-${orderId}`,
         });
         buyerCancelRefundId = refundRes?.refundId || null;
+        const refundStatus = String(refundRes?.status || 'COMPLETED').toUpperCase();
+        if (refundStatus === 'PENDING') {
+          const pendRows = await query<any>(
+            `UPDATE orders
+             SET payment_status = 'refund_pending',
+                 paypal_refund_id = COALESCE($2::varchar, paypal_refund_id),
+                 updated_at = NOW()
+             WHERE id = $1
+             RETURNING *`,
+            [orderId, buyerCancelRefundId]
+          );
+          return pendRows[0] ? { ...pendRows[0], refundPending: true } : null;
+        }
+        if (refundStatus !== 'COMPLETED') {
+          throw new AppError(
+            502,
+            ErrorCode.INTERNAL_SERVER_ERROR,
+            `Hoàn tiền PayPal chưa thành công (trạng thái: ${refundStatus || 'UNKNOWN'}). Vui lòng thử lại.`
+          );
+        }
       } catch (refundErr) {
         await query(
           `UPDATE orders SET payment_status = 'paid', updated_at = NOW()

@@ -363,7 +363,32 @@ export const comboRepository = {
     });
 
     if (voucherRule && !pricing.voucherUsed && !voucherWarning) {
-      voucherWarning = `Ưu đãi Combo đang có lợi hơn mã ${voucherRule.code}, hệ thống tự giữ ưu đãi tốt nhất cho bạn.`;
+      const minOrder = Number(voucherRule.minOrderAmount || 0);
+      if (voucherRule.shopId) {
+        const matchingSub = pricing.subOrders.find(
+          (s) => s.shopId && String(s.shopId) === String(voucherRule!.shopId)
+        );
+        if (!matchingSub) {
+          voucherWarning = `Mã giảm giá "${voucherRule.code}" chỉ áp dụng cho sản phẩm của gian hàng ${
+            voucherRule.shopName || 'được chỉ định'
+          }.`;
+        } else if (matchingSub.subtotalVnd < minOrder) {
+          voucherWarning = `Đơn hàng tại ${
+            voucherRule.shopName || matchingSub.storeName
+          } chưa đạt mức tối thiểu ${minOrder.toLocaleString('vi-VN')}đ để dùng mã ${
+            voucherRule.code
+          }.`;
+        } else {
+          voucherWarning = `Ưu đãi Combo đang có lợi hơn mã ${voucherRule.code}, hệ thống tự giữ ưu đãi tốt nhất cho bạn.`;
+        }
+      } else {
+        const anyMeetsMin = pricing.subOrders.some((s) => s.subtotalVnd >= minOrder);
+        if (!anyMeetsMin) {
+          voucherWarning = `Đơn hàng chưa đạt giá trị tối thiểu ${minOrder.toLocaleString('vi-VN')}đ để áp dụng mã ${voucherRule.code}.`;
+        } else {
+          voucherWarning = `Ưu đãi Combo đang có lợi hơn mã ${voucherRule.code}, hệ thống tự giữ ưu đãi tốt nhất cho bạn.`;
+        }
+      }
     }
 
     return {
