@@ -258,6 +258,27 @@ ${COMMON_SECURITY_GUARDRAILS}`;
         : 'Mình là trợ lý **FitVision Stylist** dành cho khách mua sắm nên không có quyền xem doanh thu hay dữ liệu quản trị. Mình có thể hỗ trợ bạn chọn size, phối đồ hoặc kiểm tra đơn hàng của bạn!';
     }
 
+    if (
+      ctx.catalogHighlights.length > 0 &&
+      /(shop|cửa hàng|gian hàng|uy tín|bán chạy|nổi bật|sản phẩm|quần|áo|sơ mi|polo|blazer|đầm|váy|gợi ý|tìm|mua|store|brand|best|top|shirt|pants|dress)/i.test(
+        q
+      )
+    ) {
+      const sorted = [...ctx.catalogHighlights].sort(
+        (a, b) => b.rating - a.rating || b.reviewsCount - a.reviewsCount
+      );
+      const topItems = sorted.slice(0, 3);
+      const lines = topItems
+        .map((p) => {
+          const rev = p.reviewsCount > 0 ? ` — ★${p.rating.toFixed(1)} (${p.reviewsCount})` : '';
+          return `• [${p.name}](${p.productUrl}) — [${p.brand}](${p.shopUrl}): ${p.price.toLocaleString('vi-VN')}₫${rev}`;
+        })
+        .join('\n');
+      return isEn
+        ? `Here are our top-rated items and trusted partner shops right now:\n${lines}`
+        : `Dưới đây là các sản phẩm và gian hàng đối tác nổi bật, đánh giá cao hiện tại:\n${lines}`;
+    }
+
     if (ctx.measurements && ctx.measurements.chest_cm > 0) {
       const chest = ctx.measurements.chest_cm;
       const suggested = chest < 88 ? 'S' : chest < 95 ? 'M' : chest < 102 ? 'L' : 'XL';
