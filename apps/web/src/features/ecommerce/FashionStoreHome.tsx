@@ -228,6 +228,7 @@ export const FashionStoreHome: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [filterByMyFitOnly, setFilterByMyFitOnly] = useState<boolean>(false);
   const [mallOnly, setMallOnly] = useState<boolean>(false);
+  const [preferredOnly, setPreferredOnly] = useState<boolean>(false);
 
   // Advanced Filter States
   const [isFilterOpen, setIsFilterOpen] = useState<boolean>(false);
@@ -292,6 +293,7 @@ export const FashionStoreHome: React.FC = () => {
     let count = 0;
     if (filterByMyFitOnly) count++;
     if (mallOnly) count++;
+    if (preferredOnly) count++;
     if (priceRange !== 'all') count++;
     if (fabricFilter !== 'all') count++;
     if (sizeFilter !== 'all') count++;
@@ -299,13 +301,14 @@ export const FashionStoreHome: React.FC = () => {
     if (highlightFilter !== 'all') count++;
     if (sortBy !== 'default') count++;
     return count;
-  }, [filterByMyFitOnly, mallOnly, priceRange, fabricFilter, sizeFilter, colorFilter, highlightFilter, sortBy]);
+  }, [filterByMyFitOnly, mallOnly, preferredOnly, priceRange, fabricFilter, sizeFilter, colorFilter, highlightFilter, sortBy]);
 
   const handleResetAllFilters = () => {
     setActiveCategory('all');
     setSearchQuery('');
     setFilterByMyFitOnly(false);
     setMallOnly(false);
+    setPreferredOnly(false);
     setPriceRange('all');
     setFabricFilter('all');
     setSizeFilter('all');
@@ -577,14 +580,15 @@ export const FashionStoreHome: React.FC = () => {
       // Size, Color, Mall & Highlight filter
       const matchSize = sizeFilter === 'all' || item.variants.some((v) => v.size_label === sizeFilter);
       const matchColor = colorFilter === 'all' || item.variants.some((v) => v.color_hex === colorFilter);
-      const matchMall = !mallOnly || Boolean(item.is_mall);
+      const matchMall = !mallOnly || Boolean(item.is_mall) || item.shop_tier === 'MALL';
+      const matchPreferred = !preferredOnly || item.shop_tier === 'PREFERRED';
       const matchHighlight = matchesHighlightFilter(item, highlightFilter);
 
-      return matchCat && matchSearch && matchFit && matchPrice && matchFabric && matchSize && matchColor && matchMall && matchHighlight;
+      return matchCat && matchSearch && matchFit && matchPrice && matchFabric && matchSize && matchColor && matchMall && matchPreferred && matchHighlight;
     });
 
     return sortStorefrontProducts(list, sortBy);
-  }, [productsWithFit, activeCategory, searchQuery, filterByMyFitOnly, mallOnly, priceRange, fabricFilter, sizeFilter, colorFilter, highlightFilter, sortBy, locale]);
+  }, [productsWithFit, activeCategory, searchQuery, filterByMyFitOnly, mallOnly, preferredOnly, priceRange, fabricFilter, sizeFilter, colorFilter, highlightFilter, sortBy, locale]);
 
   const highlightCounts = useMemo(() => {
     return {
@@ -2324,8 +2328,8 @@ export const FashionStoreHome: React.FC = () => {
                 </div>
               </div>
 
-              {/* FitVision Mall Official Toggle */}
-              <div className="pt-3 border-t border-slate-100">
+              {/* FitVision Mall & Preferred Shop Toggles */}
+              <div className="pt-3 border-t border-slate-100 space-y-2">
                 <label className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-rose-50/80 border border-rose-200 text-xs cursor-pointer select-none">
                   <div className="flex items-center gap-1.5">
                     <span className="px-1.5 py-0.5 rounded bg-rose-600 text-white text-[9px] font-black uppercase">
@@ -2338,8 +2342,30 @@ export const FashionStoreHome: React.FC = () => {
                   <input
                     type="checkbox"
                     checked={mallOnly}
-                    onChange={(e) => setMallOnly(e.target.checked)}
+                    onChange={(e) => {
+                      setMallOnly(e.target.checked);
+                      if (e.target.checked) setPreferredOnly(false);
+                    }}
                     className="accent-rose-600 cursor-pointer"
+                  />
+                </label>
+                <label className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-amber-50/80 border border-amber-200 text-xs cursor-pointer select-none">
+                  <div className="flex items-center gap-1.5">
+                    <span className="px-1.5 py-0.5 rounded bg-amber-500 text-white text-[9px] font-black uppercase">
+                      ★
+                    </span>
+                    <span className="font-bold text-amber-950">
+                      {locale === 'en' ? 'Preferred Shops only' : 'Chỉ xem Shop Yêu Thích'}
+                    </span>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={preferredOnly}
+                    onChange={(e) => {
+                      setPreferredOnly(e.target.checked);
+                      if (e.target.checked) setMallOnly(false);
+                    }}
+                    className="accent-amber-600 cursor-pointer"
                   />
                 </label>
               </div>
@@ -2716,11 +2742,21 @@ export const FashionStoreHome: React.FC = () => {
 
                         {/* Brand & Official Mall Tag Top Left */}
                         <div className="absolute top-2.5 left-2.5 pointer-events-none flex items-center gap-1 flex-wrap">
-                          {product.is_mall && (
-                            <span className="px-1.5 py-0.5 rounded bg-rose-600 text-white text-[9px] font-black uppercase tracking-wider shadow-2xs">
+                          {(product.is_mall || product.shop_tier === 'MALL') ? (
+                            <span
+                              title={locale === 'en' ? 'Verified FitVision Mall Official Store' : 'Gian hàng chính hãng đã xác thực FitVision Mall'}
+                              className="px-1.5 py-0.5 rounded bg-rose-600 text-white text-[9px] font-black uppercase tracking-wider shadow-2xs"
+                            >
                               MALL
                             </span>
-                          )}
+                          ) : product.shop_tier === 'PREFERRED' ? (
+                            <span
+                              title={locale === 'en' ? 'Preferred Shop (High ratings & fast response)' : 'Shop Yêu Thích (Đánh giá cao & phản hồi nhanh)'}
+                              className="px-1.5 py-0.5 rounded bg-amber-500 text-white text-[9px] font-black uppercase tracking-wider shadow-2xs"
+                            >
+                              ★ {locale === 'en' ? 'Preferred' : 'Yêu Thích'}
+                            </span>
+                          ) : null}
                           <Link
                             to={`/stores/${encodeURIComponent(product.brand_name)}`}
                             onClick={(e) => e.stopPropagation()}

@@ -22,6 +22,7 @@ import {
 } from '../voucher.helpers.js';
 import { membershipRepository } from './membership.repository.js';
 import { shopRepository } from './shop.repository.js';
+import { resolveProductQuotaForTier, type ShopTier } from '../shopTier.helpers.js';
 
 export const settingsCatalogRepository = {
   async getSettings() {
@@ -663,35 +664,55 @@ export const settingsCatalogRepository = {
   async listProducts(includeHidden = true) {
     await ensureCommerceTablesAndSeed();
     const whereClause = includeHidden ? '' : 'WHERE p.is_hidden = FALSE';
-    return query(
-      `SELECT p.id, p.brand_name, p.shop_id, COALESCE(p.is_mall, FALSE) AS is_mall, p.name, p.name_en, p.slug, p.category, p.gender_target,
-              p.price, p.sale_price,
-              COALESCE(rev.avg_rating, 0)::float AS rating,
-              COALESCE(rev.reviews_count, 0)::int AS reviews_count,
-              COALESCE(sales.sold_count, 0)::int AS sold_count,
-              p.fabric_material, p.fabric_material_en,
-              p.stretch_type, p.image_url, p.secondary_image_url, p.video_url, p.description, p.description_en,
-              p.is_bestseller, p.is_hidden, p.variants, p.created_at, p.updated_at
-       FROM products p
-       LEFT JOIN (
-         SELECT product_id,
-                ROUND(AVG(rating)::numeric, 2)::float AS avg_rating,
-                COUNT(*)::int AS reviews_count
-         FROM product_reviews
-         GROUP BY product_id
-       ) rev ON rev.product_id = p.id
-       LEFT JOIN (
-         SELECT el->'product'->>'id' AS product_id,
-                SUM(GREATEST(1, COALESCE((el->>'quantity')::int, 1))) AS sold_count
-         FROM orders o,
-              LATERAL jsonb_array_elements(o.items) AS el
-         WHERE o.status <> 'cancelled'
-           AND (o.payment_status = 'paid' OR o.status = 'completed')
-         GROUP BY el->'product'->>'id'
-       ) sales ON sales.product_id = p.id
-       ${whereClause}
-       ORDER BY p.created_at DESC, p.id ASC`
-    );
+    const [products, stores] = await Promise.all([
+      query<any>(
+        `SELECT p.id, p.brand_name, p.shop_id, COALESCE(p.is_mall, FALSE) AS is_mall, p.name, p.name_en, p.slug, p.category, p.gender_target,
+                p.price, p.sale_price,
+                COALESCE(rev.avg_rating, 0)::float AS rating,
+                COALESCE(rev.reviews_count, 0)::int AS reviews_count,
+                COALESCE(sales.sold_count, 0)::int AS sold_count,
+                p.fabric_material, p.fabric_material_en,
+                p.stretch_type, p.image_url, p.secondary_image_url, p.video_url, p.description, p.description_en,
+                p.is_bestseller, p.is_hidden, p.variants, p.created_at, p.updated_at
+         FROM products p
+         LEFT JOIN (
+           SELECT product_id,
+                  ROUND(AVG(rating)::numeric, 2)::float AS avg_rating,
+                  COUNT(*)::int AS reviews_count
+           FROM product_reviews
+           GROUP BY product_id
+         ) rev ON rev.product_id = p.id
+         LEFT JOIN (
+           SELECT el->'product'->>'id' AS product_id,
+                  SUM(GREATEST(1, COALESCE((el->>'quantity')::int, 1))) AS sold_count
+           FROM orders o,
+                LATERAL jsonb_array_elements(o.items) AS el
+           WHERE o.status <> 'cancelled'
+             AND (o.payment_status = 'paid' OR o.status = 'completed')
+           GROUP BY el->'product'->>'id'
+         ) sales ON sales.product_id = p.id
+         ${whereClause}
+         ORDER BY p.created_at DESC, p.id ASC`
+      ),
+      shopRepository.listPublicStores().catch(() => [] as any[]),
+    ]);
+
+    const tierByShopId = new Map<string, ShopTier>();
+    const tierByBrand = new Map<string, ShopTier>();
+    for (const s of stores) {
+      const tier: ShopTier = s?.reputation?.tier || (s?.is_mall ? 'MALL' : 'REGULAR');
+      if (s?.id) tierByShopId.set(String(s.id), tier);
+      if (s?.shop_name) tierByBrand.set(String(s.shop_name).trim().toLowerCase(), tier);
+    }
+
+    return products.map((p: any) => {
+      const resolvedTier: ShopTier = p.is_mall
+        ? 'MALL'
+        : (p.shop_id && tierByShopId.get(String(p.shop_id))) ||
+          tierByBrand.get(String(p.brand_name || '').trim().toLowerCase()) ||
+          'REGULAR';
+      return { ...p, shop_tier: resolvedTier };
+    });
   },
 
   async moderateProduct(
@@ -749,9 +770,11 @@ export const settingsCatalogRepository = {
       [shop.id]
     );
     const platformSettings = await settingsCatalogRepository.getSettings();
-    const maxQuota = Math.max(1, Number(platformSettings?.shop_max_products_quota ?? SHOP_MAX_PRODUCTS_QUOTA));
+    const baseQuota = Math.max(1, Number(platformSettings?.shop_max_products_quota ?? SHOP_MAX_PRODUCTS_QUOTA));
+    const shopReputation = await shopRepository.computeShopReputation(shop.id, shop.shop_name, Boolean(shop.is_mall));
+    const maxQuota = resolveProductQuotaForTier(baseQuota, shopReputation.tier);
     if (parseInt(quotaRows[0]?.cnt || '0', 10) >= maxQuota) {
-      throw new Error(`Hạn mức tối đa mỗi Shop là ${maxQuota} sản phẩm để đảm bảo chất lượng sàn.`);
+      throw new Error(`Hạn mức tối đa cho hạng ${shopReputation.tier} là ${maxQuota} sản phẩm để đảm bảo chất lượng sàn.`);
     }
 
     const category = ['shirt', 'polo', 'pants', 'dress', 'blazer'].includes(payload.category)

@@ -1072,4 +1072,48 @@ export const commerceController = {
       next(err);
     }
   },
+
+  async submitShopMallApplication(req: Request, res: Response, next: NextFunction) {
+    try {
+      if (!req.user) {
+        throw new AppError(401, ErrorCode.AUTH_UNAUTHORIZED, 'Vui lòng đăng nhập tài khoản Chủ Shop.');
+      }
+      const updated = await commerceRepository.submitMallApplication(req.user.sub, req.body || {});
+      sendSuccess(res, updated, 201);
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  async listAdminMallApplications(_req: Request, res: Response, next: NextFunction) {
+    try {
+      const items = await commerceRepository.listAdminMallApplications();
+      sendSuccess(res, items);
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  async reviewAdminMallApplication(req: Request, res: Response, next: NextFunction) {
+    try {
+      if (!req.user) {
+        throw new AppError(401, ErrorCode.AUTH_UNAUTHORIZED, 'Vui lòng đăng nhập tài khoản Quản trị viên.');
+      }
+      const shopId = Array.isArray(req.params.shopId) ? req.params.shopId[0] : req.params.shopId;
+      const actionRaw = String(req.body?.action || '').trim().toUpperCase();
+      if (!['APPROVE', 'REJECT', 'REVOKE'].includes(actionRaw)) {
+        throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Hành động xét duyệt Mall phải là APPROVE, REJECT hoặc REVOKE.');
+      }
+      const reason = req.body?.reason ? String(req.body.reason) : undefined;
+      const updated = await commerceRepository.adminReviewMallApplication(
+        shopId,
+        req.user.sub,
+        actionRaw as 'APPROVE' | 'REJECT' | 'REVOKE',
+        reason
+      );
+      sendSuccess(res, updated);
+    } catch (err) {
+      next(err);
+    }
+  },
 };

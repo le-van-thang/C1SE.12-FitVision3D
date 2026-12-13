@@ -170,8 +170,19 @@ function buildFormulaFallbackMeasurement(
   params: { height_cm?: number; weight_kg?: number; gender: "male" | "female" | "neutral" },
   reason: string
 ): AiMeasurementResponse {
-  const resolvedHeight = params.height_cm ?? 172.0;
-  const resolvedWeight = params.weight_kg ?? 70.0;
+  const hasHeight =
+    params.height_cm !== undefined && Number.isFinite(params.height_cm) && params.height_cm > 0;
+  const hasWeight =
+    params.weight_kg !== undefined && Number.isFinite(params.weight_kg) && params.weight_kg > 0;
+
+  if (!hasHeight || !hasWeight) {
+    throw new Error(
+      `${reason} Thuật toán ISO 8559-1 cần đủ Chiều cao (cm) và Cân nặng (kg) thực tế để tính số đo — vui lòng nhập bổ sung rồi thử lại.`
+    );
+  }
+
+  const resolvedHeight = Number(params.height_cm);
+  const resolvedWeight = Number(params.weight_kg);
   const est = anthropometryCalculator.estimateFromBiometrics({
     height_cm: resolvedHeight,
     weight_kg: resolvedWeight,

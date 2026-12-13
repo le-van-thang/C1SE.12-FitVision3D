@@ -51,6 +51,7 @@ export interface FashionProduct {
   description_en?: string;
   variants: ProductVariant[];
   is_bestseller?: boolean;
+  shop_tier?: 'REGULAR' | 'PREFERRED' | 'MALL';
   created_at?: string;
 }
 
