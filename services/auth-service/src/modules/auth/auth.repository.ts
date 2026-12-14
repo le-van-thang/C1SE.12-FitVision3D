@@ -50,10 +50,18 @@ export interface RefreshTokenEntity {
   created_at: Date;
 }
 
+export interface PendingRegistrationEntity {
+  email: string;
+  full_name: string;
+  password_hash: string;
+  expires_at: Date;
+}
+
 // In-Memory Fallback Cache Store (Active if DB server is offline during dev)
 const memUsers = new Map<string, UserEntity>();
 const memShops = new Map<string, ShopEntity>();
 const memTokens = new Map<string, RefreshTokenEntity>();
+const memPendingRegistrations = new Map<string, PendingRegistrationEntity>();
 
 function saveStore() {
   try {
@@ -441,17 +449,113 @@ export const authRepository = {
     return false;
   },
 
+  async savePendingRegistration(data: {
+    email: string;
+    fullName: string;
+    passwordHash: string;
+    ttlMs?: number;
+  }): Promise<PendingRegistrationEntity> {
+    const cleanEmail = data.email.toLowerCase().trim();
+    const expiresAt = new Date(Date.now() + (data.ttlMs ?? 15 * 60 * 1000));
+    const entry: PendingRegistrationEntity = {
+      email: cleanEmail,
+      full_name: data.fullName.trim(),
+      password_hash: data.passwordHash,
+      expires_at: expiresAt,
+    };
+    memPendingRegistrations.set(cleanEmail, entry);
+
+    if (await isDbAvailable()) {
+      await query('DELETE FROM pending_registrations WHERE expires_at < NOW()').catch(() => undefined);
+      await query(
+        `INSERT INTO pending_registrations (email, full_name, password_hash, expires_at, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, NOW(), NOW())
+         ON CONFLICT (email)
+         DO UPDATE SET
+           full_name = EXCLUDED.full_name,
+           password_hash = EXCLUDED.password_hash,
+           expires_at = EXCLUDED.expires_at,
+           updated_at = NOW()`,
+        [cleanEmail, entry.full_name, entry.password_hash, expiresAt]
+      );
+    }
+    return entry;
+  },
+
+  async findPendingRegistration(email: string): Promise<PendingRegistrationEntity | null> {
+    const cleanEmail = email.toLowerCase().trim();
+    if (await isDbAvailable()) {
+      const rows = await query<PendingRegistrationEntity>(
+        `SELECT email, full_name, password_hash, expires_at
+         FROM pending_registrations
+         WHERE email = $1
+         LIMIT 1`,
+        [cleanEmail]
+      );
+      if (rows.length > 0) {
+        const row = rows[0];
+        if (Date.now() > new Date(row.expires_at).getTime()) {
+          await query('DELETE FROM pending_registrations WHERE email = $1', [cleanEmail]).catch(() => undefined);
+          memPendingRegistrations.delete(cleanEmail);
+          return null;
+        }
+        return row;
+      }
+      return null;
+    }
+
+    const mem = memPendingRegistrations.get(cleanEmail);
+    if (!mem) return null;
+    if (Date.now() > new Date(mem.expires_at).getTime()) {
+      memPendingRegistrations.delete(cleanEmail);
+      return null;
+    }
+    return mem;
+  },
+
+  async deletePendingRegistration(email: string): Promise<void> {
+    const cleanEmail = email.toLowerCase().trim();
+    memPendingRegistrations.delete(cleanEmail);
+    if (await isDbAvailable()) {
+      await query('DELETE FROM pending_registrations WHERE email = $1', [cleanEmail]).catch(() => undefined);
+    }
+  },
+
   async findOrCreateGoogleUser(data: {
     email: string;
     fullName: string;
     avatarUrl?: string;
   }): Promise<UserEntity> {
     const cleanEmail = data.email.toLowerCase().trim();
+    // Đăng nhập Google hoàn toàn độc lập với bản nháp đăng ký OTP chưa xác thực
+    await this.deletePendingRegistration(cleanEmail);
+
     const existing = await this.findUserByEmail(cleanEmail);
     if (existing) {
       if (existing.status === 'PENDING_VERIFY') {
-        const activated = await this.activateUser(cleanEmail);
-        return activated || existing;
+        // Không kế thừa tên/mật khẩu từ form đăng ký chưa xác thực OTP: dùng tên & danh tính Google thật
+        const googleHash = '$2a$12$google_oauth_no_direct_password_' + crypto.randomUUID();
+        const googleName = data.fullName?.trim() || 'Google User';
+        if (await isDbAvailable()) {
+          const rows = await query<UserEntity>(
+            `UPDATE users
+             SET status = 'ACTIVE',
+                 full_name = $2,
+                 password_hash = $3,
+                 updated_at = NOW()
+             WHERE LOWER(email) = LOWER($1)
+             RETURNING *`,
+            [cleanEmail, googleName, googleHash]
+          );
+          if (rows[0]) return rows[0];
+        } else {
+          existing.status = 'ACTIVE';
+          existing.full_name = googleName;
+          existing.password_hash = googleHash;
+          existing.updated_at = new Date();
+          saveStore();
+          return existing;
+        }
       }
       return existing;
     }

@@ -3024,7 +3024,7 @@
     "statusShipping": "Đang giao",
     "statusCompleted": "Hoàn thành",
     "statusCancelled": "Đã hủy",
-    "kpiGmv": "Tổng Doanh Thu Sàn (GMV)",
+    "kpiGmv": "Tổng Giá Trị Giao Dịch (GMV)",
     "kpiGmvSub": "{{valid}} đơn hợp lệ · {{completed}} hoàn thành",
     "kpiPendingStores": "Hồ Sơ Gian Hàng Chờ Duyệt",
     "kpiActiveStores": "{{count}} gian hàng đang hoạt động",

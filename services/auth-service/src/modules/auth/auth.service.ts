@@ -80,25 +80,12 @@ export const authService = {
       );
     }
 
-    // 4. Hash mật khẩu (Bcrypt cost >= 12)
+    // 4. Hash mật khẩu (Bcrypt cost >= 12) & sinh mã OTP 6 chữ số (CSPRNG)
     const passwordHash = await hashPassword(dto.password);
-
-    // 5. Gán cứng role = 'USER', status = 'PENDING_VERIFY' (Rule 03)
-    const user = existing
-      ? (await authRepository.updatePendingUser(existing.email, dto.fullName, passwordHash)) ||
-        existing
-      : await authRepository.createUser({
-          email: dto.email,
-          passwordHash,
-          fullName: dto.fullName,
-          role: 'USER',
-          status: 'PENDING_VERIFY',
-        });
-
-    // Sinh mã ngẫu nhiên 6 chữ số an toàn mật mã (CSPRNG) và gửi qua Gmail SMTP
     const otpCode = crypto.randomInt(100000, 1000000).toString();
-    await emailService.saveOtp(user.email, otpCode, 'VERIFY');
-    const emailSent = await emailService.sendActivationEmail(user.email, user.full_name, otpCode);
+
+    // 5. Gửi email OTP TRƯỚC KHI lưu bất kỳ dữ liệu nào — nếu SMTP lỗi thì KHÔNG tạo tài khoản rác trong auth.users
+    const emailSent = await emailService.sendActivationEmail(normalizedInputEmail, dto.fullName.trim(), otpCode);
     if (!emailSent) {
       throw new AppError(
         503,
@@ -107,11 +94,22 @@ export const authService = {
       );
     }
 
+    // 6. Lưu bản nháp đăng ký vào pending_registrations với TTL nghiêm ngặt 15 phút (CHƯA lưu vào auth.users cho đến khi xác thực OTP)
+    const REGISTRATION_TTL_MS = 15 * 60 * 1000;
+    await emailService.saveOtp(normalizedInputEmail, otpCode, 'VERIFY', REGISTRATION_TTL_MS);
+    await authRepository.savePendingRegistration({
+      email: normalizedInputEmail,
+      fullName: dto.fullName.trim(),
+      passwordHash,
+      ttlMs: REGISTRATION_TTL_MS,
+    });
+
     return {
-      userId: user.id,
-      email: user.email,
-      status: user.status,
-      message: 'Đăng ký thành công. Mã OTP 6 số đã được gửi tới hộp thư Gmail của bạn.',
+      userId: `pending-${crypto.randomUUID()}`,
+      email: normalizedInputEmail,
+      status: 'PENDING_VERIFY' as const,
+      expiresInSeconds: Math.floor(REGISTRATION_TTL_MS / 1000),
+      message: 'Mã OTP 6 số (hiệu lực 15 phút) đã được gửi tới hộp thư Gmail của bạn. Tài khoản chỉ được tạo sau khi xác thực OTP.',
       ...(!emailService.isSmtpConfigured() && process.env.NODE_ENV !== 'production' ? { devOtp: otpCode } : {}),
     };
   },
@@ -526,12 +524,56 @@ export const authService = {
    * Xác thực Email / Kích hoạt tài khoản qua OTP / Link (Mục 3.3 Contract)
    */
   async verifyEmail(dto: { email: string; otp?: string; verificationToken?: string }) {
-    const user = await authRepository.findUserByEmail(dto.email);
+    const cleanEmail = dto.email.toLowerCase().trim();
+
+    // 1. Luồng chuẩn mới: xác thực từ pending_registrations (TTL 15 phút) rồi MỚI ghi tài khoản ACTIVE vào auth.users
+    const pending = await authRepository.findPendingRegistration(cleanEmail);
+    if (pending) {
+      const validOtp = await emailService.verifyOtp(cleanEmail, dto.otp || '', 'VERIFY');
+      if (!validOtp) {
+        throw new AppError(
+          400,
+          ErrorCode.AUTH_OTP_INVALID,
+          'Mã OTP không chính xác hoặc đã hết hạn (15 phút). Vui lòng kiểm tra lại Gmail.'
+        );
+      }
+
+      const existingNow = await authRepository.findUserByEmail(cleanEmail);
+      if (existingNow && existingNow.status === 'ACTIVE') {
+        await authRepository.deletePendingRegistration(cleanEmail);
+        return {
+          status: 'ACTIVE' as const,
+          message: 'Tài khoản đã được kích hoạt từ trước. Bạn có thể đăng nhập ngay.',
+        };
+      }
+
+      if (existingNow && existingNow.status === 'PENDING_VERIFY') {
+        await authRepository.updatePendingUser(cleanEmail, pending.full_name, pending.password_hash);
+        await authRepository.activateUser(cleanEmail);
+      } else {
+        await authRepository.createUser({
+          email: cleanEmail,
+          passwordHash: pending.password_hash,
+          fullName: pending.full_name,
+          role: 'USER',
+          status: 'ACTIVE',
+        });
+      }
+      await authRepository.deletePendingRegistration(cleanEmail);
+
+      return {
+        status: 'ACTIVE' as const,
+        message: 'Kích hoạt tài khoản thành công! Bạn có thể đăng nhập ngay bây giờ.',
+      };
+    }
+
+    // 2. Tương thích ngược với tài khoản PENDING_VERIFY cũ (nếu có) trong auth.users
+    const user = await authRepository.findUserByEmail(cleanEmail);
     if (!user) {
       throw new AppError(
         400,
         ErrorCode.AUTH_OTP_INVALID,
-        'Mã OTP không chính xác hoặc đã hết hạn (15 phút). Vui lòng kiểm tra lại Gmail.'
+        'Mã OTP không chính xác hoặc đã hết hạn (15 phút). Vui lòng đăng ký lại để nhận mã mới.'
       );
     }
 
@@ -558,9 +600,7 @@ export const authService = {
       );
     }
 
-    // Kiểm tra OTP nghiêm ngặt qua emailService (không chấp nhận verificationToken giả lập)
-    const validOtp = await emailService.verifyOtp(dto.email, dto.otp || '', 'VERIFY');
-
+    const validOtp = await emailService.verifyOtp(cleanEmail, dto.otp || '', 'VERIFY');
     if (!validOtp) {
       throw new AppError(
         400,
@@ -569,8 +609,7 @@ export const authService = {
       );
     }
 
-    // Kích hoạt tài khoản
-    await authRepository.activateUser(dto.email);
+    await authRepository.activateUser(cleanEmail);
 
     return {
       status: 'ACTIVE' as const,
@@ -579,19 +618,34 @@ export const authService = {
   },
 
   /**
-   * Gửi lại mã kích hoạt (Mục 3.4 Contract — phản hồi trung tính chống Account Enumeration OWASP,
-   * chỉ thực sự gửi email khi tài khoản tồn tại và đang ở trạng thái PENDING_VERIFY)
+   * Gửi lại mã kích hoạt (Mục 3.4 Contract — hỗ trợ cả pending_registrations lẫn PENDING_VERIFY cũ)
    */
   async resendVerification(email: string) {
     const cleanEmail = email.toLowerCase().trim();
-    const user = await authRepository.findUserByEmail(cleanEmail);
-    const canSend = Boolean(user && user.status === 'PENDING_VERIFY');
+    const pending = await authRepository.findPendingRegistration(cleanEmail);
+    const user = pending ? null : await authRepository.findUserByEmail(cleanEmail);
+    const targetFullName = pending?.full_name || (user && user.status === 'PENDING_VERIFY' ? user.full_name : null);
     let otpCode: string | undefined;
 
-    if (canSend && user) {
+    if (targetFullName !== null) {
       otpCode = crypto.randomInt(100000, 1000000).toString();
-      await emailService.saveOtp(cleanEmail, otpCode, 'VERIFY');
-      emailService.sendActivationEmail(cleanEmail, user.full_name || '', otpCode).catch(console.error);
+      const emailSent = await emailService.sendActivationEmail(cleanEmail, targetFullName || '', otpCode);
+      if (!emailSent) {
+        throw new AppError(
+          503,
+          ErrorCode.INTERNAL_SERVER_ERROR,
+          'Không thể gửi lại mã OTP do máy chủ gửi thư (SMTP) đang gặp sự cố. Vui lòng thử lại sau.'
+        );
+      }
+      await emailService.saveOtp(cleanEmail, otpCode, 'VERIFY', 15 * 60 * 1000);
+      if (pending) {
+        await authRepository.savePendingRegistration({
+          email: cleanEmail,
+          fullName: pending.full_name,
+          passwordHash: pending.password_hash,
+          ttlMs: 15 * 60 * 1000,
+        });
+      }
     }
 
     return {
