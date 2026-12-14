@@ -72,3 +72,10 @@ export const membershipRateLimiter = createRateLimiter({
   maxAttempts: 15,
   keyBy: 'user-or-ip',
 });
+
+export const cartSyncRateLimiter = createRateLimiter({
+  bucket: 'commerce-cart-sync',
+  windowMs: 60_000,
+  maxAttempts: 30,
+  keyBy: 'user-or-ip',
+});

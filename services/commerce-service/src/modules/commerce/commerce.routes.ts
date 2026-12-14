@@ -5,6 +5,7 @@ import { requireAuth, requireRole } from '../../middlewares/authGuard.js';
 import { requireApprovedShop } from '../../middlewares/approvedShopGuard.js';
 import { enforceMaintenanceMode } from '../../middlewares/maintenanceGuard.js';
 import {
+  cartSyncRateLimiter,
   checkoutRateLimiter,
   membershipRateLimiter,
   registerRateLimiter,
@@ -68,7 +69,7 @@ commerceRouter.patch('/orders/:id/pay', requireAuth, requireRole('ADMIN'), comme
 
 // Real PostgreSQL Membership & Cart Endpoints (Authenticated user)
 commerceRouter.get('/cart', requireAuth, commerceController.getCart);
-commerceRouter.put('/cart', requireAuth, commerceController.syncCart);
+commerceRouter.put('/cart', requireAuth, cartSyncRateLimiter, commerceController.syncCart);
 commerceRouter.get('/membership', requireAuth, commerceController.getMembership);
 commerceRouter.post('/membership/check-in', requireAuth, membershipRateLimiter, commerceController.checkInMembership);
 commerceRouter.post('/membership/redeem', requireAuth, membershipRateLimiter, commerceController.redeemMembershipVoucher);

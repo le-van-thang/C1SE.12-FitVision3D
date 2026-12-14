@@ -46,15 +46,9 @@ export function extractGeminiResponseText(data: any): string | null {
     .join('')
     .trim();
 
-  if (visibleText) return visibleText;
-
-  // Last-resort fallback if a model omitted non-thought parts
-  const anyText = parts
-    .filter((p: any) => typeof p?.text === 'string')
-    .map((p: any) => p.text)
-    .join('')
-    .trim();
-  return anyText || null;
+  // Never fall back to internal thinking parts (`part.thought === true`);
+  // return null so callGeminiChain rotates to the next model or deterministic fallback.
+  return visibleText || null;
 }
 
 async function callGeminiWithModelAndKey(

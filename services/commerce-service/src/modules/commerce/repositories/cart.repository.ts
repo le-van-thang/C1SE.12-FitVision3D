@@ -43,6 +43,8 @@ export const cartRepository = {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
+      // Serialize concurrent cart sync calls from multiple browser tabs of the same user
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('cart:' || $1))", [userId]);
       await client.query('DELETE FROM cart_items WHERE user_id = $1', [userId]);
 
       for (const item of cleanItems) {

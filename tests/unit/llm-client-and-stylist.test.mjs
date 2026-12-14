@@ -33,15 +33,28 @@ test('Default Gemini model chain excludes deprecated 404 and 55s-timeout models'
   assert.match(envSrc, /gemini-3-flash-preview/);
 });
 
-test('llmClient safely filters out Gemini thinking parts and logs diagnostic warnings', () => {
+test('llmClient safely filters out Gemini thinking parts without leaking thought text and logs diagnostics', () => {
   const llmSrc = fs.readFileSync(
     path.join(ROOT, 'services/measurement-assistant-service/src/modules/ai/llmClient.ts'),
     'utf8'
   );
   assert.match(llmSrc, /extractGeminiResponseText/);
   assert.match(llmSrc, /!p\?\.thought/);
+  assert.equal(llmSrc.includes('const anyText'), false, 'Must never fall back to leaking thought parts');
   assert.match(llmSrc, /console\.warn\('\[LLM\] Gemini attempt failed:'/);
   assert.match(llmSrc, /result\.status === 429 \|\| result\.status === 503/);
+
+  const cartRepoSrc = fs.readFileSync(
+    path.join(ROOT, 'services/commerce-service/src/modules/commerce/repositories/cart.repository.ts'),
+    'utf8'
+  );
+  assert.match(cartRepoSrc, /pg_advisory_xact_lock/);
+
+  const commerceRoutesSrc = fs.readFileSync(
+    path.join(ROOT, 'services/commerce-service/src/modules/commerce/commerce.routes.ts'),
+    'utf8'
+  );
+  assert.match(commerceRoutesSrc, /put\('\/cart',\s*requireAuth,\s*cartSyncRateLimiter/);
 });
 
 test('ISO 8559 sizing matches Storefront garmentSizeCalculator for 162cm 59kg chest 93.8 waist 79', () => {
