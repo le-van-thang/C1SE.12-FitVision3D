@@ -305,7 +305,7 @@ export function retrieveCatalogForQuery(
       if (parsed.categoryHint === 'chinos') {
         const isChinos =
           cat.includes('chinos') ||
-          (cat.includes('pants') && /(kaki|chino)/i.test(stripDiacritics(`${p.name} ${p.description}`)));
+          (cat.includes('pants') && /(kaki|chino)/i.test(stripDiacritics(`${p.name} ${p.fabric}`)));
         if (!isChinos) return false;
       } else if (parsed.categoryHint === 'pants') {
         if (!cat.includes('pants') && !cat.includes('chinos')) return false;
