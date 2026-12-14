@@ -114,6 +114,59 @@ export const paypalService = {
     return Boolean(env.PAYPAL_CLIENT_ID && env.PAYPAL_CLIENT_SECRET);
   },
 
+  async verifyPlatformConnection(): Promise<{
+    configured: boolean;
+    connected: boolean;
+    mode: 'sandbox' | 'live';
+    clientIdMasked: string;
+    apiBase: string;
+    checkedAt: string;
+    errorMessage: string | null;
+  }> {
+    const checkedAt = new Date().toISOString();
+    const rawId = String(env.PAYPAL_CLIENT_ID || '').trim();
+    const clientIdMasked =
+      rawId.length > 12 ? `${rawId.slice(0, 6)}...${rawId.slice(-4)}` : rawId ? '***' : '';
+    const mode = env.PAYPAL_MODE === 'live' ? 'live' : 'sandbox';
+
+    if (!this.isConfigured()) {
+      return {
+        configured: false,
+        connected: false,
+        mode,
+        clientIdMasked,
+        apiBase: env.PAYPAL_API_BASE,
+        checkedAt,
+        errorMessage: 'Chưa cấu hình PAYPAL_CLIENT_ID / PAYPAL_CLIENT_SECRET trên máy chủ.',
+      };
+    }
+
+    try {
+      // Force-verify live OAuth credentials against PayPal API
+      cachedToken = null;
+      await getAccessToken();
+      return {
+        configured: true,
+        connected: true,
+        mode,
+        clientIdMasked,
+        apiBase: env.PAYPAL_API_BASE,
+        checkedAt,
+        errorMessage: null,
+      };
+    } catch (err: any) {
+      return {
+        configured: true,
+        connected: false,
+        mode,
+        clientIdMasked,
+        apiBase: env.PAYPAL_API_BASE,
+        checkedAt,
+        errorMessage: err?.message || 'Không thể xác thực OAuth với cổng PayPal.',
+      };
+    }
+  },
+
   getPublicConfig(overrides?: {
     vndRate?: number | null;
     platformFeeRate?: number | null;

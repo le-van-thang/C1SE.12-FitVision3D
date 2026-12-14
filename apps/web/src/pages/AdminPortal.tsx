@@ -354,13 +354,26 @@ export const AdminPortal: React.FC = () => {
   };
 
   // Handle PayPal Batch Payout Disbursement (with explicit confirmation before real funds transfer)
+  const ADMIN_SKIP_PAYOUT_WALLET_CONFIRM_KEY = 'fv3d_admin_skip_payout_wallet_confirm';
+  const [dontShowDisburseWalletNotice, setDontShowDisburseWalletNotice] = useState(false);
   const [confirmDisburseTarget, setConfirmDisburseTarget] = useState<{
     shopIds?: string[];
     title: string;
     totalVnd: number;
     totalUsd: number;
     recipientsSummary: string;
+    riskyRecipients: string[];
   } | null>(null);
+
+  const isPlaceholderSandboxEmail = (rawEmail?: string | null) => {
+    const email = String(rawEmail || '').trim().toLowerCase();
+    if (!email) return true;
+    const domain = email.split('@')[1] || '';
+    if (domain === 'example.com' || domain.endsWith('.example.com') || domain.endsWith('.test')) {
+      return !/^sb-[a-z0-9]{3,12}\d{6,}@(business|personal)\.example\.com$/i.test(email);
+    }
+    return false;
+  };
 
   const requestDisburseConfirm = (shopIds?: string[]) => {
     const shopsList = payoutOverview?.shops || [];
@@ -372,8 +385,22 @@ export const AdminPortal: React.FC = () => {
         (!shopIds || shopIds.length === 0 || shopIds.includes(r.shop.id))
     );
     if (targetRows.length === 0) return;
+    let skipNotice = false;
+    try {
+      skipNotice = window.localStorage.getItem(ADMIN_SKIP_PAYOUT_WALLET_CONFIRM_KEY) === 'true';
+    } catch {
+      skipNotice = false;
+    }
+    if (skipNotice) {
+      void handleDisburseShop(shopIds);
+      return;
+    }
     const totalVnd = targetRows.reduce((s, r) => s + r.readyNetVnd, 0);
     const totalUsd = Number(targetRows.reduce((s, r) => s + r.readyNetUsd, 0).toFixed(2));
+    const riskyRecipients = targetRows
+      .filter((r) => isPlaceholderSandboxEmail(r.shop.paypal_payout_email))
+      .map((r) => `${r.shop.shop_name} (${r.shop.paypal_payout_email})`);
+    setDontShowDisburseWalletNotice(false);
     setConfirmDisburseTarget({
       shopIds,
       title: targetRows.length === 1 ? targetRows[0].shop.shop_name : t('adminPortalW3.eligibleShopsCount', { count: targetRows.length }),
@@ -382,6 +409,7 @@ export const AdminPortal: React.FC = () => {
       recipientsSummary: targetRows
         .map((r) => `${r.shop.shop_name} (${r.shop.paypal_payout_email}: $${r.readyNetUsd.toFixed(2)})`)
         .join(' · '),
+      riskyRecipients,
     });
   };
 
@@ -2432,6 +2460,45 @@ export const AdminPortal: React.FC = () => {
                   <b>{t('adminPortalW3.disburseRecipientsLabel')}</b> {confirmDisburseTarget.recipientsSummary}
                 </div>
               </div>
+
+              <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-[11.5px] text-blue-900 space-y-1.5">
+                <p className="font-bold flex items-center justify-between gap-2">
+                  <span>Nhắc kiểm tra ví PayPal Quản trị viên ({(payoutOverview?.policy?.mode || 'sandbox').toUpperCase()})</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmDisburseTarget(null);
+                      setMainTab('SETTINGS');
+                    }}
+                    className="text-[10.5px] underline font-bold text-[#003087] hover:text-slate-950 cursor-pointer shrink-0"
+                  >
+                    Mở Cài đặt ví
+                  </button>
+                </p>
+                <p className="leading-snug text-blue-800">
+                  Vui lòng kiểm tra lại số dư USD trên ví PayPal giải ngân của sàn và đảm bảo email ví PayPal của gian hàng là tài khoản thật đang hoạt động để tránh bị kẹt trạng thái <b>PROCESSING / UNCLAIMED</b>.
+                </p>
+              </div>
+
+              {confirmDisburseTarget.riskyRecipients.length > 0 && (
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-[11.5px] text-amber-900 space-y-1">
+                  <p className="font-bold">Cảnh báo ví gian hàng dạng mẫu (dễ bị kẹt giao dịch):</p>
+                  <p className="font-mono text-[11px] break-words">
+                    {confirmDisburseTarget.riskyRecipients.join(', ')}
+                  </p>
+                </div>
+              )}
+
+              <label className="flex items-center gap-2 text-xs text-slate-600 cursor-pointer select-none pt-0.5">
+                <input
+                  type="checkbox"
+                  checked={dontShowDisburseWalletNotice}
+                  onChange={(e) => setDontShowDisburseWalletNotice(e.target.checked)}
+                  className="w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+                />
+                <span>Không hiển thị lại thông báo nhắc kiểm tra ví này cho các lần giải ngân sau</span>
+              </label>
+
               <div className="flex justify-end gap-2 pt-1">
                 <button
                   type="button"
@@ -2442,7 +2509,16 @@ export const AdminPortal: React.FC = () => {
                 </button>
                 <button
                   type="button"
-                  onClick={() => void handleDisburseShop(confirmDisburseTarget.shopIds)}
+                  onClick={() => {
+                    if (dontShowDisburseWalletNotice) {
+                      try {
+                        window.localStorage.setItem(ADMIN_SKIP_PAYOUT_WALLET_CONFIRM_KEY, 'true');
+                      } catch {
+                        // ignore storage errors
+                      }
+                    }
+                    void handleDisburseShop(confirmDisburseTarget.shopIds);
+                  }}
                   className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
                 >
                   {t('adminPortalW3.confirmTransferBtn')}

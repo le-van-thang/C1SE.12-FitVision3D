@@ -79,6 +79,7 @@ commerceRouter.put('/admin/settings', requireAuth, requireRole('ADMIN'), commerc
 commerceRouter.get('/admin/system-settings', requireAuth, requireRole('ADMIN'), commerceController.getSystemSettings);
 commerceRouter.put('/admin/system-settings', requireAuth, requireRole('ADMIN'), commerceController.saveSystemSettings);
 commerceRouter.get('/admin/exchange-rate/live', requireAuth, requireRole('ADMIN'), commerceController.getLiveExchangeRate);
+commerceRouter.get('/admin/paypal/verify-wallets', requireAuth, requireRole('ADMIN'), commerceController.verifyAdminPayPalWallets);
 commerceRouter.post('/admin/vouchers', requireAuth, requireRole('ADMIN'), commerceController.createVoucher);
 commerceRouter.patch('/admin/vouchers/:code', requireAuth, requireRole('ADMIN'), commerceController.updateVoucher);
 commerceRouter.post('/admin/vouchers/:code/approve', requireAuth, requireRole('ADMIN'), commerceController.approveVoucher);
@@ -95,6 +96,7 @@ commerceRouter.post('/admin/shops/:shopId/mall-review', requireAuth, requireRole
 commerceRouter.get('/shop/dashboard', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), commerceController.getShopDashboard);
 commerceRouter.get('/shop/payouts', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), requireApprovedShop, commerceController.getShopPayouts);
 commerceRouter.put('/shop/paypal-account', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), requireApprovedShop, commerceController.updateShopPayPalAccount);
+commerceRouter.post('/shop/paypal-account/verify', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), requireApprovedShop, commerceController.verifyShopPayPalWallet);
 commerceRouter.post('/shop/bank-account/request-otp', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), requireApprovedShop, registerRateLimiter, commerceController.requestShopBankOtp);
 commerceRouter.patch('/shop/profile', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), requireApprovedShop, shopWriteRateLimiter, commerceController.updateShopProfile);
 commerceRouter.post('/shop/mall-application', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), requireApprovedShop, shopWriteRateLimiter, commerceController.submitShopMallApplication);

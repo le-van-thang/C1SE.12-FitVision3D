@@ -314,3 +314,93 @@ export async function fetchLiveUsdVndRate(
     clearTimeout(timer);
   }
 }
+
+export type PayPalWalletStatus = 'VALID' | 'MISSING' | 'INVALID_FORMAT' | 'PLACEHOLDER_UNVERIFIED';
+
+export interface PayPalWalletCheckResult {
+  email: string;
+  status: PayPalWalletStatus;
+  severity: 'ok' | 'warning' | 'error';
+  canDisburseSafely: boolean;
+  reasonVi: string;
+  reasonEn: string;
+}
+
+const PLACEHOLDER_EMAIL_DOMAINS = new Set(['example.com', 'example.org', 'example.net', 'test.com', 'invalid']);
+// PayPal Developer Sandbox auto-generated accounts follow sb-<letters><6+ digits>@business|personal.example.com
+const REAL_PAYPAL_SANDBOX_EMAIL_RE = /^sb-[a-z0-9]{3,12}\d{6,}@(business|personal)\.example\.com$/i;
+
+export function inspectPayPalWalletEmail(
+  rawEmail: string | null | undefined,
+  mode: 'sandbox' | 'live' = 'sandbox'
+): PayPalWalletCheckResult {
+  const email = String(rawEmail || '').trim().toLowerCase();
+  if (!email) {
+    return {
+      email: '',
+      status: 'MISSING',
+      severity: 'error',
+      canDisburseSafely: false,
+      reasonVi: 'Chưa gắn tài khoản ví PayPal nhận tiền — không thể giải ngân.',
+      reasonEn: 'No PayPal payout email linked — disbursement will fail.',
+    };
+  }
+
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+    return {
+      email,
+      status: 'INVALID_FORMAT',
+      severity: 'error',
+      canDisburseSafely: false,
+      reasonVi: 'Định dạng Email ví PayPal không hợp lệ.',
+      reasonEn: 'Invalid PayPal email format.',
+    };
+  }
+
+  const domain = email.split('@')[1] || '';
+  const isExampleSubdomain =
+    PLACEHOLDER_EMAIL_DOMAINS.has(domain) ||
+    domain.endsWith('.example.com') ||
+    domain.endsWith('.example.org') ||
+    domain.endsWith('.test');
+
+  if (isExampleSubdomain) {
+    if (mode === 'live') {
+      return {
+        email,
+        status: 'PLACEHOLDER_UNVERIFIED',
+        severity: 'error',
+        canDisburseSafely: false,
+        reasonVi: 'Email ví dạng Sandbox/mẫu không thể nhận tiền ở môi trường LIVE.',
+        reasonEn: 'Sandbox/placeholder email cannot receive payouts in LIVE mode.',
+      };
+    }
+    if (!REAL_PAYPAL_SANDBOX_EMAIL_RE.test(email)) {
+      return {
+        email,
+        status: 'PLACEHOLDER_UNVERIFIED',
+        severity: 'warning',
+        canDisburseSafely: false,
+        reasonVi:
+          'Email ví dạng mẫu giả lập (không có mã ID tài khoản PayPal Sandbox thật như sb-xxxxx12345678@business.example.com) — giải ngân sẽ bị kẹt trạng thái PROCESSING / UNCLAIMED.',
+        reasonEn:
+          'Placeholder sandbox email (missing real PayPal Sandbox account ID like sb-xxxxx12345678@business.example.com) — payout will get stuck in PROCESSING / UNCLAIMED.',
+      };
+    }
+  }
+
+  return {
+    email,
+    status: 'VALID',
+    severity: 'ok',
+    canDisburseSafely: true,
+    reasonVi:
+      mode === 'sandbox' && isExampleSubdomain
+        ? 'Đúng định dạng tài khoản PayPal Sandbox — sẵn sàng nhận giải ngân.'
+        : 'Định dạng ví PayPal hợp lệ — sẵn sàng nhận giải ngân.',
+    reasonEn:
+      mode === 'sandbox' && isExampleSubdomain
+        ? 'Valid PayPal Sandbox account format — ready for payout.'
+        : 'Valid PayPal wallet email format — ready for payout.',
+  };
+}

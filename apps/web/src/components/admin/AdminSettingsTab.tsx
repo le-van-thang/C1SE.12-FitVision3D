@@ -15,7 +15,11 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { useI18n } from '@/i18n';
-import { commerceApi, type PayPalPublicConfig } from '@/services/commerceApi';
+import {
+  commerceApi,
+  type AdminPayPalWalletsVerifyResponse,
+  type PayPalPublicConfig,
+} from '@/services/commerceApi';
 import { authApi } from '@/services/authApi';
 import type { PlatformConfig } from '@/services/platformConfig';
 
@@ -76,6 +80,72 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
   const [loggingOutAll, setLoggingOutAll] = useState(false);
   const [syncingFxRate, setSyncingFxRate] = useState(false);
   const [fxSyncNote, setFxSyncNote] = useState<string | null>(null);
+  const [verifyingWallets, setVerifyingWallets] = useState(false);
+  const [walletAudit, setWalletAudit] = useState<AdminPayPalWalletsVerifyResponse | null>(null);
+  const [disbursePopupMuted, setDisbursePopupMuted] = useState<boolean>(() => {
+    try {
+      return typeof window !== 'undefined' && window.localStorage.getItem('fv3d_admin_skip_payout_wallet_confirm') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  const handleVerifyPayPalWallets = async () => {
+    setVerifyingWallets(true);
+    try {
+      const res = await commerceApi.verifyAdminPayPalWallets();
+      if (!res.success || !res.data) {
+        onToast(
+          'error',
+          res.error?.message ||
+            (locale === 'vi'
+              ? 'Không thể kiểm tra kết nối và danh sách ví PayPal.'
+              : 'Failed to verify PayPal connection and shop wallets.')
+        );
+        return;
+      }
+      setWalletAudit(res.data);
+      const issues = res.data.summary.warningCount + res.data.summary.missingOrInvalidCount;
+      if (!res.data.platform.connected) {
+        onToast(
+          'error',
+          res.data.platform.errorMessage ||
+            (locale === 'vi' ? 'Ví PayPal của sàn chưa kết nối được OAuth.' : 'Platform PayPal OAuth failed.')
+        );
+      } else if (issues > 0) {
+        onToast(
+          'error',
+          locale === 'vi'
+            ? `Ví sàn OK, nhưng phát hiện ${issues} gian hàng có ví PayPal thiếu/mẫu dễ bị kẹt giải ngân.`
+            : `Platform wallet OK, but ${issues} shop(s) have missing/placeholder PayPal wallets.`
+        );
+      } else {
+        onToast(
+          'success',
+          locale === 'vi'
+            ? `Kiểm tra hoàn tất: Ví sàn PayPal kết nối tốt và ${res.data.summary.validCount}/${res.data.summary.totalShops} ví gian hàng hợp lệ.`
+            : `Verified: Platform PayPal connected and ${res.data.summary.validCount}/${res.data.summary.totalShops} shop wallets valid.`
+        );
+      }
+    } finally {
+      setVerifyingWallets(false);
+    }
+  };
+
+  const handleResetDisburseWalletPopup = () => {
+    try {
+      window.localStorage.removeItem('fv3d_admin_skip_payout_wallet_confirm');
+    } catch {
+      // ignore storage errors
+    }
+    setDisbursePopupMuted(false);
+    onToast(
+      'success',
+      locale === 'vi'
+        ? 'Đã bật lại thông báo nhắc kiểm tra ví PayPal trước khi giải ngân.'
+        : 'Re-enabled the PayPal wallet check confirmation popup before disbursement.'
+    );
+  };
 
   const handleSyncLiveExchangeRate = async () => {
     setSyncingFxRate(true);
@@ -407,10 +477,127 @@ export const AdminSettingsTab: React.FC<AdminSettingsTabProps> = ({
                     : t('adminSettings.paypalNotConfigured')}
                 </span>
               </div>
-              <span className="text-[10.5px] font-mono text-slate-500">
-                PayPal Orders v2 + Payouts Escrow
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-[10.5px] font-mono text-slate-500 hidden sm:inline">
+                  PayPal Orders v2 + Payouts Escrow
+                </span>
+                <button
+                  type="button"
+                  disabled={verifyingWallets}
+                  onClick={() => void handleVerifyPayPalWallets()}
+                  className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#003087] hover:text-white bg-blue-50 hover:bg-[#003087] border border-blue-200 px-2.5 py-1 rounded-lg cursor-pointer disabled:opacity-50 transition"
+                >
+                  {verifyingWallets ? <Loader2 size={12} className="animate-spin" /> : <ShieldCheck size={12} />}
+                  <span>{locale === 'vi' ? 'Kiểm tra tài khoản ví PayPal' : 'Verify PayPal Wallets'}</span>
+                </button>
+              </div>
             </div>
+
+            {walletAudit && (
+              <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/80 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-bold">
+                    {walletAudit.platform.connected ? (
+                      <CheckCircle2 size={15} className="text-emerald-600 shrink-0" />
+                    ) : (
+                      <AlertTriangle size={15} className="text-rose-600 shrink-0" />
+                    )}
+                    <span className={walletAudit.platform.connected ? 'text-emerald-800' : 'text-rose-700'}>
+                      {walletAudit.platform.connected
+                        ? locale === 'vi'
+                          ? `Ví sàn PayPal (${walletAudit.platform.mode.toUpperCase()}) xác thực OAuth thành công`
+                          : `Platform PayPal (${walletAudit.platform.mode.toUpperCase()}) OAuth verified`
+                        : walletAudit.platform.errorMessage ||
+                          (locale === 'vi' ? 'Lỗi kết nối ví PayPal sàn' : 'Platform PayPal connection failed')}
+                    </span>
+                  </div>
+                  <span className="text-[10px] font-mono text-slate-500">
+                    Client ID: {walletAudit.platform.clientIdMasked || 'N/A'}
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap gap-2 text-[10.5px] font-bold">
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                    {locale === 'vi' ? 'Hợp lệ' : 'Valid'}: {walletAudit.summary.validCount}/{walletAudit.summary.totalShops}
+                  </span>
+                  {walletAudit.summary.warningCount > 0 && (
+                    <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                      {locale === 'vi' ? 'Cảnh báo ví mẫu / dễ kẹt' : 'Placeholder warning'}: {walletAudit.summary.warningCount}
+                    </span>
+                  )}
+                  {walletAudit.summary.missingOrInvalidCount > 0 && (
+                    <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800">
+                      {locale === 'vi' ? 'Thiếu / sai ví' : 'Missing / invalid'}: {walletAudit.summary.missingOrInvalidCount}
+                    </span>
+                  )}
+                </div>
+
+                {walletAudit.shops.length > 0 && (
+                  <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                    {walletAudit.shops.map((sw) => {
+                      const badgeStyle =
+                        sw.check.severity === 'ok'
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : sw.check.severity === 'warning'
+                            ? 'bg-amber-50 text-amber-800 border-amber-200'
+                            : 'bg-rose-50 text-rose-700 border-rose-200';
+                      const badgeText =
+                        sw.check.severity === 'ok'
+                          ? locale === 'vi'
+                            ? 'Hợp lệ'
+                            : 'Valid'
+                          : sw.check.severity === 'warning'
+                            ? locale === 'vi'
+                              ? 'Ví mẫu (dễ kẹt)'
+                              : 'Placeholder'
+                            : locale === 'vi'
+                              ? 'Thiếu / Lỗi'
+                              : 'Missing / Invalid';
+                      return (
+                        <div
+                          key={sw.shopId}
+                          className="p-2.5 rounded-lg bg-white border border-slate-200 flex flex-col gap-1"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <span className="text-xs font-bold text-slate-900">{sw.shopName}</span>
+                              <span className="ml-2 text-[11px] font-mono text-slate-600 break-all">
+                                {sw.paypalPayoutEmail || (locale === 'vi' ? '(Chưa gắn ví PayPal)' : '(No PayPal email)')}
+                              </span>
+                            </div>
+                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${badgeStyle}`}>
+                              {badgeText}
+                            </span>
+                          </div>
+                          {sw.check.severity !== 'ok' && (
+                            <p className="text-[11px] text-amber-800 leading-snug">
+                              {locale === 'vi' ? sw.check.reasonVi : sw.check.reasonEn}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {disbursePopupMuted && (
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900">
+                <span>
+                  {locale === 'vi'
+                    ? 'Popup nhắc kiểm tra ví PayPal trước khi giải ngân hiện đang được tắt.'
+                    : 'Pre-disbursement PayPal wallet check popup is currently muted.'}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleResetDisburseWalletPopup}
+                  className="font-bold text-amber-900 underline hover:text-slate-950 cursor-pointer"
+                >
+                  {locale === 'vi' ? 'Bật lại thông báo' : 'Re-enable popup'}
+                </button>
+              </div>
+            )}
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>

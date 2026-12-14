@@ -41,6 +41,7 @@ import {
   Pencil,
   Link2,
   Check,
+  Loader2,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useI18n } from '@/i18n';
@@ -285,6 +286,14 @@ export const ShopPortal: React.FC = () => {
   const [isSendingPaypalOtp, setIsSendingPaypalOtp] = useState(false);
   const [paypalOtpHint, setPaypalOtpHint] = useState<string | null>(null);
   const [isSavingPaypalEmail, setIsSavingPaypalEmail] = useState(false);
+  const [isVerifyingPaypalWallet, setIsVerifyingPaypalWallet] = useState(false);
+  const [paypalWalletCheck, setPaypalWalletCheck] = useState<{
+    email: string;
+    mode: 'sandbox' | 'live';
+    severity: 'ok' | 'warning' | 'error';
+    reasonVi: string;
+    reasonEn: string;
+  } | null>(null);
   const isGoogleShopOwner = (dashboardAuthProvider ?? authProvider) === 'google';
 
   // Resubmission state when shop status is PENDING or REJECTED
@@ -708,6 +717,35 @@ export const ShopPortal: React.FC = () => {
         title: t('shopPayPalW2.otpFailedTitle'),
         message: res.error?.message || t('shopPayPalW2.tryAgainLater'),
       });
+    }
+  };
+
+  const handleVerifyShopPayPalWallet = async () => {
+    setIsVerifyingPaypalWallet(true);
+    try {
+      const res = await commerceApi.verifyShopPayPalWallet(profilePaypalEmail.trim());
+      if (!res.success || !res.data) {
+        showGlobalToast({
+          type: 'error',
+          title: 'Kiểm tra ví PayPal',
+          message: res.error?.message || 'Không thể kiểm tra tài khoản ví PayPal lúc này.',
+        });
+        return;
+      }
+      setPaypalWalletCheck({
+        email: res.data.email,
+        mode: res.data.mode,
+        severity: res.data.check.severity,
+        reasonVi: res.data.check.reasonVi,
+        reasonEn: res.data.check.reasonEn,
+      });
+      showGlobalToast({
+        type: res.data.check.severity === 'ok' ? 'success' : res.data.check.severity === 'warning' ? 'warning' : 'error',
+        title: res.data.check.severity === 'ok' ? 'Ví PayPal hợp lệ' : 'Cảnh báo ví PayPal',
+        message: locale === 'en' ? res.data.check.reasonEn : res.data.check.reasonVi,
+      });
+    } finally {
+      setIsVerifyingPaypalWallet(false);
     }
   };
 
@@ -3474,16 +3512,44 @@ export const ShopPortal: React.FC = () => {
                           {t('shopPayPalW2.bindingDesc')}
                         </p>
                       </div>
-                      <span
-                        className={`px-2.5 py-1 rounded-full text-[10px] font-bold border ${
-                          shop?.paypal_payout_email
-                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                            : 'bg-amber-50 text-amber-800 border-amber-200'
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={isVerifyingPaypalWallet}
+                          onClick={() => void handleVerifyShopPayPalWallet()}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-bold bg-blue-50 hover:bg-blue-100 text-[#003087] border border-blue-200 cursor-pointer disabled:opacity-50 transition"
+                        >
+                          {isVerifyingPaypalWallet ? <Loader2 size={11} className="animate-spin" /> : <CheckCircle2 size={11} />}
+                          <span>{locale === 'en' ? 'Verify PayPal Wallet' : 'Kiểm tra ví PayPal'}</span>
+                        </button>
+                        <span
+                          className={`px-2.5 py-1 rounded-full text-[10px] font-bold border ${
+                            shop?.paypal_payout_email
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : 'bg-amber-50 text-amber-800 border-amber-200'
+                          }`}
+                        >
+                          {shop?.paypal_payout_email ? t('shopPayPalW2.linkedCheckBadge') : t('shopPayPalW2.unlinkedPendingBadge')}
+                        </span>
+                      </div>
+                    </div>
+
+                    {paypalWalletCheck && (
+                      <div
+                        className={`p-3 rounded-xl border text-xs font-medium ${
+                          paypalWalletCheck.severity === 'ok'
+                            ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                            : paypalWalletCheck.severity === 'warning'
+                              ? 'bg-amber-50 border-amber-200 text-amber-900'
+                              : 'bg-rose-50 border-rose-200 text-rose-800'
                         }`}
                       >
-                        {shop?.paypal_payout_email ? t('shopPayPalW2.linkedCheckBadge') : t('shopPayPalW2.unlinkedPendingBadge')}
-                      </span>
-                    </div>
+                        <span className="font-bold mr-1.5">
+                          [{paypalWalletCheck.mode.toUpperCase()}] {paypalWalletCheck.email || '(Trống)'}:
+                        </span>
+                        {locale === 'en' ? paypalWalletCheck.reasonEn : paypalWalletCheck.reasonVi}
+                      </div>
+                    )}
 
                     <div className="grid grid-cols-1 xl:grid-cols-12 gap-2.5">
                       <input

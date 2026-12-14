@@ -1,7 +1,11 @@
 import type { Request, Response, NextFunction } from 'express';
 import { commerceRepository } from './commerce.repository.js';
 import { paypalService } from './paypal.service.js';
-import { DEFAULT_PAYPAL_VND_RATE, fetchLiveUsdVndRate } from './payout.helpers.js';
+import {
+  DEFAULT_PAYPAL_VND_RATE,
+  fetchLiveUsdVndRate,
+  inspectPayPalWalletEmail,
+} from './payout.helpers.js';
 import {
   notifyOrderPaid,
   notifyOrderRefunded,
@@ -504,6 +508,70 @@ export const commerceController = {
       const fallbackRate = Number((settings as any)?.paypal_vnd_rate ?? DEFAULT_PAYPAL_VND_RATE);
       const result = await fetchLiveUsdVndRate(fallbackRate);
       sendSuccess(res, result);
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  async verifyAdminPayPalWallets(_req: Request, res: Response, next: NextFunction) {
+    try {
+      const [platform, payoutOverview] = await Promise.all([
+        paypalService.verifyPlatformConnection(),
+        commerceRepository.getAdminPayoutOverview(),
+      ]);
+
+      const shops = (payoutOverview.shops || []).map((entry: any) => {
+        const shop = entry.shop || {};
+        const check = inspectPayPalWalletEmail(shop.paypal_payout_email, platform.mode);
+        return {
+          shopId: String(shop.id || ''),
+          shopName: String(shop.shop_name || 'Gian hàng'),
+          shopStatus: String(shop.status || 'UNKNOWN'),
+          paypalPayoutEmail: shop.paypal_payout_email ? String(shop.paypal_payout_email) : null,
+          readyNetVnd: Number(entry.readyNetVnd || 0),
+          check,
+        };
+      });
+
+      const validCount = shops.filter((s: any) => s.check.severity === 'ok').length;
+      const warningCount = shops.filter((s: any) => s.check.severity === 'warning').length;
+      const missingOrInvalidCount = shops.filter((s: any) => s.check.severity === 'error').length;
+
+      sendSuccess(res, {
+        platform,
+        summary: {
+          totalShops: shops.length,
+          validCount,
+          warningCount,
+          missingOrInvalidCount,
+        },
+        shops,
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  async verifyShopPayPalWallet(req: Request, res: Response, next: NextFunction) {
+    try {
+      const userId = req.user?.sub;
+      if (!userId) {
+        throw new AppError(401, ErrorCode.AUTH_UNAUTHORIZED, 'Vui lòng đăng nhập tài khoản Shop.');
+      }
+      const settings = await commerceRepository.getSettings().catch(() => null);
+      const mode = paypalService.getPublicConfig(settings as any).mode === 'live' ? 'live' : 'sandbox';
+      let emailToCheck = String(req.body?.paypalPayoutEmail ?? '').trim();
+      if (!emailToCheck) {
+        const dashboard = await commerceRepository.getShopDashboard(userId);
+        emailToCheck = String(dashboard?.shop?.paypal_payout_email || '').trim();
+      }
+      const check = inspectPayPalWalletEmail(emailToCheck, mode);
+      sendSuccess(res, {
+        email: emailToCheck,
+        mode,
+        platformConfigured: paypalService.isConfigured(),
+        check,
+      });
     } catch (err) {
       next(err);
     }
