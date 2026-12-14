@@ -21,7 +21,6 @@ import {
   Share2,
 } from 'lucide-react';
 import type { FashionProduct, UserBodyProfile, FitMatchResult, ProductVariant } from './types';
-import { MOCK_PRODUCTS } from './mockProducts';
 import { useI18n } from '@/i18n';
 import { useAuth } from '@/context/AuthContext';
 import { useOrders } from '@/context/OrderContext';
@@ -33,6 +32,7 @@ interface FitAnalysisDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   product: FashionProduct | null;
+  catalogProducts?: FashionProduct[];
   selectedVariant: ProductVariant | null;
   userBody: UserBodyProfile;
   hasBodyProfile?: boolean;
@@ -48,6 +48,7 @@ export const FitAnalysisDrawer: React.FC<FitAnalysisDrawerProps> = ({
   isOpen,
   onClose,
   product,
+  catalogProducts = [],
   selectedVariant,
   userBody,
   hasBodyProfile = false,
@@ -201,8 +202,8 @@ export const FitAnalysisDrawer: React.FC<FitAnalysisDrawerProps> = ({
     XXL: { height: '1m82 - 1m90', weight: '85 - 95 kg' },
   };
 
-  // Pick 2 complementary items for Mix & Match cross-sell
-  const complementaryProducts = MOCK_PRODUCTS.filter((p) => {
+  // Pick 2 complementary items for Mix & Match cross-sell from live catalog
+  const complementaryProducts = catalogProducts.filter((p) => {
     if (p.id === product.id) return false;
     if (product.category === 'pants') return ['shirt', 'polo', 'blazer'].includes(p.category);
     if (['shirt', 'polo', 'blazer'].includes(product.category)) return p.category === 'pants' || p.category === 'blazer';

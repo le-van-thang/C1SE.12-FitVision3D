@@ -243,7 +243,7 @@ export const FashionStoreHome: React.FC = () => {
   const [copiedVoucherCode, setCopiedVoucherCode] = useState<string | null>(null);
   const [previewColorMap, setPreviewColorMap] = useState<Record<string, { colorHex: string; imageUrl?: string }>>({});
   const [platformConfig, setPlatformConfig] = useState<PlatformConfig>(() => loadPlatformConfig());
-  const [dbProducts, setDbProducts] = useState<FashionProduct[]>(() => MOCK_PRODUCTS);
+  const [dbProducts, setDbProducts] = useState<FashionProduct[]>([]);
 
   useEffect(() => {
     const syncConfig = () => setPlatformConfig(loadPlatformConfig());
@@ -252,7 +252,7 @@ export const FashionStoreHome: React.FC = () => {
 
     // Hydrate live products, CMS banners, and vouchers from PostgreSQL
     syncPlatformConfigFromBackend(false).then((synced) => {
-      if (synced?.products && synced.products.length > 0) {
+      if (Array.isArray(synced?.products)) {
         setDbProducts(synced.products);
       }
     });
@@ -1379,8 +1379,8 @@ export const FashionStoreHome: React.FC = () => {
                         { id: 'all', fabric: 'all', labelKey: 'storefrontW1.megaStudio', img: MOCK_PRODUCTS[0].secondary_image_url || MOCK_PRODUCTS[0].image_url, isStudio: true, count: categoryCounts.all },
                       ]
                     : [
-                        { id: 'pants', fabric: 'wool', labelKey: 'storefrontW1.megaTrousers', img: MOCK_PRODUCTS[2].image_url, count: 1 },
-                        { id: 'pants', fabric: 'cotton', labelKey: 'storefrontW1.megaChinos', img: MOCK_PRODUCTS[5].image_url, count: 1 },
+                        { id: 'pants', fabric: 'wool', labelKey: 'storefrontW1.megaTrousers', img: MOCK_PRODUCTS[2].image_url, count: categoryCounts.pants },
+                        { id: 'pants', fabric: 'cotton', labelKey: 'storefrontW1.megaChinos', img: MOCK_PRODUCTS[5].image_url, count: categoryCounts.pants },
                         { id: 'dress', fabric: 'silk', labelKey: 'storefrontW1.megaSilkDress', img: MOCK_PRODUCTS[3].image_url, count: categoryCounts.dress },
                         { id: 'all', fabric: 'all', labelKey: 'storefrontW1.megaMixMatch', img: MOCK_PRODUCTS[2].image_url, isLookbook: true, count: categoryCounts.all },
                       ]
@@ -3135,6 +3135,7 @@ export const FashionStoreHome: React.FC = () => {
           }
         }}
         product={analysisProduct}
+        catalogProducts={dbProducts}
         selectedVariant={analysisVariant}
         userBody={userBody}
         hasBodyProfile={hasBodyProfile}

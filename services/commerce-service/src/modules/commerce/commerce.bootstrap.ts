@@ -635,47 +635,51 @@ export async function ensureCommerceTablesAndSeed(): Promise<void> {
         CREATE INDEX IF NOT EXISTS idx_wishlists_user ON wishlists (user_id);
       `);
 
-      // Seed demo products & shops in non-production by default, or in production when ENABLE_DEMO_SEED=true
+      // Seed 2 clean demo shops when enabled; sample products & combos are opt-in via SEED_DEMO_PRODUCTS=true
+      // so merchants can manually enter products on a completely clean catalog without auto-reappearing sample rows.
       const shouldSeedDemo =
         process.env.ENABLE_DEMO_SEED === 'true' ||
         (!env.isProduction && process.env.ENABLE_DEMO_SEED !== 'false');
+      const shouldSeedDemoProducts = shouldSeedDemo && process.env.SEED_DEMO_PRODUCTS === 'true';
       if (shouldSeedDemo) {
-        for (const p of SEED_PRODUCTS) {
-          await query(
-            `INSERT INTO products (
-               id, brand_name, name, name_en, slug, category, gender_target,
-               price, sale_price, rating, reviews_count, fabric_material, fabric_material_en,
-               stretch_type, image_url, secondary_image_url, description, description_en,
-               is_bestseller, is_hidden, variants
-             ) VALUES (
-               $1, $2, $3, $4, $5, $6, $7,
-               $8, $9, $10, $11, $12, $13,
-               $14, $15, $16, $17, $18,
-               $19, FALSE, $20::jsonb
-             ) ON CONFLICT (id) DO NOTHING`,
-            [
-              p.id,
-              p.brand_name,
-              p.name,
-              p.name_en,
-              p.slug,
-              p.category,
-              p.gender_target,
-              p.price,
-              p.sale_price,
-              p.rating,
-              p.reviews_count,
-              p.fabric_material,
-              p.fabric_material_en,
-              p.stretch_type,
-              p.image_url,
-              p.secondary_image_url,
-              p.description,
-              p.description_en,
-              p.is_bestseller,
-              JSON.stringify(p.variants),
-            ]
-          );
+        if (shouldSeedDemoProducts) {
+          for (const p of SEED_PRODUCTS) {
+            await query(
+              `INSERT INTO products (
+                 id, brand_name, name, name_en, slug, category, gender_target,
+                 price, sale_price, rating, reviews_count, fabric_material, fabric_material_en,
+                 stretch_type, image_url, secondary_image_url, description, description_en,
+                 is_bestseller, is_hidden, variants
+               ) VALUES (
+                 $1, $2, $3, $4, $5, $6, $7,
+                 $8, $9, $10, $11, $12, $13,
+                 $14, $15, $16, $17, $18,
+                 $19, FALSE, $20::jsonb
+               ) ON CONFLICT (id) DO NOTHING`,
+              [
+                p.id,
+                p.brand_name,
+                p.name,
+                p.name_en,
+                p.slug,
+                p.category,
+                p.gender_target,
+                p.price,
+                p.sale_price,
+                p.rating,
+                p.reviews_count,
+                p.fabric_material,
+                p.fabric_material_en,
+                p.stretch_type,
+                p.image_url,
+                p.secondary_image_url,
+                p.description,
+                p.description_en,
+                p.is_bestseller,
+                JSON.stringify(p.variants),
+              ]
+            );
+          }
         }
 
         const seedPass = env.SEED_SHOP_PASSWORD || 'ShopFitVision@2026';
@@ -737,7 +741,7 @@ export async function ensureCommerceTablesAndSeed(): Promise<void> {
             ).catch(() => undefined);
           }
 
-          if (shopId && s.productIds.length > 0) {
+          if (shouldSeedDemoProducts && shopId && s.productIds.length > 0) {
             await query(
               `UPDATE products
                SET shop_id = $1, is_mall = $2, updated_at = NOW()
@@ -747,57 +751,59 @@ export async function ensureCommerceTablesAndSeed(): Promise<void> {
           }
         }
 
-        const SEED_SHOP_COMBOS = [
-          {
-            id: 'combo-milan-office',
-            title_vi: 'Bộ Công Sở Milan Chuẩn Phom Ý',
-            title_en: 'Milan Office Signature Set',
-            subtitle_vi: 'Sơ Mi Oxford Ai Cập + Quần Tây Xếp Ly Đôi Úc',
-            subtitle_en: 'Egyptian Oxford Shirt + Australian Wool Trousers',
-            discount_amount_vnd: 175000,
-            items: [
-              { product_id: 'prod-01', required_quantity: 1, sort_order: 1 },
-              { product_id: 'prod-03', required_quantity: 1, sort_order: 2 },
-            ],
-          },
-          {
-            id: 'combo-nordic-casual',
-            title_vi: 'Bộ Smart-Casual Bắc Âu Thanh Lịch',
-            title_en: 'Nordic Smart-Casual Signature Set',
-            subtitle_vi: 'Áo Polo Lụa Piqué + Quần Chino Co Giãn 4 Chiều',
-            subtitle_en: 'Piqué Silk Blend Polo + 4-Way Stretch Chinos',
-            discount_amount_vnd: 150000,
-            items: [
-              { product_id: 'prod-02', required_quantity: 1, sort_order: 1 },
-              { product_id: 'prod-06', required_quantity: 1, sort_order: 2 },
-            ],
-          },
-        ];
+        if (shouldSeedDemoProducts) {
+          const SEED_SHOP_COMBOS = [
+            {
+              id: 'combo-milan-office',
+              title_vi: 'Bộ Công Sở Milan Chuẩn Phom Ý',
+              title_en: 'Milan Office Signature Set',
+              subtitle_vi: 'Sơ Mi Oxford Ai Cập + Quần Tây Xếp Ly Đôi Úc',
+              subtitle_en: 'Egyptian Oxford Shirt + Australian Wool Trousers',
+              discount_amount_vnd: 175000,
+              items: [
+                { product_id: 'prod-01', required_quantity: 1, sort_order: 1 },
+                { product_id: 'prod-03', required_quantity: 1, sort_order: 2 },
+              ],
+            },
+            {
+              id: 'combo-nordic-casual',
+              title_vi: 'Bộ Smart-Casual Bắc Âu Thanh Lịch',
+              title_en: 'Nordic Smart-Casual Signature Set',
+              subtitle_vi: 'Áo Polo Lụa Piqué + Quần Chino Co Giãn 4 Chiều',
+              subtitle_en: 'Piqué Silk Blend Polo + 4-Way Stretch Chinos',
+              discount_amount_vnd: 150000,
+              items: [
+                { product_id: 'prod-02', required_quantity: 1, sort_order: 1 },
+                { product_id: 'prod-06', required_quantity: 1, sort_order: 2 },
+              ],
+            },
+          ];
 
-        for (const c of SEED_SHOP_COMBOS) {
-          const itemIds = c.items.map((it) => it.product_id);
-          const prodShops = await query<{ id: string; shop_id: string | null }>(
-            `SELECT id, shop_id FROM products WHERE id = ANY($1::varchar[])`,
-            [itemIds]
-          ).catch(() => []);
-          const distinctShopIds = new Set(prodShops.map((p) => p.shop_id).filter(Boolean));
-          if (prodShops.length === itemIds.length && distinctShopIds.size === 1) {
-            const commonShopId = Array.from(distinctShopIds)[0]!;
-            await query(
-              `INSERT INTO shop_combos (
-                 id, shop_id, title_vi, title_en, subtitle_vi, subtitle_en, discount_amount_vnd, is_active
-               ) VALUES ($1, $2, $3, $4, $5, $6, $7, TRUE)
-               ON CONFLICT (id) DO NOTHING`,
-              [c.id, commonShopId, c.title_vi, c.title_en, c.subtitle_vi, c.subtitle_en, c.discount_amount_vnd]
-            ).catch(() => undefined);
-
-            for (const it of c.items) {
+          for (const c of SEED_SHOP_COMBOS) {
+            const itemIds = c.items.map((it) => it.product_id);
+            const prodShops = await query<{ id: string; shop_id: string | null }>(
+              `SELECT id, shop_id FROM products WHERE id = ANY($1::varchar[])`,
+              [itemIds]
+            ).catch(() => []);
+            const distinctShopIds = new Set(prodShops.map((p) => p.shop_id).filter(Boolean));
+            if (prodShops.length === itemIds.length && distinctShopIds.size === 1) {
+              const commonShopId = Array.from(distinctShopIds)[0]!;
               await query(
-                `INSERT INTO shop_combo_items (combo_id, product_id, required_quantity, sort_order)
-                 VALUES ($1, $2, $3, $4)
-                 ON CONFLICT (combo_id, product_id) DO NOTHING`,
-                [c.id, it.product_id, it.required_quantity, it.sort_order]
+                `INSERT INTO shop_combos (
+                   id, shop_id, title_vi, title_en, subtitle_vi, subtitle_en, discount_amount_vnd, is_active
+                 ) VALUES ($1, $2, $3, $4, $5, $6, $7, TRUE)
+                 ON CONFLICT (id) DO NOTHING`,
+                [c.id, commonShopId, c.title_vi, c.title_en, c.subtitle_vi, c.subtitle_en, c.discount_amount_vnd]
               ).catch(() => undefined);
+
+              for (const it of c.items) {
+                await query(
+                  `INSERT INTO shop_combo_items (combo_id, product_id, required_quantity, sort_order)
+                   VALUES ($1, $2, $3, $4)
+                   ON CONFLICT (combo_id, product_id) DO NOTHING`,
+                  [c.id, it.product_id, it.required_quantity, it.sort_order]
+                ).catch(() => undefined);
+              }
             }
           }
         }
