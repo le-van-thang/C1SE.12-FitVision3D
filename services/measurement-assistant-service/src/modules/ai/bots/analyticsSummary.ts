@@ -65,11 +65,13 @@ export interface RevenueBucket {
   ordersCount: number;
   grossVnd: number;
   netVnd: number;
+  netIsBeforePaypalFee?: boolean;
 }
 
 export interface MonthlyRevenueBucket extends RevenueBucket {
   monthKey: string; // YYYY-MM
   labelVi: string;  // Tháng 12/2026
+  labelEn: string;  // 12/2026
 }
 
 export interface RevenueTimelineSummary {
@@ -165,18 +167,52 @@ function toVnParts(dateInput: Date | string | number): { year: number; month: nu
   return { year, month, day, dateKey: `${year}-${mm}-${dd}`, monthKey: `${year}-${mm}` };
 }
 
-function makeMonthKey(year: number, month: number): { monthKey: string; labelVi: string } {
+function makeMonthKey(year: number, month: number): { monthKey: string; labelVi: string; labelEn: string } {
   const d = new Date(Date.UTC(year, month - 1, 1));
   const y = d.getUTCFullYear();
   const m = d.getUTCMonth() + 1;
+  const mm = String(m).padStart(2, '0');
   return {
-    monthKey: `${y}-${String(m).padStart(2, '0')}`,
+    monthKey: `${y}-${mm}`,
     labelVi: `Tháng ${m}/${y}`,
+    labelEn: `${mm}/${y}`,
   };
 }
 
 /**
- * Aggregates paid/completed order revenue by Vietnam timezone (UTC+7):
+ * Shared revenue eligibility check: excludes cancelled orders and any refunded / refund-pending orders
+ * (even if their status was previously marked 'completed').
+ */
+export function isCountableRevenueOrder(o: any): boolean {
+  const status = String(o?.status || '').toLowerCase();
+  const payStatus = String(o?.payment_status || '').toLowerCase();
+  const retStatus = String(o?.return_status || '').toUpperCase();
+  if (status === 'cancelled') return false;
+  if (payStatus === 'refunded' || payStatus === 'refund_pending' || retStatus === 'REFUNDED') return false;
+  return payStatus === 'paid' || status === 'completed';
+}
+
+function computeOrderNetVnd(o: any, grossVnd: number): { netVnd: number; beforePaypalFee: boolean } {
+  const explicitNet = Number(o?.shop_payout_vnd || 0);
+  if (explicitNet > 0) {
+    return { netVnd: Math.round(explicitNet), beforePaypalFee: false };
+  }
+  const platformFeeRate =
+    o?.platform_fee_rate !== undefined && o?.platform_fee_rate !== null
+      ? Number(o.platform_fee_rate)
+      : 0.05;
+  const exchangeRateVnd = Number(o?.exchange_rate_vnd) >= 1000 ? Number(o.exchange_rate_vnd) : 25400;
+  const hasPaypalFee = o?.paypal_fee_usd !== undefined && o?.paypal_fee_usd !== null && Number(o.paypal_fee_usd) > 0;
+  const paypalFeeVnd = hasPaypalFee ? Math.round(Number(o.paypal_fee_usd) * exchangeRateVnd) : 0;
+  const platformFeeVnd = Math.round(grossVnd * platformFeeRate);
+  return {
+    netVnd: Math.max(0, grossVnd - platformFeeVnd - paypalFeeVnd),
+    beforePaypalFee: !hasPaypalFee,
+  };
+}
+
+/**
+ * Aggregates paid/completed (non-refunded) order revenue by Vietnam timezone (UTC+7):
  * today, last 7 days, current month, previous month, MoM % change, and 6-month breakdown.
  */
 export function summarizeRevenueTimeline(orders: any[], nowInput?: Date): RevenueTimelineSummary {
@@ -196,22 +232,22 @@ export function summarizeRevenueTimeline(orders: any[], nowInput?: Date): Revenu
     monthMap.set(meta.monthKey, {
       monthKey: meta.monthKey,
       labelVi: meta.labelVi,
+      labelEn: meta.labelEn,
       ordersCount: 0,
       grossVnd: 0,
       netVnd: 0,
+      netIsBeforePaypalFee: false,
     });
   }
 
-  const today: RevenueBucket = { ordersCount: 0, grossVnd: 0, netVnd: 0 };
-  const last7Days: RevenueBucket = { ordersCount: 0, grossVnd: 0, netVnd: 0 };
+  const today: RevenueBucket = { ordersCount: 0, grossVnd: 0, netVnd: 0, netIsBeforePaypalFee: false };
+  const last7Days: RevenueBucket = { ordersCount: 0, grossVnd: 0, netVnd: 0, netIsBeforePaypalFee: false };
 
   for (const o of Array.isArray(orders) ? orders : []) {
-    if (String(o?.status || '') === 'cancelled') continue;
-    if (String(o?.payment_status || '') !== 'paid' && String(o?.status || '') !== 'completed') continue;
+    if (!isCountableRevenueOrder(o)) continue;
 
     const gross = Math.max(0, Number(o?.total_amount || 0));
-    const explicitNet = Number(o?.shop_payout_vnd || 0);
-    const net = explicitNet > 0 ? explicitNet : Math.round(gross * 0.95);
+    const { netVnd: net, beforePaypalFee } = computeOrderNetVnd(o, gross);
     const rawTs = o?.created_at || o?.createdAt || o?.updated_at;
     const tsDate = rawTs ? new Date(rawTs) : null;
     const parts = tsDate ? toVnParts(tsDate) : null;
@@ -221,23 +257,28 @@ export function summarizeRevenueTimeline(orders: any[], nowInput?: Date): Revenu
       today.ordersCount += 1;
       today.grossVnd += gross;
       today.netVnd += net;
+      if (beforePaypalFee) today.netIsBeforePaypalFee = true;
     }
     if (tsDate.getTime() >= sevenDaysAgoMs && tsDate.getTime() <= now.getTime() + 60_000) {
       last7Days.ordersCount += 1;
       last7Days.grossVnd += gross;
       last7Days.netVnd += net;
+      if (beforePaypalFee) last7Days.netIsBeforePaypalFee = true;
     }
 
     const existing = monthMap.get(parts.monthKey) || {
       monthKey: parts.monthKey,
       labelVi: `Tháng ${parts.month}/${parts.year}`,
+      labelEn: `${String(parts.month).padStart(2, '0')}/${parts.year}`,
       ordersCount: 0,
       grossVnd: 0,
       netVnd: 0,
+      netIsBeforePaypalFee: false,
     };
     existing.ordersCount += 1;
     existing.grossVnd += gross;
     existing.netVnd += net;
+    if (beforePaypalFee) existing.netIsBeforePaypalFee = true;
     monthMap.set(parts.monthKey, existing);
   }
 
@@ -264,16 +305,18 @@ export function summarizeRevenueTimeline(orders: any[], nowInput?: Date): Revenu
 export function formatRevenueTimelineForPrompt(rt: RevenueTimelineSummary): string {
   const mom =
     rt.monthOverMonthChangePct !== null
-      ? ` (${rt.monthOverMonthChangePct >= 0 ? '+' : ''}${rt.monthOverMonthChangePct}% vs ${rt.previousMonth.labelVi})`
+      ? ` (${rt.monthOverMonthChangePct >= 0 ? '+' : ''}${rt.monthOverMonthChangePct}% vs ${rt.previousMonth.monthKey})`
       : '';
+  const netTag = (b: RevenueBucket) =>
+    b.netIsBeforePaypalFee ? `${b.netVnd.toLocaleString('vi-VN')} VND (est. before PayPal fee)` : `${b.netVnd.toLocaleString('vi-VN')} VND`;
   const monthsLine = rt.monthlyBreakdown
-    .map((m) => `${m.monthKey}: ${m.ordersCount} orders, gross=${m.grossVnd.toLocaleString('vi-VN')} VND, net=${m.netVnd.toLocaleString('vi-VN')} VND`)
+    .map((m) => `${m.monthKey}: ${m.ordersCount} orders, gross=${m.grossVnd.toLocaleString('vi-VN')} VND, net=${netTag(m)}`)
     .join(' | ');
   return [
-    `Today (${rt.todayDateKey}): ${rt.today.ordersCount} orders, gross=${rt.today.grossVnd.toLocaleString('vi-VN')} VND, net=${rt.today.netVnd.toLocaleString('vi-VN')} VND`,
+    `Today (${rt.todayDateKey}): ${rt.today.ordersCount} orders, gross=${rt.today.grossVnd.toLocaleString('vi-VN')} VND, net=${netTag(rt.today)}`,
     `Last 7 days: ${rt.last7Days.ordersCount} orders, gross=${rt.last7Days.grossVnd.toLocaleString('vi-VN')} VND`,
-    `Current Month (${rt.currentMonth.labelVi}): ${rt.currentMonth.ordersCount} orders, gross=${rt.currentMonth.grossVnd.toLocaleString('vi-VN')} VND, net=${rt.currentMonth.netVnd.toLocaleString('vi-VN')} VND${mom}`,
-    `Previous Month (${rt.previousMonth.labelVi}): ${rt.previousMonth.ordersCount} orders, gross=${rt.previousMonth.grossVnd.toLocaleString('vi-VN')} VND`,
+    `Current Month (${rt.currentMonth.monthKey}): ${rt.currentMonth.ordersCount} orders, gross=${rt.currentMonth.grossVnd.toLocaleString('vi-VN')} VND, net=${netTag(rt.currentMonth)}${mom}`,
+    `Previous Month (${rt.previousMonth.monthKey}): ${rt.previousMonth.ordersCount} orders, gross=${rt.previousMonth.grossVnd.toLocaleString('vi-VN')} VND`,
     `6-Month Breakdown: ${monthsLine}`,
   ].join('\n');
 }
@@ -281,19 +324,39 @@ export function formatRevenueTimelineForPrompt(rt: RevenueTimelineSummary): stri
 export function findRequestedMonthBucket(
   query: string,
   rt: RevenueTimelineSummary
-): { kind: 'today' | 'last7days' | 'month'; labelVi: string; bucket: RevenueBucket } | null {
+): { kind: 'today' | 'last7days' | 'month'; labelVi: string; labelEn: string; bucket: RevenueBucket } | null {
   const q = String(query || '').toLowerCase();
   if (/(hôm nay|hom nay|today)/i.test(q)) {
-    return { kind: 'today', labelVi: `Hôm nay (${rt.todayDateKey})`, bucket: rt.today };
+    return {
+      kind: 'today',
+      labelVi: `Hôm nay (${rt.todayDateKey})`,
+      labelEn: `Today (${rt.todayDateKey})`,
+      bucket: rt.today,
+    };
   }
   if (/(7 ngày|7 ngay|tuần này|tuan nay|last 7|this week)/i.test(q)) {
-    return { kind: 'last7days', labelVi: '7 ngày gần nhất', bucket: rt.last7Days };
+    return {
+      kind: 'last7days',
+      labelVi: '7 ngày gần nhất',
+      labelEn: 'Last 7 days',
+      bucket: rt.last7Days,
+    };
   }
   if (/(tháng trước|thang truoc|last month)/i.test(q)) {
-    return { kind: 'month', labelVi: rt.previousMonth.labelVi, bucket: rt.previousMonth };
+    return {
+      kind: 'month',
+      labelVi: rt.previousMonth.labelVi,
+      labelEn: rt.previousMonth.labelEn,
+      bucket: rt.previousMonth,
+    };
   }
   if (/(tháng này|thang nay|this month)/i.test(q)) {
-    return { kind: 'month', labelVi: rt.currentMonth.labelVi, bucket: rt.currentMonth };
+    return {
+      kind: 'month',
+      labelVi: rt.currentMonth.labelVi,
+      labelEn: rt.currentMonth.labelEn,
+      bucket: rt.currentMonth,
+    };
   }
   const mMatch = q.match(/(?:tháng|thang|\bt)\s*(\d{1,2})(?:\s*[/-]\s*(\d{4}))?/i);
   if (mMatch) {
@@ -308,7 +371,8 @@ export function findRequestedMonthBucket(
       return {
         kind: 'month',
         labelVi: `Tháng ${mm}/${year}`,
-        bucket: found || { ordersCount: 0, grossVnd: 0, netVnd: 0 },
+        labelEn: `${mmStr}/${year}`,
+        bucket: found || { ordersCount: 0, grossVnd: 0, netVnd: 0, netIsBeforePaypalFee: false },
       };
     }
   }
@@ -333,8 +397,7 @@ export function summarizeShopCatalogAndReviews(
   const salesByProductName = new Map<string, { qty: number; rev: number }>();
 
   for (const o of safeOrders) {
-    if (String(o?.status || '') === 'cancelled') continue;
-    if (String(o?.payment_status || '') !== 'paid' && String(o?.status || '') !== 'completed') continue;
+    if (!isCountableRevenueOrder(o)) continue;
     const items = parseOrderItems(o?.items);
     for (const it of items) {
       const qty = Math.max(1, Number(it?.quantity ?? 1) || 1);

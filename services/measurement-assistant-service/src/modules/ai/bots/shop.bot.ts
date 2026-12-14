@@ -563,21 +563,25 @@ ${COMMON_SECURITY_GUARDRAILS}`;
       const requested = findRequestedMonthBucket(q, rt);
       if (requested) {
         const b = requested.bucket;
+        const periodLabel = isEn ? requested.labelEn : requested.labelVi;
+        const netQualifierEn = b.netIsBeforePaypalFee ? ' (est. before PayPal fee)' : '';
+        const netQualifierVi = b.netIsBeforePaypalFee ? ' (ước tính trước phí PayPal)' : '';
         const momNote =
           requested.labelVi === rt.currentMonth.labelVi && rt.monthOverMonthChangePct !== null
             ? isEn
-              ? ` (${rt.monthOverMonthChangePct >= 0 ? '+' : ''}${rt.monthOverMonthChangePct}% vs ${rt.previousMonth.labelVi})`
+              ? ` (${rt.monthOverMonthChangePct >= 0 ? '+' : ''}${rt.monthOverMonthChangePct}% vs ${rt.previousMonth.labelEn})`
               : ` (${rt.monthOverMonthChangePct >= 0 ? '+' : ''}${rt.monthOverMonthChangePct}% so với ${rt.previousMonth.labelVi})`
             : '';
         return isEn
-          ? `**${ctx.shopName}** revenue for **${requested.labelVi}**: **${b.ordersCount}** paid/completed order(s) · Gross **${b.grossVnd.toLocaleString('en-US')} VND** · Est. Net **${b.netVnd.toLocaleString('en-US')} VND**${momNote}.`
-          : `Doanh thu **${ctx.shopName}** trong **${requested.labelVi}**: **${b.ordersCount}** đơn đã thanh toán/hoàn thành · Doanh thu gộp (Gross) **${b.grossVnd.toLocaleString('vi-VN')}₫** · Thực nhận ước tính (Net) **${b.netVnd.toLocaleString('vi-VN')}₫**${momNote}.`;
+          ? `**${ctx.shopName}** revenue for **${periodLabel}**: **${b.ordersCount}** paid/completed order(s) · Gross **${b.grossVnd.toLocaleString('en-US')} VND** · Net **${b.netVnd.toLocaleString('en-US')} VND**${netQualifierEn}${momNote}.`
+          : `Doanh thu **${ctx.shopName}** trong **${periodLabel}**: **${b.ordersCount}** đơn đã thanh toán/hoàn thành · Doanh thu gộp (Gross) **${b.grossVnd.toLocaleString('vi-VN')}₫** · Thực nhận (Net) **${b.netVnd.toLocaleString('vi-VN')}₫**${netQualifierVi}${momNote}.`;
       }
       const cur = rt.currentMonth;
       const prev = rt.previousMonth;
+      const curNetNoteVi = cur.netIsBeforePaypalFee ? ' (trước phí PayPal)' : '';
       return isEn
-        ? `**${ctx.shopName}** — ${cur.labelVi}: **${cur.grossVnd.toLocaleString('en-US')} VND** (${cur.ordersCount} orders) | ${prev.labelVi}: **${prev.grossVnd.toLocaleString('en-US')} VND** | Ready for payout: **${ctx.payoutBalance.readyVnd.toLocaleString('en-US')} VND** (${ctx.payoutBalance.readyCount} orders) | Paid out: **${ctx.payoutBalance.paidVnd.toLocaleString('en-US')} VND**.`
-        : `**${ctx.shopName}** — ${cur.labelVi}: **${cur.grossVnd.toLocaleString('vi-VN')}₫** (${cur.ordersCount} đơn, Net ~${cur.netVnd.toLocaleString('vi-VN')}₫) · ${prev.labelVi}: **${prev.grossVnd.toLocaleString('vi-VN')}₫** · Chờ giải ngân: **${ctx.payoutBalance.readyVnd.toLocaleString('vi-VN')}₫** (${ctx.payoutBalance.readyCount} đơn) · Đã giải ngân: **${ctx.payoutBalance.paidVnd.toLocaleString('vi-VN')}₫**.`;
+        ? `**${ctx.shopName}** — ${cur.labelEn}: **${cur.grossVnd.toLocaleString('en-US')} VND** (${cur.ordersCount} orders) | ${prev.labelEn}: **${prev.grossVnd.toLocaleString('en-US')} VND** | Ready for payout: **${ctx.payoutBalance.readyVnd.toLocaleString('en-US')} VND** (${ctx.payoutBalance.readyCount} orders) | Paid out: **${ctx.payoutBalance.paidVnd.toLocaleString('en-US')} VND**.`
+        : `**${ctx.shopName}** — ${cur.labelVi}: **${cur.grossVnd.toLocaleString('vi-VN')}₫** (${cur.ordersCount} đơn, Net ~${cur.netVnd.toLocaleString('vi-VN')}₫${curNetNoteVi}) · ${prev.labelVi}: **${prev.grossVnd.toLocaleString('vi-VN')}₫** · Chờ giải ngân: **${ctx.payoutBalance.readyVnd.toLocaleString('vi-VN')}₫** (${ctx.payoutBalance.readyCount} đơn) · Đã giải ngân: **${ctx.payoutBalance.paidVnd.toLocaleString('vi-VN')}₫**.`;
     }
 
     if (/(đơn|order|chờ|giao|hủy|shipping|pending|cancel)/i.test(q)) {

@@ -8,6 +8,7 @@ import {
 import {
   findRequestedMonthBucket,
   formatRevenueTimelineForPrompt,
+  isCountableRevenueOrder,
   summarizeAdminCatalogAndQuality,
   type AdminAnalyticsSummary,
 } from './analyticsSummary.js';
@@ -126,8 +127,7 @@ export const adminBot: AiBotDefinition<AdminAiContext> = {
     let gmvVnd = 0;
     const shopSalesMap = new Map<string, { shopName: string; ordersCount: number; revenueVnd: number; shopUrl: string }>();
     for (const o of allOrders) {
-      if (o.status === 'cancelled') continue;
-      if (o.payment_status !== 'paid' && o.status !== 'completed') continue;
+      if (!isCountableRevenueOrder(o)) continue;
       const amt = Number(o.total_amount || 0);
       gmvVnd += amt;
       const sName = sanitizeUntrusted(o.store_name || 'FitVision Store', 70);
@@ -577,19 +577,20 @@ ${COMMON_SECURITY_GUARDRAILS}`;
       const requested = findRequestedMonthBucket(q, rt);
       if (requested) {
         const b = requested.bucket;
+        const periodLabel = isEn ? requested.labelEn : requested.labelVi;
         const momNote =
           requested.labelVi === rt.currentMonth.labelVi && rt.monthOverMonthChangePct !== null
             ? isEn
-              ? ` (${rt.monthOverMonthChangePct >= 0 ? '+' : ''}${rt.monthOverMonthChangePct}% vs ${rt.previousMonth.labelVi})`
+              ? ` (${rt.monthOverMonthChangePct >= 0 ? '+' : ''}${rt.monthOverMonthChangePct}% vs ${rt.previousMonth.labelEn})`
               : ` (${rt.monthOverMonthChangePct >= 0 ? '+' : ''}${rt.monthOverMonthChangePct}% so với ${rt.previousMonth.labelVi})`
             : '';
         return isEn
-          ? `Platform GMV for **${requested.labelVi}**: **${b.ordersCount}** paid/completed order(s) · Gross GMV **${b.grossVnd.toLocaleString('en-US')} VND**${momNote}.`
-          : `Doanh thu toàn sàn (GMV) trong **${requested.labelVi}**: **${b.ordersCount}** đơn đã thanh toán/hoàn thành · Tổng GMV **${b.grossVnd.toLocaleString('vi-VN')}₫**${momNote}.`;
+          ? `Platform GMV for **${periodLabel}**: **${b.ordersCount}** paid/completed order(s) · Gross GMV **${b.grossVnd.toLocaleString('en-US')} VND**${momNote}.`
+          : `Doanh thu toàn sàn (GMV) trong **${periodLabel}**: **${b.ordersCount}** đơn đã thanh toán/hoàn thành · Tổng GMV **${b.grossVnd.toLocaleString('vi-VN')}₫**${momNote}.`;
       }
       const cur = rt.currentMonth;
       return isEn
-        ? `Platform GMV: **${ctx.stats.gmvVnd.toLocaleString('en-US')} VND** (${ctx.stats.totalOrders} orders) | ${cur.labelVi}: **${cur.grossVnd.toLocaleString('en-US')} VND** (${cur.ordersCount} orders) | Ready for Escrow Payout: **${ctx.readyForPayout.count}** order(s) (**${ctx.readyForPayout.totalVnd.toLocaleString('en-US')} VND**).`
+        ? `Platform GMV: **${ctx.stats.gmvVnd.toLocaleString('en-US')} VND** (${ctx.stats.totalOrders} orders) | ${cur.labelEn}: **${cur.grossVnd.toLocaleString('en-US')} VND** (${cur.ordersCount} orders) | Ready for Escrow Payout: **${ctx.readyForPayout.count}** order(s) (**${ctx.readyForPayout.totalVnd.toLocaleString('en-US')} VND**).`
         : `Tổng doanh thu sàn (GMV): **${ctx.stats.gmvVnd.toLocaleString('vi-VN')}₫** (${ctx.stats.totalOrders} đơn) · ${cur.labelVi}: **${cur.grossVnd.toLocaleString('vi-VN')}₫** (${cur.ordersCount} đơn) · Sẵn sàng giải ngân Escrow: **${ctx.readyForPayout.count}** đơn (**${ctx.readyForPayout.totalVnd.toLocaleString('vi-VN')}₫**).`;
     }
 

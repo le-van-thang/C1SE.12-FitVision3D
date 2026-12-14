@@ -414,14 +414,25 @@ export const ShopPortal: React.FC = () => {
     }
   }, [activeTab, isAuthenticated, userRole, shop?.status]);
 
+  const isCountableOrder = useCallback((o: Order) => {
+    if (o.status === 'cancelled') return false;
+    if (
+      o.payment_status === 'refunded' ||
+      o.payment_status === 'refund_pending' ||
+      String(o.return_status || '').toUpperCase() === 'REFUNDED'
+    ) {
+      return false;
+    }
+    return o.payment_status === 'paid' || o.status === 'completed';
+  }, []);
+
   const totalRevenue = useMemo(
-    () =>
-      orders
-        .filter((o) => o.status !== 'cancelled' && (o.payment_status === 'paid' || o.status === 'completed'))
-        .reduce((s, o) => s + Number(o.total_amount || 0), 0),
-    [orders]
+    () => orders.filter(isCountableOrder).reduce((s, o) => s + Number(o.total_amount || 0), 0),
+    [orders, isCountableOrder]
   );
 
+  // MVP client-side 6-month rollup from full shop dashboard orders;
+  // TODO(post-MVP): migrate to backend SQL GROUP BY (Asia/Ho_Chi_Minh) once /shop/dashboard paginates orders.
   const monthlyRevenueStats = useMemo(() => {
     const toVn = (input: Date | string) => {
       const d = input instanceof Date ? input : new Date(input);
@@ -472,8 +483,7 @@ export const ShopPortal: React.FC = () => {
     let todayOrders = 0;
 
     for (const o of orders) {
-      if (o.status === 'cancelled') continue;
-      if (o.payment_status !== 'paid' && o.status !== 'completed') continue;
+      if (!isCountableOrder(o)) continue;
       const amt = Math.max(0, Number(o.total_amount || 0));
       const parts = o.created_at ? toVn(o.created_at) : null;
       if (!parts) continue;
@@ -506,7 +516,7 @@ export const ShopPortal: React.FC = () => {
       todayOrders,
       maxGrossVnd,
     };
-  }, [orders]);
+  }, [orders, isCountableOrder]);
 
   const inventoryHealth = useMemo(() => {
     let totalUnits = 0;
