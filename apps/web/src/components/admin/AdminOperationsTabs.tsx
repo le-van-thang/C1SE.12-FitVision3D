@@ -107,7 +107,7 @@ export const AdminOverviewSection: React.FC<OverviewProps> = ({
     };
   }, []);
 
-  const totalCatalogProducts = liveProductCount ?? MOCK_PRODUCTS.length;
+  const totalCatalogProducts = liveProductCount ?? 0;
   const visibleCatalogCount = Math.max(0, totalCatalogProducts - config.hiddenProductIds.length);
 
   return (
@@ -657,12 +657,12 @@ export const AdminCatalogSection: React.FC<CatalogProps> = ({
   const { t } = useI18n();
   const [search, setSearch] = useState('');
   const [catFilter, setCatFilter] = useState<string>('all');
-  const [catalogProducts, setCatalogProducts] = useState(MOCK_PRODUCTS);
+  const [catalogProducts, setCatalogProducts] = useState<typeof MOCK_PRODUCTS>([]);
 
   useEffect(() => {
     let active = true;
     commerceApi.getBootstrap(true).then((res) => {
-      if (active && res.success && Array.isArray(res.data?.products) && res.data.products.length > 0) {
+      if (active && res.success && Array.isArray(res.data?.products)) {
         const normalized = res.data.products.map((p) => ({
           ...p,
           variants: Array.isArray(p.variants) ? p.variants : [],
