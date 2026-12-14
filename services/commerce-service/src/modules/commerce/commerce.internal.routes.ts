@@ -250,7 +250,17 @@ commerceInternalRouter.get('/system-settings', async (_req, res, next) => {
 commerceInternalRouter.get('/ai-context/admin', async (_req, res, next) => {
   try {
     await ensureCommerceTablesAndSeed();
-    const [statsRes, shopsRes, vouchersRes, logsRes, productsRes, ordersRes, settingsRes] = await Promise.allSettled([
+    const [
+      statsRes,
+      shopsRes,
+      vouchersRes,
+      logsRes,
+      productsRes,
+      ordersRes,
+      settingsRes,
+      negReviewsRes,
+      posReviewsRes,
+    ] = await Promise.allSettled([
       adminRepository.getStats(),
       adminRepository.getAllShops(),
       commerceRepository.listVouchers(),
@@ -258,6 +268,24 @@ commerceInternalRouter.get('/ai-context/admin', async (_req, res, next) => {
       commerceRepository.listProducts(true),
       commerceRepository.listOrdersForActor({ sub: 'system-admin-ai', role: 'ADMIN' }),
       settingsCatalogRepository.getSettings(),
+      query(
+        `SELECT r.product_id, p.name AS product_name, p.slug AS product_slug, p.brand_name,
+                r.rating, r.comment, r.created_at
+         FROM product_reviews r
+         JOIN products p ON p.id = r.product_id
+         WHERE r.rating <= 2
+         ORDER BY r.rating ASC, r.created_at DESC
+         LIMIT 10`
+      ),
+      query(
+        `SELECT r.product_id, p.name AS product_name, p.slug AS product_slug, p.brand_name,
+                r.rating, r.comment, r.created_at
+         FROM product_reviews r
+         JOIN products p ON p.id = r.product_id
+         WHERE r.rating >= 4 AND LENGTH(TRIM(COALESCE(r.comment, ''))) > 0
+         ORDER BY r.rating DESC, r.created_at DESC
+         LIMIT 5`
+      ),
     ]);
 
     sendSuccess(res, {
@@ -268,6 +296,8 @@ commerceInternalRouter.get('/ai-context/admin', async (_req, res, next) => {
       products: productsRes.status === 'fulfilled' ? productsRes.value : [],
       orders: ordersRes.status === 'fulfilled' ? ordersRes.value : [],
       settings: settingsRes.status === 'fulfilled' ? settingsRes.value : null,
+      negativeReviews: negReviewsRes.status === 'fulfilled' ? negReviewsRes.value : [],
+      positiveReviews: posReviewsRes.status === 'fulfilled' ? posReviewsRes.value : [],
     });
   } catch (err) {
     next(err);

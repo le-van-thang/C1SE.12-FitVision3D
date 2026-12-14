@@ -305,7 +305,11 @@ export const customerBot: AiBotDefinition<CustomerAiContext> = {
       ctx.catalogHighlights.length > 0
         ? ctx.catalogHighlights
             .map((p) => {
-              const sizes = p.inStockSizes.length > 0 ? p.inStockSizes.join('/') : 'Check product page';
+              const sizes = p.sizeStockSummary
+                ? `${p.sizeStockSummary} (total=${p.totalStock})`
+                : p.inStockSizes.length > 0
+                  ? p.inStockSizes.join('/')
+                  : 'Check product page';
               const priceStr =
                 p.discountPct > 0
                   ? `${p.effectivePrice.toLocaleString('vi-VN')} VND (sale -${p.discountPct}% from ${p.originalPrice.toLocaleString('vi-VN')} VND)`
@@ -316,7 +320,7 @@ export const customerBot: AiBotDefinition<CustomerAiContext> = {
                   : 'Reviews: 0 (chưa có đánh giá)';
               const sold = p.soldCount > 0 ? `Sold: ${p.soldCount}` : 'Sold: 0';
               const datePart = p.createdAt ? ` | CreatedAt: ${p.createdAt}` : '';
-              return `- ${p.name} | Shop: ${p.brand} [${p.shopTier}] | ShopLink: ${p.shopUrl} | Cat: ${p.category} (${p.genderTarget}) | Price: ${priceStr} | ${rev} | ${sold}${datePart} | Sizes: ${sizes} | ProductLink: ${p.productUrl}`;
+              return `- ${p.name} | Shop: ${p.brand} [${p.shopTier}] | ShopLink: ${p.shopUrl} | Cat: ${p.category} (${p.genderTarget}) | Price: ${priceStr} | ${rev} | ${sold}${datePart} | LiveStockBySize: ${sizes} | ProductLink: ${p.productUrl}`;
             })
             .join('\n')
         : 'No live products available in catalog yet.';
@@ -396,6 +400,7 @@ TRUTHFULNESS & ZERO-HALLUCINATION RULE (CRITICAL):
 - NEVER call products "bán chạy" / "best-selling" when Sold = 0! If HonestyNotice is NO_SALES_YET, state honestly that these newly listed items have no recorded sales yet, then show the newest/featured items.
 - If HonestyNotice is NO_SALE_ITEMS, state honestly that no products are currently discounted. If HonestyNotice is NO_FILTER_MATCH, explain that no exact match was found for their price/category filter and offer the closest alternatives.
 - For ranking questions ("mới nhất", "bán chạy nhất", "đánh giá cao nhất", "rẻ nhất", "đang giảm giá"), list at most Top ${ctx.catalogDisplayCount} items cleanly with their relevant real metric (date, sold count, real stars, or discount %).
+- REAL-TIME STOCK RULE: LiveStockBySize shows the exact live PostgreSQL stock at this moment (format Size:Qty). If asked about stock availability ("còn hàng không", "còn mấy cái"), quote exact live numbers and briefly note that stock updates live and is re-verified with atomic DB row locking (FOR UPDATE) at checkout so overselling never happens.
 - ALWAYS complete every sentence and bullet cleanly (NEVER leave a hanging bullet "•") and answer ALL parts of the user's question.
 STYLE: Warm, clear, concise (3–5 short sentences or at most 3 brief bullets; expand only when asked for details), and grounded strictly in the provided data. Put each bullet on ONE continuous line like "• [Product Name](ProductLink) — [Shop Name](ShopLink): Price" (never put a newline right after "•"). Never invent product names, prices, links, sizes, measurements, reviews, sales, or order IDs, and NEVER mention internal block names in your reply.
 
@@ -598,6 +603,16 @@ ${COMMON_SECURITY_GUARDRAILS}`;
       return isEn
         ? 'Share your height & weight (e.g. `1m68 54kg`, slim or relaxed fit) so I can suggest the exact top & bottom size! Or for exact 13-point ISO 8559-1 measurements (0 KB saved), try our [3D AI Scan here](/dashboard).'
         : 'Bạn nhắn giúp mình **chiều cao, cân nặng** (ví dụ: `1m68 54kg`, thích mặc ôm hay rộng) để mình gợi ý đúng size áo & quần nhé! Hoặc để đo chuẩn xác 13 vòng cơ thể chuẩn ISO 8559-1 (không lưu ảnh), bạn dùng ngay [Quét AI 3D tại đây](/dashboard)!';
+    }
+
+    if (/(tồn kho|còn hàng|còn mấy|hết hàng|in stock|stock|available)/i.test(q) && ctx.catalogHighlights.length > 0) {
+      const lines = ctx.catalogHighlights
+        .slice(0, 4)
+        .map((p) => `• [${p.name}](${p.productUrl}) (${p.brand}): tổng còn **${p.totalStock}** (${p.sizeStockSummary || 'xem trang sản phẩm'})`)
+        .join('\n');
+      return isEn
+        ? `Live stock snapshot from our database right now:\n${lines}\n\nNote: Stock updates in real time and is atomically locked at checkout to prevent overselling.`
+        : `Số lượng tồn kho trực tiếp từ hệ thống ngay lúc này:\n${lines}\n\n*Lưu ý: Tồn kho cập nhật theo thời gian thực và được khóa dòng tự động khi đặt hàng nên không bao giờ bán vượt tồn kho.*`;
     }
 
     if (

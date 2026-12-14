@@ -5,6 +5,10 @@ import {
   sanitizeUntrusted,
   wrapUntrustedBlock,
 } from '../promptSafety.js';
+import {
+  summarizeAdminCatalogAndQuality,
+  type AdminAnalyticsSummary,
+} from './analyticsSummary.js';
 import type { AiBotDefinition, AiChatRequestInput, AiLocale } from './types.js';
 import type { TokenPayload } from '@fitvision3d/service-kit';
 
@@ -76,6 +80,7 @@ export interface AdminAiContext {
     targetType: string;
     createdAt: string;
   }>;
+  qualityAnalytics: AdminAnalyticsSummary;
 }
 
 export const adminBot: AiBotDefinition<AdminAiContext> = {
@@ -97,6 +102,8 @@ export const adminBot: AiBotDefinition<AdminAiContext> = {
       products?: any[];
       orders?: any[];
       settings?: any;
+      negativeReviews?: any[];
+      positiveReviews?: any[];
     }>(env.COMMERCE_SERVICE_URL, '/internal/ai-context/admin').catch(() => null);
     const statsRes = adminCtx?.stats ? { status: 'fulfilled' as const, value: adminCtx.stats } : { status: 'rejected' as const, reason: null };
     const shopsRes = Array.isArray(adminCtx?.shops) ? { status: 'fulfilled' as const, value: adminCtx.shops } : { status: 'rejected' as const, reason: null };
@@ -277,6 +284,13 @@ export const adminBot: AiBotDefinition<AdminAiContext> = {
           }))
         : [];
 
+    const qualityAnalytics = summarizeAdminCatalogAndQuality(
+      allProducts,
+      allOrders,
+      adminCtx?.negativeReviews || [],
+      adminCtx?.positiveReviews || []
+    );
+
     return {
       stats,
       topProducts,
@@ -289,6 +303,7 @@ export const adminBot: AiBotDefinition<AdminAiContext> = {
       systemSettings,
       activeVouchers,
       recentAuditActions,
+      qualityAnalytics,
     };
   },
 
@@ -303,11 +318,36 @@ export const adminBot: AiBotDefinition<AdminAiContext> = {
     ].join('\n');
 
     const topProductsText =
-      ctx.topProducts.length > 0
-        ? ctx.topProducts
-            .map((p) => `- ${p.name} (${p.brandName}): sold=${p.soldCount}, price=${p.price.toLocaleString('vi-VN')} VND, rating=${p.rating.toFixed(1)}★ | Link: ${p.productUrl}`)
+      ctx.qualityAnalytics.bestSellingProducts.length > 0
+        ? ctx.qualityAnalytics.bestSellingProducts
+            .map((p) => `- ${p.name} (${p.brandName}, ${p.categoryVi}): sold=${p.soldCount}, price=${p.price.toLocaleString('vi-VN')} VND, rating=${p.reviewsCount > 0 ? `★${p.rating.toFixed(1)} (${p.reviewsCount})` : '0 reviews'} | Link: ${p.productUrl}`)
             .join('\n')
-        : 'No products in catalog yet.';
+        : 'NO_SALES_YET (0 paid/completed units sold platform-wide so far).';
+
+    const qualityAndModerationText = [
+      ctx.qualityAnalytics.topRatedProducts.length > 0
+        ? `TOP RATED PRODUCTS: ${ctx.qualityAnalytics.topRatedProducts.map((p) => `${p.name} (${p.brandName}): ★${p.rating.toFixed(1)} (${p.reviewsCount} reviews) | Link: ${p.productUrl}`).join('; ')}`
+        : 'TOP RATED PRODUCTS: NO_REVIEWS_YET (0 verified customer reviews platform-wide).',
+      ctx.qualityAnalytics.poorlyRatedProducts.length > 0
+        ? `POORLY RATED PRODUCTS (<= 3.0★): ${ctx.qualityAnalytics.poorlyRatedProducts.map((p) => `${p.name} (${p.brandName}): ★${p.rating.toFixed(1)} (${p.reviewsCount} reviews) | Link: ${p.productUrl}`).join('; ')}`
+        : 'POORLY RATED PRODUCTS (<= 3.0★): none.',
+      ctx.qualityAnalytics.negativeReviews.length > 0
+        ? `NEGATIVE REVIEWS (1-2★): ${ctx.qualityAnalytics.negativeReviews.map((r) => `[${r.rating}★] ${r.productName} (${r.brandName}): "${r.comment}"`).join(' | ')}`
+        : 'NEGATIVE REVIEWS (1-2★): none (0 negative reviews).',
+      ctx.qualityAnalytics.positiveReviews.length > 0
+        ? `POSITIVE REVIEWS (4-5★): ${ctx.qualityAnalytics.positiveReviews.map((r) => `[${r.rating}★] ${r.productName} (${r.brandName}): "${r.comment}"`).join(' | ')}`
+        : 'POSITIVE REVIEWS (4-5★): none yet.',
+      ctx.qualityAnalytics.returnComplaints.length > 0
+        ? `RETURN COMPLAINT ORDERS: ${ctx.qualityAnalytics.returnComplaints.map((c) => `${c.orderId} (${c.storeName}, ${c.returnStatus}): "${c.reason}"`).join('; ')}`
+        : 'RETURN COMPLAINT ORDERS: none (0 return disputes).',
+      ctx.qualityAnalytics.outOfStockProducts.length > 0
+        ? `OUT OF STOCK PRODUCTS: ${ctx.qualityAnalytics.outOfStockProducts.map((p) => `${p.name} (${p.brandName})`).join('; ')}`
+        : 'OUT OF STOCK PRODUCTS: none.',
+      ctx.qualityAnalytics.lowStockProducts.length > 0
+        ? `LOW STOCK PRODUCTS: ${ctx.qualityAnalytics.lowStockProducts.map((p) => `${p.name} (${p.brandName}): ${p.sizeStockSummary}`).join('; ')}`
+        : 'LOW STOCK PRODUCTS: none.',
+      'USER PRODUCT REPORT FEATURE STATUS: Dedicated buyer abuse/counterfeit report table (product_reports) is NOT built in this MVP (planned for post-MVP roadmap). Currently, admins monitor quality/risk via 1-2★ verified reviews and buyer return complaints, and can hide products in CATALOG or suspend shops in STORES.',
+    ].join('\n');
 
     const topShopsText =
       ctx.topShops.length > 0
@@ -359,7 +399,13 @@ export const adminBot: AiBotDefinition<AdminAiContext> = {
 LANGUAGE RULE: Reply in the exact language of the user's latest message (Vietnamese or English). Only default to ${lang} if the message is ambiguous.
 SHORTHAND UNDERSTANDING: Interpret unaccented Vietnamese, typos, and shorthand naturally (sp=sản phẩm, đh/dh=đơn hàng, kh=khách hàng, dt=doanh thu, 1s..5s=1..5 sao, k/ko=không, đc/dc=được, bn=bao nhiêu).
 CLICKABLE LINKS RULE: When referencing a top product or top shop, include clickable Markdown links using ONLY exact links from the context (e.g. [Product Name](/?product=...) or [Shop Name](/stores/...)).
-STYLE: Crisp, objective, concise (2–4 short sentences or at most 3 brief bullets unless asked for a detailed report), and grounded strictly in the provided platform data. Never invent metrics, links, users, or audit events, and NEVER mention internal block names in your reply.
+TRUTHFULNESS & MODERATION RULE (CRITICAL):
+- NEVER fabricate best-sellers when TOP_PRODUCTS_BY_SALES says NO_SALES_YET, and NEVER fabricate top-rated/negative reviews when NO_REVIEWS_YET / none.
+- When asked for "đánh giá tốt nhất / xịn nhất", use TOP RATED PRODUCTS & POSITIVE REVIEWS (4-5★).
+- When asked for "đánh giá tiêu cực / tệ / 1-2 sao", use POORLY RATED PRODUCTS & NEGATIVE REVIEWS (1-2★) and advise Admin to inspect in CATALOG (hide product) or STORES (suspend shop).
+- When asked about "sản phẩm bị report / tố cáo hàng giả / hàng lậu / vi phạm", state honestly that a dedicated user abuse-report queue is on the post-MVP roadmap, AND immediately surface the real risk signals we DO have right now: 1–2★ negative reviews + return-complaint orders (with reasons).
+- REAL-TIME STOCK: Stock figures reflect live PostgreSQL state; checkout uses ACID + SELECT FOR UPDATE locking to prevent overselling.
+STYLE: Crisp, objective, concise (3–5 short sentences or at most 3–5 brief bullets unless asked for a detailed report), and grounded strictly in the provided platform data. Never invent metrics, links, users, reports, or audit events, never leave a truncated bullet, and NEVER mention internal block names in your reply.
 
 ADMIN PORTAL WORKFLOWS YOU CAN ADVISE ON:
 - STORES: Review KYC & approve/reject pending shop applications.
@@ -376,6 +422,7 @@ ${wrapUntrustedBlock('PLATFORM_KPIS', kpiText)}
 ${wrapUntrustedBlock('URGENT_ADMIN_QUEUES', urgentQueuesText)}
 ${wrapUntrustedBlock('SYSTEM_SETTINGS', settingsText)}
 ${wrapUntrustedBlock('TOP_PRODUCTS_BY_SALES', topProductsText)}
+${wrapUntrustedBlock('QUALITY_REVIEWS_AND_RISK_SIGNALS', qualityAndModerationText)}
 ${wrapUntrustedBlock('TOP_SHOPS_BY_REVENUE', topShopsText)}
 ${wrapUntrustedBlock('PENDING_SHOPS', pendingText)}
 ${wrapUntrustedBlock('ACTIVE_VOUCHERS', voucherText)}
@@ -388,19 +435,91 @@ ${COMMON_SECURITY_GUARDRAILS}`;
     const isEn = locale === 'en';
     const q = query.toLowerCase();
 
-    if (/(sản phẩm bán chạy|top sản phẩm|mặt hàng|best.*product|top.*product)/i.test(q)) {
-      if (ctx.topProducts.length === 0) {
-        return isEn
-          ? `There are **${ctx.stats.totalProducts}** products on the platform, with no recorded sales volume yet.`
-          : `Sàn hiện có **${ctx.stats.totalProducts}** sản phẩm nhưng chưa phát sinh lượt bán thực tế.`;
+    if (/(report|tố cáo|báo cáo vi phạm|hàng giả|hàng lậu|vi phạm|không phù hợp|abuse|counterfeit)/i.test(q)) {
+      const negLines = ctx.qualityAnalytics.negativeReviews
+        .slice(0, 4)
+        .map((r) => `• **${r.productName}** (${r.brandName}) — ${r.rating}★: "${r.comment}"`)
+        .join('\n');
+      const retLines = ctx.qualityAnalytics.returnComplaints
+        .slice(0, 4)
+        .map((c) => `• Đơn **${c.orderId}** (${c.storeName} · ${c.returnStatus}): "${c.reason}"`)
+        .join('\n');
+      if (isEn) {
+        return (
+          `FitVision 3D does not yet have a dedicated buyer counterfeit/abuse report queue (planned for post-MVP). Currently, quality risks are monitored via **1–2★ verified reviews** and **buyer return complaints**:\n` +
+          `${negLines ? `Negative reviews:\n${negLines}\n` : '• 0 negative reviews (1–2★).\n'}` +
+          `${retLines ? `Return complaints:\n${retLines}\n` : '• 0 return complaints.\n'}` +
+          `To take action, hide violating items in **CATALOG** or suspend the shop in **STORES**.`
+        );
       }
-      const lines = ctx.topProducts
-        .slice(0, 3)
-        .map((p) => `• [${p.name}](${p.productUrl}) (${p.brandName}): ${p.price.toLocaleString('vi-VN')}₫ · đã bán ${p.soldCount}`)
+      return (
+        `Hệ thống hiện **chưa có tính năng nút Tố cáo sản phẩm/hàng giả riêng** (nằm ở lộ trình mở rộng sau MVP). Hiện tại Admin giám sát rủi ro qua **2 tín hiệu thật**: đánh giá tiêu cực (1–2★) từ khách đã mua và đơn khiếu nại hoàn hàng:\n` +
+        `${negLines ? `**Đánh giá tiêu cực (1–2★):**\n${negLines}\n` : '• Hiện có **0** đánh giá tiêu cực (1–2★).\n'}` +
+        `${retLines ? `**Đơn khiếu nại hoàn hàng:**\n${retLines}\n` : '• Hiện có **0** đơn khiếu nại hoàn hàng.\n'}` +
+        `Khi phát hiện vi phạm, bạn có thể **Ẩn sản phẩm** ở tab **CATALOG** hoặc **Tạm đình chỉ Shop** ở tab **STORES**.`
+      );
+    }
+
+    if (/(đánh giá tiêu cực|đánh giá tệ|chê|1 sao|2 sao|1s|2s|bad review|negative|low rated)/i.test(q)) {
+      if (!ctx.qualityAnalytics.hasNegativeReviews) {
+        return isEn
+          ? 'Platform-wide check: **0** poorly-rated products (≤ 3★) and **0** negative reviews (1–2★) right now.'
+          : 'Toàn sàn hiện có **0** sản phẩm bị đánh giá tệ (≤ 3★) và **0** bình luận tiêu cực (1–2★).';
+      }
+      const lines = ctx.qualityAnalytics.negativeReviews
+        .slice(0, 5)
+        .map((r) => `• [${r.productName}](${r.productUrl}) (${r.brandName}) — **${r.rating}★**: "${r.comment}"`)
         .join('\n');
       return isEn
-        ? `Top products on FitVision 3D:\n${lines}`
-        : `Top sản phẩm nổi bật trên toàn sàn:\n${lines}`;
+        ? `Products with negative reviews (1–2★) across the platform:\n${lines}`
+        : `Các sản phẩm bị đánh giá tiêu cực (1–2★) trên toàn sàn cần kiểm duyệt:\n${lines}`;
+    }
+
+    if (/(xịn nhất|đánh giá tốt|đánh giá cao|5 sao|top rated|best rated)/i.test(q)) {
+      if (ctx.qualityAnalytics.topRatedProducts.length === 0) {
+        return isEn
+          ? `There are **${ctx.stats.totalProducts}** products on the platform, with **0** verified customer reviews recorded yet.`
+          : `Toàn sàn hiện có **${ctx.stats.totalProducts}** sản phẩm nhưng **chưa có lượt đánh giá nào** từ khách đã mua hàng.`;
+      }
+      const lines = ctx.qualityAnalytics.topRatedProducts
+        .slice(0, 3)
+        .map((p) => `• [${p.name}](${p.productUrl}) (${p.brandName}): **★${p.rating.toFixed(1)}** (${p.reviewsCount} đánh giá)`)
+        .join('\n');
+      return isEn
+        ? `Highest-rated products platform-wide:\n${lines}`
+        : `Top sản phẩm được đánh giá cao nhất toàn sàn:\n${lines}`;
+    }
+
+    if (/(tồn kho|hết hàng|sắp hết|stock)/i.test(q)) {
+      const oos = ctx.qualityAnalytics.outOfStockProducts
+        .map((p) => `• **Hết hàng:** [${p.name}](${p.productUrl}) (${p.brandName})`)
+        .join('\n');
+      const low = ctx.qualityAnalytics.lowStockProducts
+        .map((p) => `• **Sắp hết:** [${p.name}](${p.productUrl}) (${p.brandName}) — ${p.sizeStockSummary}`)
+        .join('\n');
+      if (!oos && !low) {
+        return isEn
+          ? 'All active products across the platform currently have healthy inventory.'
+          : 'Tất cả sản phẩm đang mở bán trên toàn sàn hiện đều có mức tồn kho ổn định.';
+      }
+      return isEn
+        ? `Platform inventory alerts:\n${[oos, low].filter(Boolean).join('\n')}`
+        : `Cảnh báo tồn kho toàn sàn (trực tiếp từ PostgreSQL):\n${[oos, low].filter(Boolean).join('\n')}`;
+    }
+
+    if (/(sản phẩm bán chạy|top sản phẩm|mặt hàng|best.*product|top.*product)/i.test(q)) {
+      if (!ctx.qualityAnalytics.hasAnySales) {
+        return isEn
+          ? `There are **${ctx.stats.totalProducts}** products on the platform, with **0** recorded sales volume yet.`
+          : `Sàn hiện có **${ctx.stats.totalProducts}** sản phẩm nhưng **chưa phát sinh lượt bán** thực tế nào.`;
+      }
+      const lines = ctx.qualityAnalytics.bestSellingProducts
+        .slice(0, 3)
+        .map((p) => `• [${p.name}](${p.productUrl}) (${p.brandName}): ${p.price.toLocaleString('vi-VN')}₫ · đã bán **${p.soldCount}**`)
+        .join('\n');
+      return isEn
+        ? `Top best-selling products on FitVision 3D:\n${lines}`
+        : `Top sản phẩm bán chạy nhất trên toàn sàn:\n${lines}`;
     }
 
     if (/(shop.*bán chạy|cửa hàng.*bán chạy|top shop|best.*shop|uy tín)/i.test(q)) {
