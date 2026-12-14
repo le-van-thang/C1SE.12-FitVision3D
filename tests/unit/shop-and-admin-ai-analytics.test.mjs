@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  findRequestedMonthBucket,
+  formatRevenueTimelineForPrompt,
   summarizeAdminCatalogAndQuality,
+  summarizeRevenueTimeline,
   summarizeShopCatalogAndReviews,
 } from '../../services/measurement-assistant-service/src/modules/ai/bots/analyticsSummary.ts';
 
@@ -156,4 +159,136 @@ test('Admin analytics scales to 100 products and surfaces negative reviews, retu
   assert.equal(adminSummary.returnComplaints.length, 1);
   assert.equal(adminSummary.returnComplaints[0].orderId, 'FV3D-RET1');
   assert.equal(adminSummary.outOfStockProducts[0].name, 'Sản phẩm #99');
+});
+
+test('summarizeRevenueTimeline groups orders accurately in Vietnam UTC+7 timezone and excludes cancelled/unpaid', () => {
+  // Reference "now": 2026-12-14 23:00 VN time = 2026-12-14T16:00:00Z
+  const now = new Date('2026-12-14T16:00:00.000Z');
+  const orders = [
+    // Today (Dec 14 VN) — paid
+    {
+      id: 'ORD-1',
+      status: 'confirmed',
+      payment_status: 'paid',
+      total_amount: 5000000,
+      shop_payout_vnd: 4750000,
+      created_at: '2026-12-14T10:00:00.000Z', // 17:00 VN Dec 14
+    },
+    // Late night UTC Nov 30 18:00Z = Dec 1 01:00 VN -> MUST count in December!
+    {
+      id: 'ORD-2',
+      status: 'completed',
+      payment_status: 'paid',
+      total_amount: 7000000,
+      created_at: '2026-11-30T18:00:00.000Z',
+    },
+    // Previous month (Nov 15 VN)
+    {
+      id: 'ORD-3',
+      status: 'completed',
+      payment_status: 'paid',
+      total_amount: 8000000,
+      created_at: '2026-11-15T05:00:00.000Z',
+    },
+    // Cancelled order in Dec — MUST be excluded
+    {
+      id: 'ORD-4',
+      status: 'cancelled',
+      payment_status: 'refunded',
+      total_amount: 9999000,
+      created_at: '2026-12-10T05:00:00.000Z',
+    },
+    // Unpaid pending order in Dec — MUST be excluded
+    {
+      id: 'ORD-5',
+      status: 'pending',
+      payment_status: 'unpaid',
+      total_amount: 3000000,
+      created_at: '2026-12-14T12:00:00.000Z',
+    },
+    // Completed order later refunded (payment_status = refunded) — MUST be excluded
+    {
+      id: 'ORD-6',
+      status: 'completed',
+      payment_status: 'refunded',
+      total_amount: 4500000,
+      created_at: '2026-12-12T10:00:00.000Z',
+    },
+    // Completed order later refunded (return_status = REFUNDED) — MUST be excluded
+    {
+      id: 'ORD-7',
+      status: 'completed',
+      payment_status: 'paid',
+      return_status: 'REFUNDED',
+      total_amount: 2500000,
+      created_at: '2026-12-13T10:00:00.000Z',
+    },
+  ];
+
+  const rt = summarizeRevenueTimeline(orders, now);
+  assert.equal(rt.todayDateKey, '2026-12-14');
+  assert.equal(rt.today.ordersCount, 1);
+  assert.equal(rt.today.grossVnd, 5000000);
+  assert.equal(rt.today.netVnd, 4750000);
+  assert.equal(rt.today.netIsBeforePaypalFee, false);
+
+  // Dec 2026 = ORD-1 (5M) + ORD-2 (7M) = 12M (ORD-6 & ORD-7 refunded MUST NOT be counted!)
+  assert.equal(rt.currentMonth.monthKey, '2026-12');
+  assert.equal(rt.currentMonth.labelEn, '12/2026');
+  assert.equal(rt.currentMonth.ordersCount, 2);
+  assert.equal(rt.currentMonth.grossVnd, 12000000);
+  // ORD-2 lacks shop_payout_vnd & paypal_fee_usd -> flags transparent before-PayPal-fee estimate
+  assert.equal(rt.currentMonth.netIsBeforePaypalFee, true);
+
+  // Nov 2026 = ORD-3 (8M) -> MoM = +50%
+  assert.equal(rt.previousMonth.monthKey, '2026-11');
+  assert.equal(rt.previousMonth.labelEn, '11/2026');
+  assert.equal(rt.previousMonth.grossVnd, 8000000);
+  assert.equal(rt.monthOverMonthChangePct, 50);
+  assert.equal(rt.monthlyBreakdown.length, 6);
+
+  // Prompt formatting & query matching (VI + EN labels)
+  const promptBlock = formatRevenueTimelineForPrompt(rt);
+  assert.match(promptBlock, /2026-12: 2 orders/);
+  assert.match(promptBlock, /\+50%/);
+
+  const qDec = findRequestedMonthBucket('doanh thu tháng 12 của shop là bao nhiêu?', rt);
+  assert.equal(qDec?.labelVi, 'Tháng 12/2026');
+  assert.equal(qDec?.labelEn, '12/2026');
+  assert.equal(qDec?.bucket.grossVnd, 12000000);
+
+  const qPrev = findRequestedMonthBucket('so sánh doanh thu tháng trước', rt);
+  assert.equal(qPrev?.labelVi, 'Tháng 11/2026');
+  assert.equal(qPrev?.labelEn, '11/2026');
+  assert.equal(qPrev?.bucket.grossVnd, 8000000);
+
+  const qToday = findRequestedMonthBucket('hôm nay bán được bao nhiêu tiền?', rt);
+  assert.equal(qToday?.labelEn, 'Today (2026-12-14)');
+  assert.equal(qToday?.bucket.grossVnd, 5000000);
+
+  const qEmpty = findRequestedMonthBucket('doanh thu tháng 8 là bao nhiêu?', rt);
+  assert.equal(qEmpty?.labelVi, 'Tháng 8/2026');
+  assert.equal(qEmpty?.labelEn, '08/2026');
+  assert.equal(qEmpty?.bucket.grossVnd, 0);
+  assert.equal(qEmpty?.bucket.ordersCount, 0);
+
+  // Order with explicit paypal_fee_usd + exchange_rate_vnd deducts BOTH platform fee & PayPal fee
+  const paypalOrderRt = summarizeRevenueTimeline(
+    [
+      {
+        id: 'ORD-PP',
+        status: 'completed',
+        payment_status: 'paid',
+        total_amount: 1000000,
+        platform_fee_rate: 0.05,
+        paypal_fee_usd: 2.0,
+        exchange_rate_vnd: 25400,
+        created_at: '2026-12-14T10:00:00.000Z',
+      },
+    ],
+    now
+  );
+  // 1,000,000 - 50,000 (5% platform) - 50,800 ($2 * 25,400 PayPal) = 899,200
+  assert.equal(paypalOrderRt.currentMonth.netVnd, 899200);
+  assert.equal(paypalOrderRt.currentMonth.netIsBeforePaypalFee, false);
 });
