@@ -11,6 +11,13 @@ import {
   parseBodyMetricsFromQuery,
   recommendSizesFromMetrics,
 } from './sizingAdvisor.js';
+import {
+  retrieveCatalogForQuery,
+  type CatalogHonestyNotice,
+  type CatalogQueryIntent,
+  type CatalogTelemetry,
+  type EnrichedCatalogItem,
+} from './catalogRetriever.js';
 import type { AiBotDefinition, AiChatRequestInput, AiLocale } from './types.js';
 import type { TokenPayload } from '@fitvision3d/service-kit';
 
@@ -72,17 +79,11 @@ export interface CustomerAiContext {
     title: string;
     shopName: string;
   }>;
-  catalogHighlights: Array<{
-    name: string;
-    brand: string;
-    shopUrl: string;
-    category: string;
-    price: number;
-    rating: number;
-    reviewsCount: number;
-    inStockSizes: string[];
-    productUrl: string;
-  }>;
+  catalogHighlights: EnrichedCatalogItem[];
+  catalogTelemetry: CatalogTelemetry;
+  catalogIntent: CatalogQueryIntent;
+  catalogHonestyNotice: CatalogHonestyNotice;
+  catalogDisplayCount: number;
 }
 
 export const customerBot: AiBotDefinition<CustomerAiContext> = {
@@ -122,29 +123,11 @@ export const customerBot: AiBotDefinition<CustomerAiContext> = {
 
     const commerceCtx = commerceCtxRes.status === 'fulfilled' ? commerceCtxRes.value : null;
     const products = Array.isArray(commerceCtx?.products) ? commerceCtx.products : [];
-    const catalogHighlights: CustomerAiContext['catalogHighlights'] = products.slice(0, 15).map((p: any) => {
-      const variants = Array.isArray(p.variants) ? p.variants : [];
-      const inStockSizes = Array.from(
-        new Set(
-          variants
-            .filter((v: any) => Number(v.stock ?? 0) > 0 && v.size_label)
-            .map((v: any) => sanitizeUntrusted(v.size_label, 12))
-        )
-      ) as string[];
-      const slugOrId = sanitizeUntrusted(p.slug || p.id || '', 90);
-      const brand = sanitizeUntrusted(p.brand_name || 'FitVision', 40);
-      return {
-        name: sanitizeUntrusted(p.name, 90),
-        brand,
-        shopUrl: `/stores/${encodeURIComponent(brand)}`,
-        category: sanitizeUntrusted(p.category, 40),
-        price: Number(p.sale_price || p.price || 0),
-        rating: Number(p.rating || 0),
-        reviewsCount: Number(p.reviews_count || 0),
-        inStockSizes,
-        productUrl: slugOrId ? `/?product=${encodeURIComponent(slugOrId)}` : '/',
-      };
+    const retrievedCatalog = retrieveCatalogForQuery(products, input.query, {
+      rankingLimit: 5,
+      generalLimit: 8,
     });
+    const catalogHighlights = retrievedCatalog.items;
 
     // 2. Build customer biometric, cart, wishlist, shops, combos, vouchers & order context safely
     const publicShops: CustomerAiContext['publicShops'] = Array.isArray(commerceCtx?.shops)
@@ -290,6 +273,10 @@ export const customerBot: AiBotDefinition<CustomerAiContext> = {
       activeCombos,
       activeVouchers,
       catalogHighlights,
+      catalogTelemetry: retrievedCatalog.telemetry,
+      catalogIntent: retrievedCatalog.parsed.intent,
+      catalogHonestyNotice: retrievedCatalog.honestyNotice,
+      catalogDisplayCount: retrievedCatalog.parsed.requestedDisplayCount,
     };
   },
 
@@ -302,13 +289,34 @@ export const customerBot: AiBotDefinition<CustomerAiContext> = {
         ? 'Authenticated user has not saved 3D measurements yet.'
         : 'Guest visitor (not signed in). Do NOT invent measurements unless they type them.';
 
+    const catalogTelemetryText = [
+      `TotalLiveProducts: ${ctx.catalogTelemetry.totalProducts}`,
+      `ProductsWithCustomerReviews: ${ctx.catalogTelemetry.reviewedProductsCount}`,
+      `ProductsWithRecordedSales: ${ctx.catalogTelemetry.soldProductsCount}`,
+      `ProductsOnSale: ${ctx.catalogTelemetry.onSaleProductsCount}`,
+      ctx.catalogTelemetry.priceMin > 0
+        ? `PriceRangeVND: ${ctx.catalogTelemetry.priceMin.toLocaleString('vi-VN')} - ${ctx.catalogTelemetry.priceMax.toLocaleString('vi-VN')}`
+        : 'PriceRangeVND: N/A',
+      `DetectedIntent: ${ctx.catalogIntent} (show top ${ctx.catalogDisplayCount})`,
+      `HonestyNotice: ${ctx.catalogHonestyNotice}`,
+    ].join(' | ');
+
     const catalogText =
       ctx.catalogHighlights.length > 0
         ? ctx.catalogHighlights
             .map((p) => {
               const sizes = p.inStockSizes.length > 0 ? p.inStockSizes.join('/') : 'Check product page';
-              const rev = p.reviewsCount > 0 ? ` | ★${p.rating.toFixed(1)} (${p.reviewsCount})` : '';
-              return `- ${p.name} | Shop: ${p.brand} | ShopLink: ${p.shopUrl} | Category: ${p.category} | Price: ${p.price.toLocaleString('vi-VN')} VND | Sizes: ${sizes}${rev} | ProductLink: ${p.productUrl}`;
+              const priceStr =
+                p.discountPct > 0
+                  ? `${p.effectivePrice.toLocaleString('vi-VN')} VND (sale -${p.discountPct}% from ${p.originalPrice.toLocaleString('vi-VN')} VND)`
+                  : `${p.effectivePrice.toLocaleString('vi-VN')} VND`;
+              const rev =
+                p.reviewsCount > 0
+                  ? `Reviews: ★${p.rating.toFixed(1)} (${p.reviewsCount})`
+                  : 'Reviews: 0 (chưa có đánh giá)';
+              const sold = p.soldCount > 0 ? `Sold: ${p.soldCount}` : 'Sold: 0';
+              const datePart = p.createdAt ? ` | CreatedAt: ${p.createdAt}` : '';
+              return `- ${p.name} | Shop: ${p.brand} [${p.shopTier}] | ShopLink: ${p.shopUrl} | Cat: ${p.category} (${p.genderTarget}) | Price: ${priceStr} | ${rev} | ${sold}${datePart} | Sizes: ${sizes} | ProductLink: ${p.productUrl}`;
             })
             .join('\n')
         : 'No live products available in catalog yet.';
@@ -382,7 +390,14 @@ CLICKABLE LINKS RULE: When recommending products or shops, ALWAYS include clicka
 - 3D Body Scan: [Quét AI 3D tại đây](/dashboard) or [3D AI Scan here](/dashboard)
 - Storefront Catalog: [Xem Gian Hàng](/) or [Browse Catalog](/)
 FOLLOW-UP & SHOP OWNERSHIP RULE: Read the recent conversation history carefully. When the user asks follow-up questions like "cái này thuộc shop nào", "cái đầu tiên của shop nào", or "cho link shop", resolve the referenced product(s) from the previous assistant turn against PUBLIC_CATALOG, state the exact Shop name for each product, and include its clickable ShopLink [Shop Name](/stores/...) (NEVER answer vaguely with only [Xem Gian Hàng](/)).
-STYLE: Warm, concise (2–4 short sentences or at most 3 brief bullets; expand only when asked for details), and grounded strictly in the provided data. Put each bullet on ONE continuous line like "• [Product Name](ProductLink) — [Shop Name](ShopLink): Price" (never put a newline right after "•"). Never invent product names, prices, links, sizes, measurements, or order IDs, and NEVER mention internal block names in your reply.
+TRUTHFULNESS & ZERO-HALLUCINATION RULE (CRITICAL):
+- PUBLIC_CATALOG is ALREADY pre-filtered and pre-ranked from ALL products in PostgreSQL for this exact query. Rely ONLY on its exact fields (CreatedAt, Sold, Reviews, Price, Discount, Sizes).
+- NEVER call products "đánh giá cao" / "nhiều sao" / "top-rated" when Reviews = 0! If HonestyNotice is NO_REVIEWS_YET, state clearly and honestly that products on the storefront do not have verified customer reviews yet (FitVision 3D only allows verified buyers to leave reviews), then recommend the newest items instead.
+- NEVER call products "bán chạy" / "best-selling" when Sold = 0! If HonestyNotice is NO_SALES_YET, state honestly that these newly listed items have no recorded sales yet, then show the newest/featured items.
+- If HonestyNotice is NO_SALE_ITEMS, state honestly that no products are currently discounted. If HonestyNotice is NO_FILTER_MATCH, explain that no exact match was found for their price/category filter and offer the closest alternatives.
+- For ranking questions ("mới nhất", "bán chạy nhất", "đánh giá cao nhất", "rẻ nhất", "đang giảm giá"), list at most Top ${ctx.catalogDisplayCount} items cleanly with their relevant real metric (date, sold count, real stars, or discount %).
+- ALWAYS complete every sentence and bullet cleanly (NEVER leave a hanging bullet "•") and answer ALL parts of the user's question.
+STYLE: Warm, clear, concise (3–5 short sentences or at most 3 brief bullets; expand only when asked for details), and grounded strictly in the provided data. Put each bullet on ONE continuous line like "• [Product Name](ProductLink) — [Shop Name](ShopLink): Price" (never put a newline right after "•"). Never invent product names, prices, links, sizes, measurements, reviews, sales, or order IDs, and NEVER mention internal block names in your reply.
 
 PLATFORM KNOWLEDGE (FACTS YOU CAN CITE):
 - 3D Body Scan: 1 A-pose photo extracts 13 ISO 8559-1 body metrics (target MAE < 5.0 cm) and builds a 10,475-vertex 3D mannequin. Entering height & weight calibrates 2D scale ambiguity (~3–4 cm better accuracy).
@@ -404,6 +419,7 @@ ${wrapUntrustedBlock('CUSTOMER_MEMBERSHIP', memberText)}
 ${wrapUntrustedBlock('PUBLIC_SHOPS', shopsText)}
 ${wrapUntrustedBlock('ACTIVE_COMBOS', combosText)}
 ${wrapUntrustedBlock('ACTIVE_VOUCHERS', vouchersText)}
+${wrapUntrustedBlock('CATALOG_TELEMETRY', catalogTelemetryText)}
 ${wrapUntrustedBlock('PUBLIC_CATALOG', catalogText)}${shopAppNote}
 
 ${COMMON_SECURITY_GUARDRAILS}`;
@@ -563,7 +579,7 @@ ${COMMON_SECURITY_GUARDRAILS}`;
                 .map((p) => {
                   const isBottom = /(pant|trouser|chino|quan|short)/i.test(p.category.toLowerCase());
                   const sz = isBottom ? rec.bottomSize : rec.topSize;
-                  return `• [${p.name}](${p.productUrl}) — [${p.brand}](${p.shopUrl}): ${p.price.toLocaleString('vi-VN')}₫ (${isEn ? 'suggested size' : 'gợi ý size'} **${sz}**)`;
+                  return `• [${p.name}](${p.productUrl}) — [${p.brand}](${p.shopUrl}): ${p.effectivePrice.toLocaleString('vi-VN')}₫ (${isEn ? 'suggested size' : 'gợi ý size'} **${sz}**)`;
                 })
                 .join('\n')
             : '';
@@ -586,23 +602,81 @@ ${COMMON_SECURITY_GUARDRAILS}`;
 
     if (
       ctx.catalogHighlights.length > 0 &&
-      /(shop|cửa hàng|gian hàng|uy tín|bán chạy|nổi bật|sản phẩm|quần|áo|sơ mi|polo|blazer|đầm|váy|gợi ý|tìm|mua|store|brand|best|top|shirt|pants|dress)/i.test(
-        q
-      )
+      (ctx.catalogIntent !== 'general' ||
+        /(shop|cửa hàng|gian hàng|uy tín|bán chạy|nổi bật|mới nhất|mới về|giảm giá|sale|rẻ nhất|đắt nhất|đánh giá|sản phẩm|quần|áo|sơ mi|polo|blazer|đầm|váy|gợi ý|tìm|mua|store|brand|best|top|new|latest|cheap|shirt|pants|dress)/i.test(
+          q
+        ))
     ) {
-      const sorted = [...ctx.catalogHighlights].sort(
-        (a, b) => b.rating - a.rating || b.reviewsCount - a.reviewsCount
-      );
-      const topItems = sorted.slice(0, 3);
-      const lines = topItems
-        .map((p) => {
-          const rev = p.reviewsCount > 0 ? ` — ★${p.rating.toFixed(1)} (${p.reviewsCount})` : '';
-          return `• [${p.name}](${p.productUrl}) — [${p.brand}](${p.shopUrl}): ${p.price.toLocaleString('vi-VN')}₫${rev}`;
-        })
-        .join('\n');
+      const topItems = ctx.catalogHighlights.slice(0, ctx.catalogDisplayCount || 3);
+      const formatCatalogLine = (p: EnrichedCatalogItem) => {
+        const pricePart =
+          p.discountPct > 0
+            ? `${p.effectivePrice.toLocaleString('vi-VN')}₫ (giảm ${p.discountPct}% từ ${p.originalPrice.toLocaleString('vi-VN')}₫)`
+            : `${p.effectivePrice.toLocaleString('vi-VN')}₫`;
+        const badges: string[] = [];
+        if (p.reviewsCount > 0) badges.push(`★${p.rating.toFixed(1)} (${p.reviewsCount} ${isEn ? 'reviews' : 'đánh giá'})`);
+        if (p.soldCount > 0) badges.push(`${isEn ? 'Sold' : 'Đã bán'} ${p.soldCount}`);
+        if (ctx.catalogIntent === 'newest' && p.createdAt) badges.push(`${isEn ? 'Added' : 'Đăng'} ${p.createdAt}`);
+        const suffix = badges.length > 0 ? ` — ${badges.join(' · ')}` : '';
+        return `• [${p.name}](${p.productUrl}) — [${p.brand}](${p.shopUrl}): ${pricePart}${suffix}`;
+      };
+      const lines = topItems.map(formatCatalogLine).join('\n');
+
+      if (ctx.catalogHonestyNotice === 'NO_REVIEWS_YET') {
+        return isEn
+          ? `Currently, none of the newly listed products have verified customer reviews yet (FitVision 3D only allows verified buyers to leave reviews). Here are our latest arrivals you can check out:\n${lines}`
+          : `Hiện tại các sản phẩm mới đăng trên sàn **chưa có lượt đánh giá nào** từ khách hàng (FitVision 3D chỉ cho phép khách đã mua hàng thành công đánh giá để chống review ảo). Dưới đây là các sản phẩm mới nhất bạn có thể tham khảo:\n${lines}`;
+      }
+      if (ctx.catalogHonestyNotice === 'NO_SALES_YET') {
+        return isEn
+          ? `These newly launched items do not have recorded sales yet. Here are the latest items currently available:\n${lines}`
+          : `Hiện tại các sản phẩm mới lên kệ **chưa ghi nhận lượt bán** nào. Dưới đây là các mẫu mới nhất đang mở bán để bạn tham khảo:\n${lines}`;
+      }
+      if (ctx.catalogHonestyNotice === 'NO_SALE_ITEMS') {
+        return isEn
+          ? `There are currently no discounted products on sale. Here are our latest regular-priced items:\n${lines}`
+          : `Hiện tại chưa có sản phẩm nào đang giảm giá trực tiếp. Bạn có thể tham khảo các mẫu mới nhất và áp mã \`FITVISION50\` khi thanh toán:\n${lines}`;
+      }
+      if (ctx.catalogHonestyNotice === 'NO_FILTER_MATCH') {
+        return isEn
+          ? `I could not find an exact match for your price/category filter, so here are the closest options currently in stock:\n${lines}`
+          : `Hiện chưa có sản phẩm khớp chính xác bộ lọc giá/danh mục bạn vừa chọn. Dưới đây là các mẫu gần nhất đang có sẵn:\n${lines}`;
+      }
+
+      if (ctx.catalogIntent === 'newest') {
+        return isEn
+          ? `Here are the **newest products** just added to FitVision 3D:\n${lines}`
+          : `Dưới đây là các **sản phẩm mới nhất** vừa được cập nhật trên FitVision 3D:\n${lines}`;
+      }
+      if (ctx.catalogIntent === 'top_rated') {
+        return isEn
+          ? `Here are our **highest-rated products** based on verified buyer reviews:\n${lines}`
+          : `Dưới đây là các sản phẩm có **đánh giá cao nhất** từ khách đã mua hàng:\n${lines}`;
+      }
+      if (ctx.catalogIntent === 'bestseller') {
+        return isEn
+          ? `Here are the **top best-selling products** on FitVision 3D right now:\n${lines}`
+          : `Dưới đây là **top sản phẩm bán chạy nhất** hiện tại trên FitVision 3D:\n${lines}`;
+      }
+      if (ctx.catalogIntent === 'on_sale') {
+        return isEn
+          ? `Here are the products currently **on sale**:\n${lines}`
+          : `Dưới đây là các sản phẩm **đang giảm giá** hấp dẫn nhất hiện tại:\n${lines}`;
+      }
+      if (ctx.catalogIntent === 'cheapest') {
+        return isEn
+          ? `Here are the **most affordable products** currently available:\n${lines}`
+          : `Dưới đây là các sản phẩm có **mức giá tốt (rẻ nhất)** hiện tại:\n${lines}`;
+      }
+      if (ctx.catalogIntent === 'most_expensive') {
+        return isEn
+          ? `Here are our **premium / highest-priced** items currently available:\n${lines}`
+          : `Dưới đây là các sản phẩm **phân khúc cao cấp nhất** hiện có trên sàn:\n${lines}`;
+      }
+
       return isEn
-        ? `Here are our top-rated items and trusted partner shops right now:\n${lines}`
-        : `Dưới đây là các sản phẩm và gian hàng đối tác nổi bật, đánh giá cao hiện tại:\n${lines}`;
+        ? `Here are the matching products currently available on FitVision 3D:\n${lines}`
+        : `Dưới đây là các sản phẩm phù hợp đang mở bán trên FitVision 3D:\n${lines}`;
     }
 
     if (ctx.measurements && ctx.measurements.chest_cm > 0) {
