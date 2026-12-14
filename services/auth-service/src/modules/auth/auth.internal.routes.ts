@@ -13,6 +13,7 @@ import {
 import { query } from '../../config/database.js';
 import { ensureAuthSchema } from './auth.bootstrap.js';
 import { emailService } from '../../services/email.service.js';
+import type { TransactionalEmailEventType } from '../../services/transactionalEmailTemplates.js';
 import { userSettingsRepository } from '../userSettings/userSettings.repository.js';
 
 export const authInternalRouter = Router();
@@ -399,6 +400,63 @@ authInternalRouter.get('/users/:id/refund-bank', async (req, res, next) => {
     await ensureAuthSchema();
     const bank = await userSettingsRepository.getRefundBank(req.params.id);
     sendSuccess(res, bank);
+  } catch (err) {
+    next(err);
+  }
+});
+
+const ALLOWED_TRANSACTIONAL_EVENTS = new Set<TransactionalEmailEventType>([
+  'ORDER_PAID_CUSTOMER',
+  'ORDER_PAID_SHOP',
+  'ORDER_STATUS_UPDATED',
+  'ORDER_REFUNDED',
+  'SHOP_REVIEWED',
+  'SHOP_PAYOUT_DISBURSED',
+]);
+
+authInternalRouter.post('/notifications/email', async (req, res, next) => {
+  try {
+    await ensureAuthSchema();
+    const userId = req.body?.userId ? String(req.body.userId).trim() : '';
+    let toEmail = req.body?.toEmail ? String(req.body.toEmail).trim() : '';
+    let recipientName = req.body?.recipientName ? String(req.body.recipientName).trim() : '';
+    const eventType = String(req.body?.eventType || '').trim() as TransactionalEmailEventType;
+    const data = req.body?.data && typeof req.body.data === 'object' ? req.body.data : {};
+
+    if (!ALLOWED_TRANSACTIONAL_EVENTS.has(eventType)) {
+      throw new AppError(400, ErrorCode.VALIDATION_FAILED, `Unsupported transactional email eventType: ${eventType}`);
+    }
+
+    if (userId && (!toEmail || !recipientName)) {
+      const rows = await query<{ email: string; full_name: string | null }>(
+        'SELECT email, full_name FROM users WHERE id = $1 LIMIT 1',
+        [userId]
+      );
+      const user = rows[0];
+      if (user) {
+        if (!toEmail) toEmail = user.email;
+        if (!recipientName) recipientName = user.full_name || '';
+      }
+    }
+
+    if (!toEmail) {
+      sendSuccess(res, { queued: false, reason: 'RECIPIENT_NOT_FOUND' });
+      return;
+    }
+
+    // Fire-and-forget SMTP delivery so caller API latency is unaffected
+    void emailService
+      .sendTransactionalEmail({
+        toEmail,
+        recipientName,
+        eventType,
+        data,
+      })
+      .catch((err) => {
+        console.error(`[InternalEmail] Failed to send ${eventType} to ${toEmail}:`, err);
+      });
+
+    sendSuccess(res, { queued: true, eventType });
   } catch (err) {
     next(err);
   }

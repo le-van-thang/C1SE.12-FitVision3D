@@ -13,6 +13,7 @@ import {
 import { authInternalClient } from '../../../services/internalClients.js';
 import { membershipRepository } from './membership.repository.js';
 import { orderRepository } from './order.repository.js';
+import { notifyOrderPaid } from '../notification.helper.js';
 
 export const paypalRepository = {
   /**
@@ -253,6 +254,7 @@ export const paypalRepository = {
   ) {
     const client = await pool.connect();
     const updatedList: any[] = [];
+    const newlyPaidOrders: any[] = [];
     try {
       await client.query('BEGIN');
       const ordRes = await client.query<any>(
@@ -306,7 +308,9 @@ export const paypalRepository = {
            RETURNING *`,
           [ord.id, captureId || null, orderUsd, shareFeeUsd]
         );
-        updatedList.push(updRes.rows[0] || ord);
+        const savedOrder = updRes.rows[0] || ord;
+        updatedList.push(savedOrder);
+        newlyPaidOrders.push(savedOrder);
       }
       await client.query('COMMIT');
     } catch (err) {
@@ -321,6 +325,9 @@ export const paypalRepository = {
         await membershipRepository.awardOrderEarnPointsIfNeeded(updated);
         await membershipRepository.syncMembershipSpend(updated.customer_id);
       }
+    }
+    if (newlyPaidOrders.length > 0) {
+      void notifyOrderPaid(newlyPaidOrders).catch(() => undefined);
     }
     return updatedList;
   },
