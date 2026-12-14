@@ -39,11 +39,10 @@ test('TC-SHOP-02: Marketplace PayPal config, Escrow breakdown, and disbursement 
   const ctrlSrc = readRepoFile('services/commerce-service/src/modules/commerce/commerce.controller.ts');
   const appSrc = readRepoFile('apps/web/src/App.tsx');
 
-  // Auto-approve backdoor does not exist; 3 active sample shops are seeded cleanly with paypal_payout_email
+  // Auto-approve backdoor does not exist; 2 active sample shops are seeded cleanly with paypal_payout_email
   assert.doesNotMatch(sharedRepoSrc, /VALUES \(\$1, \$2, \$3, \$4, 'Việt Nam', \$5, 'APPROVED', TRUE/);
   assert.match(bootstrapSrc, /shop1\.milan@fitvision3d\.com/);
   assert.match(bootstrapSrc, /shop2\.nordic@fitvision3d\.com/);
-  assert.match(bootstrapSrc, /shop@fitvision3d\.com/);
   assert.match(bootstrapSrc, /CREATE TABLE IF NOT EXISTS shop_payouts/);
 
   // PayPal breakdown & eligibility checks (extracted into testable pure helpers and delegated from repo)
