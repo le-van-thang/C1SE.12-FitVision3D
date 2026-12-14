@@ -12,6 +12,7 @@ import {
   summarizeShopCatalogAndReviews,
   type ShopAnalyticsSummary,
 } from './analyticsSummary.js';
+import { FITVISION_PLATFORM_KNOWLEDGE_OPS } from './projectKnowledge.js';
 import type { AiBotDefinition, AiChatRequestInput, AiLocale } from './types.js';
 import type { TokenPayload } from '@fitvision3d/service-kit';
 
@@ -446,6 +447,8 @@ ${wrapUntrustedBlock('SHOP_COMBOS_AND_VOUCHERS', combosVouchersText)}
 ${wrapUntrustedBlock('SHOP_PRODUCTS', productsText)}
 ${wrapUntrustedBlock('LOW_STOCK_VARIANTS', lowStockText)}
 ${wrapUntrustedBlock('SHOP_REVIEWS', reviewText)}
+
+${FITVISION_PLATFORM_KNOWLEDGE_OPS}
 
 ${COMMON_SECURITY_GUARDRAILS}`;
   },

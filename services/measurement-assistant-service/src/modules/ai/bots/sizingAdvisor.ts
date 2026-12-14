@@ -19,6 +19,9 @@ export interface SizingRecommendation {
   topSize: GarmentSizeLabel;
   bottomSize: GarmentSizeLabel;
   pantsNumericSize: string;
+  waistInches?: number;
+  bodyShapeVi?: string;
+  bodyShapeEn?: string;
   bodySummaryVi: string;
   bodySummaryEn: string;
   altNoteVi?: string;
@@ -28,12 +31,12 @@ export interface SizingRecommendation {
 const SIZE_ORDER: GarmentSizeLabel[] = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
 
 const PANTS_NUMERIC_BY_SIZE: Record<GarmentSizeLabel, string> = {
-  XS: '27–28',
+  XS: '26–27',
   S: '28–29',
   M: '30–31',
-  L: '31–32',
-  XL: '33–34',
-  XXL: '35–36',
+  L: '32–33',
+  XL: '34–35',
+  XXL: '36–38',
 };
 
 function clampSizeIndex(idx: number): GarmentSizeLabel {
@@ -177,9 +180,63 @@ export function isSizingQuery(rawQuery: string, parsed?: ParsedBodyMetrics): boo
     return true;
   }
   const q = stripVietnameseDiacritics(String(rawQuery || '').toLowerCase());
-  return /\b(size|sz|co\s*ao|co\s*quan|co\s*nao|mac\s*vua|mac\s*gi|mac\s*size|tu\s*van\s*size|tu\s*van\s*co|chon\s*size|chon\s*co|so\s*do|vua\s*khong|vua\s*ko|fit\s*size|my\s*size|what\s*size)\b/i.test(
+  return /\b(size|sz|co\s*ao|co\s*quan|co\s*nao|mac\s*vua|mac\s*size|tu\s*van\s*size|tu\s*van\s*co|chon\s*size|chon\s*co|so\s*do|vua\s*khong|vua\s*ko|fit\s*size|my\s*size|what\s*size)\b/i.test(
     q
   );
+}
+
+/**
+ * Detects open-ended styling, body-proportion, and outfit-pairing questions
+ * (e.g., "dáng người tôi có nên mặc quần ống rộng không", "nên mặc cái gì", "phối đồ sao cho đẹp").
+ */
+export function isStylingAdviceQuery(rawQuery: string): boolean {
+  const q = stripVietnameseDiacritics(String(rawQuery || '').toLowerCase());
+  return /\b(nen\s*mac|nen\s*mang|mac\s*cai\s*gi|mac\s*gi\s*dep|hop\s*dang|dang\s*nguoi|phoi\s*do|ong\s*rong|ong\s*suong|ong\s*dung|hack\s*dang|che\s*bung|style|outfit|what\s*should\s*i\s*wear|wide\s*leg)\b/i.test(
+    q
+  );
+}
+
+/**
+ * Computes exact Storefront-parity ISO 8559 bottomwear size index using real-wear trouser waist offset
+ * (+0 cm slim, +3.0 cm regular, +4.5 cm relaxed/loose — matching apps/web/src/utils/garmentSizeCalculator.ts).
+ */
+function resolveBottomIdxFromWaist(
+  waistCm: number,
+  fitPreference: FitPreference,
+  genderHint?: 'male' | 'female'
+): { idx: number; waistInches: number } {
+  const offset = fitPreference === 'tight' ? 0 : fitPreference === 'loose' ? 4.5 : 3.0;
+  const effectiveWaist = Math.round((waistCm + offset) * 10) / 10;
+  const waistInches = Math.round(effectiveWaist / 2.54);
+
+  if (genderHint === 'female') {
+    const idx =
+      effectiveWaist <= 64
+        ? 0
+        : effectiveWaist <= 68
+          ? 1
+          : effectiveWaist <= 72
+            ? 2
+            : effectiveWaist <= 76
+              ? 3
+              : 4;
+    return { idx, waistInches };
+  }
+
+  // Men's shared/size-charts.json bottomwear thresholds (XS<=70, S<=74, M<=79.5, L<=84.5, XL<=89.5, XXL>89.5)
+  const idx =
+    effectiveWaist <= 70.5
+      ? 0
+      : effectiveWaist <= 75
+        ? 1
+        : effectiveWaist <= 80
+          ? 2
+          : effectiveWaist <= 85
+            ? 3
+            : effectiveWaist <= 90
+              ? 4
+              : 5;
+  return { idx, waistInches };
 }
 
 /**
@@ -190,13 +247,20 @@ export function recommendSizesFromMetrics(metrics: ParsedBodyMetrics): SizingRec
 
   let topIdx: number | null = null;
   let bottomIdx: number | null = null;
+  let explicitWaistInches: number | undefined;
 
-  // Prefer direct anthropometric measurements when present
+  // Prefer direct anthropometric measurements when present (synchronized with shared/size-charts.json)
   if (chestCm && chestCm > 0) {
-    topIdx = chestCm < 84 ? 0 : chestCm < 90 ? 1 : chestCm < 96 ? 2 : chestCm < 102 ? 3 : chestCm < 109 ? 4 : 5;
+    if (genderHint === 'female') {
+      topIdx = chestCm <= 82 ? 0 : chestCm <= 86 ? 1 : chestCm <= 90 ? 2 : chestCm <= 94 ? 3 : 4;
+    } else {
+      topIdx = chestCm <= 84 ? 0 : chestCm <= 90 ? 1 : chestCm <= 96 ? 2 : chestCm <= 102 ? 3 : chestCm <= 108 ? 4 : 5;
+    }
   }
   if (waistCm && waistCm > 0) {
-    bottomIdx = waistCm < 68 ? 0 : waistCm < 74 ? 1 : waistCm < 80 ? 2 : waistCm < 86 ? 3 : waistCm < 93 ? 4 : 5;
+    const resolved = resolveBottomIdxFromWaist(waistCm, fitPreference, genderHint);
+    bottomIdx = resolved.idx;
+    explicitWaistInches = resolved.waistInches;
   }
 
   // Compute from height + weight when chest/waist not provided
@@ -287,10 +351,29 @@ export function recommendSizesFromMetrics(metrics: ParsedBodyMetrics): SizingRec
     altNoteEn = 'Tailored toward a slim, close-to-body fit.';
   }
 
+  let bodyShapeVi: string | undefined;
+  let bodyShapeEn: string | undefined;
+  if (chestCm && waistCm && waistCm > 0) {
+    const ratio = chestCm / waistCm;
+    if (ratio > 1.2) {
+      bodyShapeVi = 'Dáng thể thao V-Shape (ngực nở, eo thon)';
+      bodyShapeEn = 'Athletic V-Shape (broad chest, trim waist)';
+    } else if (ratio < 1.05) {
+      bodyShapeVi = 'Dáng đầy đặn phần giữa (ưu tiên form thoải mái)';
+      bodyShapeEn = 'Full-midsection / Comfort fit build';
+    } else {
+      bodyShapeVi = 'Dáng cân đối tiêu chuẩn';
+      bodyShapeEn = 'Balanced / Regular proportions';
+    }
+  }
+
   return {
     topSize,
     bottomSize,
-    pantsNumericSize: PANTS_NUMERIC_BY_SIZE[bottomSize],
+    pantsNumericSize: explicitWaistInches ? `Số ${explicitWaistInches} (${PANTS_NUMERIC_BY_SIZE[bottomSize]})` : PANTS_NUMERIC_BY_SIZE[bottomSize],
+    waistInches: explicitWaistInches,
+    bodyShapeVi,
+    bodyShapeEn,
     bodySummaryVi: summaryPartsVi.join(', '),
     bodySummaryEn: summaryPartsEn.join(', '),
     altNoteVi,

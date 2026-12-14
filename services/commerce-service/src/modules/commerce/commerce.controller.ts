@@ -1127,4 +1127,29 @@ export const commerceController = {
       next(err);
     }
   },
+
+  async getCart(req: Request, res: Response, next: NextFunction) {
+    try {
+      if (!req.user?.sub) {
+        throw new AppError(401, ErrorCode.AUTH_UNAUTHORIZED, 'Vui lòng đăng nhập để xem giỏ hàng.');
+      }
+      const items = await commerceRepository.getUserCart(req.user.sub);
+      sendSuccess(res, { items });
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  async syncCart(req: Request, res: Response, next: NextFunction) {
+    try {
+      if (!req.user?.sub) {
+        throw new AppError(401, ErrorCode.AUTH_UNAUTHORIZED, 'Vui lòng đăng nhập để đồng bộ giỏ hàng.');
+      }
+      const rawItems = Array.isArray(req.body?.items) ? req.body.items : [];
+      const items = await commerceRepository.syncUserCart(req.user.sub, rawItems);
+      sendSuccess(res, { items });
+    } catch (err) {
+      next(err);
+    }
+  },
 };
