@@ -781,13 +781,13 @@ export const settingsCatalogRepository = {
       throw new Error(`Hạn mức tối đa cho hạng ${shopReputation.tier} là ${maxQuota} sản phẩm để đảm bảo chất lượng sàn.`);
     }
 
-    const category = ['shirt', 'polo', 'pants', 'dress', 'blazer'].includes(payload.category)
+    const category = ['shirt', 'polo', 'pants', 'chinos', 'dress', 'blazer'].includes(payload.category)
       ? payload.category
       : 'shirt';
     const genderTarget = ['male', 'female', 'unisex'].includes(payload.genderTarget)
       ? payload.genderTarget
       : 'unisex';
-    const isPants = category === 'pants';
+    const isPants = category === 'pants' || category === 'chinos';
     const stockMap: Record<string, unknown> = payload.stockMap || {};
 
     const allowedSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
@@ -899,6 +899,7 @@ export const settingsCatalogRepository = {
       shirt: 'áo sơ mi thanh lịch, đứng phom vai và thoáng khí suốt ngày dài',
       polo: 'áo polo/thun cổ bẻ trẻ trung, năng động phù hợp cả đi làm và dạo phố',
       pants: 'quần phom chuẩn hiện đại, tôn dáng đôi chân và thoải mái vận động',
+      chinos: 'quần kaki / chinos dáng hiện đại, co giãn nhẹ thoải mái, dễ phối đồ hằng ngày',
       dress: 'thiết kế đầm tôn đường nét cơ thể nhẹ nhàng, thanh thoát',
       blazer: 'áo khoác/blazer phom dáng thanh lịch, chuẩn công sở & sự kiện',
     };
@@ -956,7 +957,7 @@ export const settingsCatalogRepository = {
         : existing.name_en || nextName;
 
     const nextCategory =
-      ['shirt', 'polo', 'pants', 'dress', 'blazer'].includes(patch.category)
+      ['shirt', 'polo', 'pants', 'chinos', 'dress', 'blazer'].includes(patch.category)
         ? patch.category
         : existing.category;
     const nextGender =
@@ -1021,7 +1022,7 @@ export const settingsCatalogRepository = {
       (patch.stockMap && typeof patch.stockMap === 'object');
 
     if (hasVariantRebuild) {
-      const isPants = nextCategory === 'pants';
+      const isPants = nextCategory === 'pants' || nextCategory === 'chinos';
       const rawColors =
         Array.isArray(patch.colorVariants) && patch.colorVariants.length > 0
           ? patch.colorVariants.slice(0, 6).map((c: any) => ({

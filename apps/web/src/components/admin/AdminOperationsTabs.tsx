@@ -424,11 +424,26 @@ export const AdminOrdersSection: React.FC<OrdersProps> = ({
                         {order.store_name || 'FitVision Atelier'}
                       </td>
                       <td className="py-3.5 px-4 align-top">
-                        {order.items.map((it) => (
-                          <div key={it.id} className="text-slate-800 font-medium">
-                            {it.product.name} <span className="text-slate-500 font-normal">(x{it.quantity} · {it.variant.size_label})</span>
-                          </div>
-                        ))}
+                        <div className="space-y-1.5">
+                          {order.items.map((it, idx) => (
+                            <div key={it.id || `${order.id}-it-${idx}`} className="flex items-center gap-2 text-slate-800 font-medium">
+                              {it.product?.image_url ? (
+                                <img
+                                  src={it.product.image_url}
+                                  alt={it.product.name}
+                                  className="w-9 h-9 rounded-lg object-cover border border-slate-200 shrink-0 bg-slate-100"
+                                />
+                              ) : null}
+                              <div className="min-w-0">
+                                <p className="text-xs font-semibold text-slate-900 truncate max-w-[220px]">{it.product.name}</p>
+                                <p className="text-[11px] text-slate-500 font-normal">
+                                  x{it.quantity} · Size {it.variant.size_label}
+                                  {it.variant.color_name ? ` · ${it.variant.color_name}` : ''}
+                                </p>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
                       </td>
                       <td className="py-3.5 px-4 align-top font-mono">
                         <span className="font-black text-emerald-700 block">
@@ -710,6 +725,7 @@ export const AdminCatalogSection: React.FC<CatalogProps> = ({
             { id: 'shirt', label: t('adminOpsW3.catShirt') },
             { id: 'polo', label: t('adminOpsW3.catPolo') },
             { id: 'pants', label: t('adminOpsW3.catPants') },
+            { id: 'chinos', label: t('adminOpsW3.catChinos') },
             { id: 'dress', label: t('adminOpsW3.catDress') },
             { id: 'blazer', label: t('adminOpsW3.catBlazer') },
           ].map((c) => (

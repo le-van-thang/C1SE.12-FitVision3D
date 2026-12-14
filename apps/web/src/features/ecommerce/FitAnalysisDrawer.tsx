@@ -168,7 +168,7 @@ export const FitAnalysisDrawer: React.FC<FitAnalysisDrawerProps> = ({
   if (!isOpen || !product || !selectedVariant || !fitResult) return null;
 
   const spec = selectedVariant.spec;
-  const isPants = product.category === 'pants';
+  const isPants = product.category === 'pants' || product.category === 'chinos';
 
   const verdictLabel = locale === 'en' && fitResult.verdict_label_en ? fitResult.verdict_label_en : fitResult.verdict_label_vi;
   const advisorAdvice = locale === 'en' && fitResult.advisor_advice_en ? fitResult.advisor_advice_en : fitResult.advisor_advice_vi;
@@ -205,8 +205,8 @@ export const FitAnalysisDrawer: React.FC<FitAnalysisDrawerProps> = ({
   // Pick 2 complementary items for Mix & Match cross-sell from live catalog
   const complementaryProducts = catalogProducts.filter((p) => {
     if (p.id === product.id) return false;
-    if (product.category === 'pants') return ['shirt', 'polo', 'blazer'].includes(p.category);
-    if (['shirt', 'polo', 'blazer'].includes(product.category)) return p.category === 'pants' || p.category === 'blazer';
+    if (product.category === 'pants' || product.category === 'chinos') return ['shirt', 'polo', 'blazer'].includes(p.category);
+    if (['shirt', 'polo', 'blazer'].includes(product.category)) return p.category === 'pants' || p.category === 'chinos' || p.category === 'blazer';
     return true;
   }).slice(0, 2);
 

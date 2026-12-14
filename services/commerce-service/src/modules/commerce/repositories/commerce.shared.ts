@@ -360,9 +360,11 @@ export function resolveShopSizeSpec(
   const catKey =
     category === 'blazer' || category === 'tailored'
       ? 'shirt'
-      : ['shirt', 'polo', 'pants', 'dress'].includes(category)
-        ? category
-        : 'shirt';
+      : category === 'chinos'
+        ? 'pants'
+        : ['shirt', 'polo', 'pants', 'dress'].includes(category)
+          ? category
+          : 'shirt';
   const rows = shopSizeSpecs[catKey];
   if (!Array.isArray(rows)) return fallbackSpec;
   const matched = rows.find((r: any) => String(r?.size || '').toUpperCase() === sizeLabel.toUpperCase());

@@ -292,7 +292,7 @@ export const ShopPortal: React.FC = () => {
 
   // Product creation form + Multi-Color & Size Variants + Anti-Spam guard
   const [newName, setNewName] = useState('');
-  const [newCategory, setNewCategory] = useState<'shirt' | 'polo' | 'pants' | 'dress' | 'blazer'>('shirt');
+  const [newCategory, setNewCategory] = useState<'shirt' | 'polo' | 'pants' | 'chinos' | 'dress' | 'blazer'>('shirt');
   const [newGender, setNewGender] = useState<'male' | 'female' | 'unisex'>('male');
   const [newPrice, setNewPrice] = useState('');
   const [newSalePrice, setNewSalePrice] = useState('');
@@ -426,13 +426,52 @@ export const ShopPortal: React.FC = () => {
     return o.payment_status === 'paid' || o.status === 'completed';
   }, []);
 
-  const totalRevenue = useMemo(
-    () => orders.filter(isCountableOrder).reduce((s, o) => s + Number(o.total_amount || 0), 0),
-    [orders, isCountableOrder]
+  const payoutNetByOrderId = useMemo(() => {
+    const map = new Map<string, number>();
+    const ledgerOrders = payoutData?.orderLedgers || [];
+    for (const lo of ledgerOrders) {
+      if (lo?.orderId && Number(lo.netPayoutVnd) > 0) {
+        map.set(lo.orderId, Math.round(Number(lo.netPayoutVnd)));
+      }
+    }
+    return map;
+  }, [payoutData?.orderLedgers]);
+
+  const resolveOrderNetVnd = useCallback(
+    (o: Order) => {
+      const fromLedger = payoutNetByOrderId.get(o.id);
+      if (fromLedger !== undefined) return fromLedger;
+      const gross = Math.max(0, Number(o.total_amount || 0));
+      return Math.round(gross * 0.95);
+    },
+    [payoutNetByOrderId]
   );
 
-  // MVP client-side 6-month rollup from full shop dashboard orders;
-  // TODO(post-MVP): migrate to backend SQL GROUP BY (Asia/Ho_Chi_Minh) once /shop/dashboard paginates orders.
+  const isCompletedRevenueOrder = useCallback(
+    (o: Order) => isCountableOrder(o) && o.status === 'completed',
+    [isCountableOrder]
+  );
+
+  const recognizedNetRevenue = useMemo(
+    () => orders.filter(isCompletedRevenueOrder).reduce((s, o) => s + resolveOrderNetVnd(o), 0),
+    [orders, isCompletedRevenueOrder, resolveOrderNetVnd]
+  );
+
+  const escrowPendingStats = useMemo(() => {
+    let ordersCount = 0;
+    let grossVnd = 0;
+    let estimatedNetVnd = 0;
+    for (const o of orders) {
+      if (!isCountableOrder(o) || o.status === 'completed') continue;
+      ordersCount += 1;
+      grossVnd += Math.max(0, Number(o.total_amount || 0));
+      estimatedNetVnd += resolveOrderNetVnd(o);
+    }
+    return { ordersCount, grossVnd, estimatedNetVnd };
+  }, [orders, isCountableOrder, resolveOrderNetVnd]);
+
+  // MVP client-side 6-month rollup of RECOGNIZED NET REVENUE (completed non-refunded orders only);
+  // Pending/shipping paid orders are tracked separately under escrowPendingStats.
   const monthlyRevenueStats = useMemo(() => {
     const toVn = (input: Date | string) => {
       const d = input instanceof Date ? input : new Date(input);
@@ -455,6 +494,7 @@ export const ShopPortal: React.FC = () => {
       shortLabel: string;
       fullLabelVi: string;
       fullLabelEn: string;
+      netVnd: number;
       grossVnd: number;
       ordersCount: number;
       isCurrent: boolean;
@@ -471,6 +511,7 @@ export const ShopPortal: React.FC = () => {
         shortLabel: `T${m}`,
         fullLabelVi: `Tháng ${m}/${y}`,
         fullLabelEn: `${String(m).padStart(2, '0')}/${y}`,
+        netVnd: 0,
         grossVnd: 0,
         ordersCount: 0,
         isCurrent: offset === 0,
@@ -479,22 +520,24 @@ export const ShopPortal: React.FC = () => {
       bucketByKey.set(key, item);
     }
 
-    let todayGrossVnd = 0;
+    let todayNetVnd = 0;
     let todayOrders = 0;
 
     for (const o of orders) {
-      if (!isCountableOrder(o)) continue;
-      const amt = Math.max(0, Number(o.total_amount || 0));
+      if (!isCompletedRevenueOrder(o)) continue;
+      const grossAmt = Math.max(0, Number(o.total_amount || 0));
+      const netAmt = resolveOrderNetVnd(o);
       const parts = o.created_at ? toVn(o.created_at) : null;
       if (!parts) continue;
 
       if (parts.dateKey === nowVn.dateKey) {
-        todayGrossVnd += amt;
+        todayNetVnd += netAmt;
         todayOrders += 1;
       }
       const target = bucketByKey.get(parts.monthKey);
       if (target) {
-        target.grossVnd += amt;
+        target.netVnd += netAmt;
+        target.grossVnd += grossAmt;
         target.ordersCount += 1;
       }
     }
@@ -502,21 +545,21 @@ export const ShopPortal: React.FC = () => {
     const currentMonth = buckets[buckets.length - 1];
     const previousMonth = buckets[buckets.length - 2];
     const momChangePct =
-      previousMonth && previousMonth.grossVnd > 0
-        ? Number((((currentMonth.grossVnd - previousMonth.grossVnd) / previousMonth.grossVnd) * 100).toFixed(1))
+      previousMonth && previousMonth.netVnd > 0
+        ? Number((((currentMonth.netVnd - previousMonth.netVnd) / previousMonth.netVnd) * 100).toFixed(1))
         : null;
-    const maxGrossVnd = Math.max(...buckets.map((b) => b.grossVnd), 1);
+    const maxNetVnd = Math.max(...buckets.map((b) => b.netVnd), 1);
 
     return {
       buckets,
       currentMonth,
       previousMonth,
       momChangePct,
-      todayGrossVnd,
+      todayNetVnd,
       todayOrders,
-      maxGrossVnd,
+      maxNetVnd,
     };
-  }, [orders, isCountableOrder]);
+  }, [orders, isCompletedRevenueOrder, resolveOrderNetVnd]);
 
   const inventoryHealth = useMemo(() => {
     let totalUnits = 0;
@@ -1663,40 +1706,33 @@ export const ShopPortal: React.FC = () => {
                     </div>
                     <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs min-w-0 overflow-hidden">
                       <p className="text-[11px] font-bold uppercase text-slate-400">
-                        {locale === 'vi' ? 'Tổng doanh thu đơn (Gross)' : 'Gross Order Revenue'}
+                        {locale === 'vi' ? 'Doanh thu thực nhận (Net)' : 'Recognized Net Revenue'}
                       </p>
                       <p className="text-xl 2xl:text-2xl font-black text-emerald-700 mt-2 font-mono tabular-nums break-words">
-                        {formatCurrency(totalRevenue)}
+                        {formatCurrency(recognizedNetRevenue)}
                       </p>
                       <p className="text-[11px] text-slate-500 mt-1">
-                        {locale === 'vi' ? 'Đơn đã thanh toán · Chưa trừ phí sàn & PayPal' : 'Paid orders · Before platform & PayPal fees'}
+                        {locale === 'vi'
+                          ? 'Chỉ tính đơn đã hoàn thành · Đã trừ phí sàn & PayPal'
+                          : 'Completed orders only · After platform & PayPal fees'}
                       </p>
-                      {payoutData?.summary && (() => {
-                        const totalNetVnd =
-                          (payoutData.summary.readyVnd || 0) +
-                          (payoutData.summary.processingVnd || 0) +
-                          (payoutData.summary.escrowHoldVnd || 0) +
-                          (payoutData.summary.paidOutVnd || 0);
-                        return (
-                          <button
-                            type="button"
-                            onClick={() => setActiveTab('PAYOUTS')}
-                            className="mt-2.5 pt-2.5 border-t border-slate-100 w-full text-left flex flex-col gap-0.5 text-[11px] text-blue-700 hover:text-blue-900 cursor-pointer bg-transparent"
-                          >
-                            <span className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 font-bold">
-                              <span>{locale === 'vi' ? 'Thực nhận sau phí (Net):' : 'Net after fees:'}</span>
-                              <span className="font-mono tabular-nums whitespace-nowrap">
-                                {formatCurrency(totalNetVnd)} →
-                              </span>
-                            </span>
-                            <span className="text-[10px] font-medium text-slate-500">
-                              {locale === 'vi'
-                                ? 'Từ tổng doanh thu trên sau phí sàn & PayPal · Xem sao kê'
-                                : 'Net of gross revenue above after fees · View ledger'}
-                            </span>
-                          </button>
-                        );
-                      })()}
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('PAYOUTS')}
+                        className="mt-2.5 pt-2.5 border-t border-slate-100 w-full text-left flex flex-col gap-0.5 text-[11px] text-amber-700 hover:text-amber-900 cursor-pointer bg-transparent"
+                      >
+                        <span className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 font-bold">
+                          <span>{locale === 'vi' ? 'Đang ký quỹ (chờ giao):' : 'In Escrow (pending):'}</span>
+                          <span className="font-mono tabular-nums whitespace-nowrap">
+                            {formatCurrency(escrowPendingStats.grossVnd)} →
+                          </span>
+                        </span>
+                        <span className="text-[10px] font-medium text-slate-500">
+                          {locale === 'vi'
+                            ? `${escrowPendingStats.ordersCount} đơn chưa hoàn thành · Dự kiến thực nhận ${formatCurrency(escrowPendingStats.estimatedNetVnd)}`
+                            : `${escrowPendingStats.ordersCount} active orders · Est. net ${formatCurrency(escrowPendingStats.estimatedNetVnd)}`}
+                        </span>
+                      </button>
                     </div>
                     <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs min-w-0 overflow-hidden">
                       <p className="text-[11px] font-bold uppercase text-slate-400">{t('shopPortal.kpiReviews')}</p>
@@ -1716,14 +1752,14 @@ export const ShopPortal: React.FC = () => {
                             <TrendingUp size={16} className="text-emerald-600" />
                             <h3 className="text-sm font-black text-slate-950">
                               {locale === 'en'
-                                ? 'Monthly Revenue (Last 6 Months)'
-                                : 'Doanh Thu Theo Tháng (6 Tháng Gần Nhất)'}
+                                ? 'Recognized Net Revenue (Last 6 Months)'
+                                : 'Doanh Thu Thực Nhận Theo Tháng (6 Tháng Gần Nhất)'}
                             </h3>
                           </div>
                           <p className="text-[11px] text-slate-500 mt-0.5">
                             {locale === 'en'
-                              ? `Current (${monthlyRevenueStats.currentMonth.fullLabelEn}): ${formatCurrency(monthlyRevenueStats.currentMonth.grossVnd)} (${monthlyRevenueStats.currentMonth.ordersCount} paid orders)`
-                              : `${monthlyRevenueStats.currentMonth.fullLabelVi}: ${formatCurrency(monthlyRevenueStats.currentMonth.grossVnd)} (${monthlyRevenueStats.currentMonth.ordersCount} đơn đã thanh toán)`}
+                              ? `Current (${monthlyRevenueStats.currentMonth.fullLabelEn}): ${formatCurrency(monthlyRevenueStats.currentMonth.netVnd)} (${monthlyRevenueStats.currentMonth.ordersCount} completed orders)`
+                              : `${monthlyRevenueStats.currentMonth.fullLabelVi}: ${formatCurrency(monthlyRevenueStats.currentMonth.netVnd)} (${monthlyRevenueStats.currentMonth.ordersCount} đơn đã hoàn thành)`}
                           </p>
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
@@ -1740,27 +1776,44 @@ export const ShopPortal: React.FC = () => {
                             </span>
                           )}
                           <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-[11px] font-semibold font-mono tabular-nums">
-                            {locale === 'en' ? 'Today:' : 'Hôm nay:'} {formatCurrency(monthlyRevenueStats.todayGrossVnd)}
+                            {locale === 'en' ? 'Today (Net):' : 'Hôm nay:'} {formatCurrency(monthlyRevenueStats.todayNetVnd)}
                           </span>
                         </div>
                       </div>
 
+                      {escrowPendingStats.ordersCount > 0 && (
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-50/80 border border-amber-200 px-3 py-2 text-[11px] text-amber-900">
+                          <span>
+                            {locale === 'en'
+                              ? `⏳ In Platform Escrow (not yet completed): ${formatCurrency(escrowPendingStats.grossVnd)} (${escrowPendingStats.ordersCount} order(s) · Est. Net ${formatCurrency(escrowPendingStats.estimatedNetVnd)})`
+                              : `⏳ Đang ký quỹ trên sàn (chưa hoàn thành): ${formatCurrency(escrowPendingStats.grossVnd)} (${escrowPendingStats.ordersCount} đơn · Dự kiến thực nhận ${formatCurrency(escrowPendingStats.estimatedNetVnd)})`}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setActiveTab('PAYOUTS')}
+                            className="font-bold text-amber-950 underline cursor-pointer bg-transparent shrink-0"
+                          >
+                            {locale === 'en' ? 'View Ledger' : 'Xem sao kê'}
+                          </button>
+                        </div>
+                      )}
+
                       <div className="grid grid-cols-6 gap-2 sm:gap-3 items-end h-40 pt-4 border-t border-slate-100">
                         {monthlyRevenueStats.buckets.map((bucket) => {
                           const heightPct =
-                            bucket.grossVnd > 0
-                              ? Math.max(12, Math.round((bucket.grossVnd / monthlyRevenueStats.maxGrossVnd) * 100))
+                            bucket.netVnd > 0
+                              ? Math.max(12, Math.round((bucket.netVnd / monthlyRevenueStats.maxNetVnd) * 100))
                               : 4;
                           const compactAmt =
-                            bucket.grossVnd >= 1_000_000
-                              ? `${(bucket.grossVnd / 1_000_000).toFixed(1).replace(/\.0$/, '')}tr`
-                              : bucket.grossVnd >= 1_000
-                                ? `${Math.round(bucket.grossVnd / 1_000)}k`
+                            bucket.netVnd >= 1_000_000
+                              ? `${(bucket.netVnd / 1_000_000).toFixed(1).replace(/\.0$/, '')}tr`
+                              : bucket.netVnd >= 1_000
+                                ? `${Math.round(bucket.netVnd / 1_000)}k`
                                 : '0₫';
                           return (
                             <div
                               key={bucket.monthKey}
-                              title={`${locale === 'en' ? bucket.fullLabelEn : bucket.fullLabelVi}: ${formatCurrency(bucket.grossVnd)} (${bucket.ordersCount} ${locale === 'en' ? 'orders' : 'đơn'})`}
+                              title={`${locale === 'en' ? bucket.fullLabelEn : bucket.fullLabelVi}: ${formatCurrency(bucket.netVnd)} Net (${bucket.ordersCount} ${locale === 'en' ? 'completed orders' : 'đơn hoàn thành'})`}
                               className="flex flex-col items-center justify-end h-full gap-1.5 group"
                             >
                               <span className="text-[10px] font-mono tabular-nums font-bold text-slate-600 group-hover:text-slate-950 truncate max-w-full">
@@ -1770,9 +1823,9 @@ export const ShopPortal: React.FC = () => {
                                 <div
                                   style={{ height: `${heightPct}%` }}
                                   className={`w-full rounded-t-xl transition-all duration-300 ${
-                                    bucket.isCurrent
+                                    bucket.isCurrent && bucket.netVnd > 0
                                       ? 'bg-emerald-600 group-hover:bg-emerald-700 shadow-xs'
-                                      : bucket.grossVnd > 0
+                                      : bucket.netVnd > 0
                                         ? 'bg-slate-800 group-hover:bg-slate-950'
                                         : 'bg-slate-200'
                                   }`}
@@ -2297,6 +2350,7 @@ export const ShopPortal: React.FC = () => {
                             <option value="shirt">{t('shopPortal.sizeCatShirt')}</option>
                             <option value="polo">{t('shopPortal.sizeCatPolo')}</option>
                             <option value="pants">{t('shopPortal.sizeCatPants')}</option>
+                            <option value="chinos">{t('shopPortalW2.catChinos')}</option>
                             <option value="dress">{t('shopPortal.sizeCatDress')}</option>
                             <option value="blazer">{t('shopPortalW2.catBlazer')}</option>
                           </select>
@@ -3195,6 +3249,66 @@ export const ShopPortal: React.FC = () => {
                                   ? '✓ FitVision 3D has refunded the customer — Transaction finalized.'
                                   : '✓ Hệ thống FitVision 3D đã hoàn tiền về tài khoản khách hàng — Giao dịch hoàn tất.'}
                               </p>
+                            )}
+                            {Array.isArray(order.items) && order.items.length > 0 && (
+                              <div className="space-y-2 rounded-xl bg-slate-50/80 border border-slate-200/80 p-3">
+                                <p className="text-[10px] font-black uppercase tracking-wider text-slate-500">
+                                  {locale === 'en'
+                                    ? `Ordered Items (${order.items.reduce((s, it) => s + Math.max(1, Number(it.quantity || 1)), 0)})`
+                                    : `Sản phẩm trong đơn (${order.items.reduce((s, it) => s + Math.max(1, Number(it.quantity || 1)), 0)} SP)`}
+                                </p>
+                                <div className="space-y-2">
+                                  {order.items.map((item, idx) => {
+                                    const matchedProd = products.find((p) => p.id === item.product?.id);
+                                    const thumbUrl = item.product?.image_url || matchedProd?.image_url || '';
+                                    const unitPrice = Number(
+                                      item.product?.sale_price && item.product.sale_price > 0
+                                        ? item.product.sale_price
+                                        : item.product?.price || 0
+                                    );
+                                    const qty = Math.max(1, Number(item.quantity || 1));
+                                    return (
+                                      <div
+                                        key={item.id || `${order.id}-item-${idx}`}
+                                        className="flex items-center justify-between gap-3 bg-white rounded-lg border border-slate-100 px-2.5 py-2"
+                                      >
+                                        <div className="flex items-center gap-2.5 min-w-0">
+                                          {thumbUrl ? (
+                                            <img
+                                              src={thumbUrl}
+                                              alt={item.product?.name || 'Product'}
+                                              className="w-11 h-11 rounded-lg object-cover border border-slate-200 shrink-0 bg-slate-100"
+                                            />
+                                          ) : (
+                                            <div className="w-11 h-11 rounded-lg border border-slate-200 bg-slate-100 text-slate-400 flex items-center justify-center shrink-0">
+                                              <Package size={16} />
+                                            </div>
+                                          )}
+                                          <div className="min-w-0">
+                                            <p className="text-xs font-bold text-slate-900 truncate">
+                                              {item.product?.name || matchedProd?.name || (locale === 'en' ? 'Product' : 'Sản phẩm')}
+                                            </p>
+                                            <p className="text-[11px] text-slate-500 mt-0.5 flex flex-wrap items-center gap-1.5">
+                                              <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-mono font-bold text-[10px]">
+                                                Size {item.variant?.size_label || 'STD'}
+                                              </span>
+                                              {item.variant?.color_name && (
+                                                <span>· {item.variant.color_name}</span>
+                                              )}
+                                              <span className="font-mono font-bold text-slate-800">× {qty}</span>
+                                            </p>
+                                          </div>
+                                        </div>
+                                        {unitPrice > 0 && (
+                                          <span className="text-xs font-mono font-bold text-slate-800 shrink-0 tabular-nums">
+                                            {formatCurrency(unitPrice * qty)}
+                                          </span>
+                                        )}
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </div>
                             )}
                             <p className="text-xs text-slate-500">
                               {t('shopPortal.shippingAddressLabel')} {order.recipient?.address}

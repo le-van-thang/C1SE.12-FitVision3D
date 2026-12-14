@@ -35,7 +35,7 @@ export function calculateProductFit(
   let bestDeltas = { chest_diff_cm: 0, waist_diff_cm: 0, shoulder_diff_cm: 0 };
   let bestVerdict: FitMatchResult['fit_verdict'] = 'PERFECT_FIT';
 
-  const isPants = product.category === 'pants';
+  const isPants = product.category === 'pants' || product.category === 'chinos';
 
   for (const variant of product.variants) {
     const spec = variant.spec;

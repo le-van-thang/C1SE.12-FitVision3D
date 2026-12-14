@@ -34,7 +34,7 @@ export interface FashionProduct {
   name: string;
   name_en?: string;
   slug: string;
-  category: 'all' | 'shirt' | 'polo' | 'pants' | 'dress' | 'blazer';
+  category: 'all' | 'shirt' | 'polo' | 'pants' | 'chinos' | 'dress' | 'blazer';
   gender_target: 'male' | 'female' | 'unisex';
   price: number;
   sale_price?: number;

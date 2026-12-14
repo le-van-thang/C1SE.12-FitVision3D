@@ -607,6 +607,7 @@ export const FashionStoreHome: React.FC = () => {
       shirt: visibleCatalogProducts.filter((p) => p.category === 'shirt').length,
       polo: visibleCatalogProducts.filter((p) => p.category === 'polo').length,
       pants: visibleCatalogProducts.filter((p) => p.category === 'pants').length,
+      chinos: visibleCatalogProducts.filter((p) => p.category === 'chinos').length,
       dress: visibleCatalogProducts.filter((p) => p.category === 'dress').length,
       blazer: visibleCatalogProducts.filter((p) => p.category === 'blazer').length,
     };
@@ -1279,6 +1280,7 @@ export const FashionStoreHome: React.FC = () => {
                 { id: 'shirt', label: t('storefrontW1.navShirt'), megaKey: 'tops' },
                 { id: 'polo', label: t('storefrontW1.navPolo'), megaKey: 'tops' },
                 { id: 'pants', label: t('storefrontW1.navPants'), megaKey: 'bottoms' },
+                { id: 'chinos', label: t('storefrontW1.navChinos'), megaKey: 'bottoms' },
                 { id: 'dress', label: t('storefrontW1.navDress'), megaKey: 'bottoms' },
                 { id: 'blazer', label: t('storefrontW1.navBlazer'), megaKey: 'tops' },
               ].map((cat) => {
@@ -1380,7 +1382,7 @@ export const FashionStoreHome: React.FC = () => {
                       ]
                     : [
                         { id: 'pants', fabric: 'wool', labelKey: 'storefrontW1.megaTrousers', img: MOCK_PRODUCTS[2].image_url, count: categoryCounts.pants },
-                        { id: 'pants', fabric: 'cotton', labelKey: 'storefrontW1.megaChinos', img: MOCK_PRODUCTS[5].image_url, count: categoryCounts.pants },
+                        { id: 'chinos', fabric: 'cotton', labelKey: 'storefrontW1.megaChinos', img: MOCK_PRODUCTS[5].image_url, count: categoryCounts.chinos },
                         { id: 'dress', fabric: 'silk', labelKey: 'storefrontW1.megaSilkDress', img: MOCK_PRODUCTS[3].image_url, count: categoryCounts.dress },
                         { id: 'all', fabric: 'all', labelKey: 'storefrontW1.megaMixMatch', img: MOCK_PRODUCTS[2].image_url, isLookbook: true, count: categoryCounts.all },
                       ]
@@ -1894,6 +1896,7 @@ export const FashionStoreHome: React.FC = () => {
               { id: 'shirt', label: t('storefrontW1.tabShirt'), count: categoryCounts.shirt },
               { id: 'polo', label: t('storefrontW1.tabPolo'), count: categoryCounts.polo },
               { id: 'pants', label: t('storefrontW1.tabPants'), count: categoryCounts.pants },
+              { id: 'chinos', label: t('storefrontW1.tabChinos'), count: categoryCounts.chinos },
               { id: 'dress', label: t('storefrontW1.tabDress'), count: categoryCounts.dress },
               { id: 'blazer', label: t('storefrontW1.tabBlazer'), count: categoryCounts.blazer },
             ].map((cat) => {
@@ -2236,6 +2239,7 @@ export const FashionStoreHome: React.FC = () => {
                     { id: 'shirt', label: t('storefrontW1.tabShirt'), count: categoryCounts.shirt },
                     { id: 'polo', label: t('storefrontW1.tabPolo'), count: categoryCounts.polo },
                     { id: 'pants', label: t('storefrontW1.tabPants'), count: categoryCounts.pants },
+                    { id: 'chinos', label: t('storefrontW1.tabChinos'), count: categoryCounts.chinos },
                     { id: 'dress', label: t('storefrontW1.tabDress'), count: categoryCounts.dress },
                     { id: 'blazer', label: t('storefrontW1.tabBlazer'), count: categoryCounts.blazer },
                   ].map((cat) => {

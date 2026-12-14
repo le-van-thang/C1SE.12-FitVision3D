@@ -95,10 +95,11 @@ export const FashionSidebarNav: React.FC<FashionSidebarNavProps> = ({
     {
       id: 'pants',
       label: t('storefrontW1.sidebarGroupBottoms'),
-      count: (categoryCounts['pants'] || 0) + (categoryCounts['dress'] || 0),
+      count: (categoryCounts['pants'] || 0) + (categoryCounts['chinos'] || 0) + (categoryCounts['dress'] || 0),
       children: [
-        { id: 'pants', label: t('storefrontW1.catPants'), count: categoryCounts['pants'] || 2 },
-        { id: 'dress', label: t('storefrontW1.catDress'), count: categoryCounts['dress'] || 1 },
+        { id: 'pants', label: t('storefrontW1.catPants'), count: categoryCounts['pants'] || 0 },
+        { id: 'chinos', label: t('storefrontW1.catChinos'), count: categoryCounts['chinos'] || 0 },
+        { id: 'dress', label: t('storefrontW1.catDress'), count: categoryCounts['dress'] || 0 },
       ],
     },
   ];

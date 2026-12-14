@@ -236,7 +236,7 @@ function mapProductToStudioItem(p: FashionProduct): StudioOutfitItem {
   const cat = String(p.category || '').toLowerCase();
   const nameLower = p.name.toLowerCase();
   const g3d: 'top' | 'bottom' | 'full' =
-    cat === 'pants' || (cat === 'blazer' && nameLower.includes('quần'))
+    cat === 'pants' || cat === 'chinos' || (cat === 'blazer' && nameLower.includes('quần'))
       ? 'bottom'
       : cat === 'dress' || (cat === 'blazer' && (nameLower.includes('suit') || nameLower.includes('bộ')))
         ? 'full'
@@ -252,7 +252,7 @@ function mapProductToStudioItem(p: FashionProduct): StudioOutfitItem {
     key: `shop-${p.id}`,
     shopName: p.brand_name || 'FitVision Partner',
     name: p.name,
-    category: cat === 'pants' || cat === 'shirt' || cat === 'polo' ? 'everyday' : cat === 'blazer' ? 'formal' : 'party',
+    category: cat === 'pants' || cat === 'chinos' || cat === 'shirt' || cat === 'polo' ? 'everyday' : cat === 'blazer' ? 'formal' : 'party',
     garment3dType: g3d,
     genderTarget: p.gender_target,
     tag: cat.toUpperCase(),

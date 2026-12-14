@@ -909,7 +909,7 @@ export const commerceApi = {
 
   createShopProduct(payload: {
     name: string;
-    category: 'shirt' | 'polo' | 'pants' | 'dress' | 'blazer';
+    category: 'shirt' | 'polo' | 'pants' | 'chinos' | 'dress' | 'blazer';
     genderTarget: 'male' | 'female' | 'unisex';
     price: number;
     salePrice?: number | null;
@@ -953,7 +953,7 @@ export const commerceApi = {
       isHidden?: boolean;
       salePrice?: number | null;
       name?: string;
-      category?: 'shirt' | 'polo' | 'pants' | 'dress' | 'blazer';
+      category?: 'shirt' | 'polo' | 'pants' | 'chinos' | 'dress' | 'blazer';
       genderTarget?: 'male' | 'female' | 'unisex';
       price?: number;
       fabricMaterial?: string;

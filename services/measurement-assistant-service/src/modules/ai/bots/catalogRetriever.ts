@@ -204,7 +204,8 @@ export function detectCatalogQuery(rawQuery: string): ParsedCatalogQuery {
   let categoryHint: string | null = null;
   if (/(so\s*mi|shirt)/i.test(q)) categoryHint = 'shirt';
   else if (/\bpolo\b/i.test(q)) categoryHint = 'polo';
-  else if (/(quan|chino|tay|pants|trouser)/i.test(q)) categoryHint = 'pants';
+  else if (/(kaki|chino)/i.test(q)) categoryHint = 'chinos';
+  else if (/(quan|tay|pants|trouser)/i.test(q)) categoryHint = 'pants';
   else if (/(dam|vay|dress)/i.test(q)) categoryHint = 'dress';
   else if (/(blazer|vest)/i.test(q)) categoryHint = 'blazer';
 
