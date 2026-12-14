@@ -278,6 +278,13 @@ export const adminRepository = {
   },
 
   /**
+   * Xóa tài khoản người dùng (qua auth-service)
+   */
+  async deleteUser(userId: string) {
+    return await authInternalClient.deleteUser(userId);
+  },
+
+  /**
    * Lấy nhật ký kiểm toán hệ thống (qua auth-service)
    */
   async getAuditLogs(limit = 50) {

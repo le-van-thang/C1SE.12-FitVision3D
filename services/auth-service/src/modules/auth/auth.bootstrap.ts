@@ -60,6 +60,8 @@ export async function ensureAuthSchema(): Promise<void> {
         INSERT INTO auth_security_settings (id, admin_2fa_enabled, max_failed_login_attempts, lockout_duration_minutes)
         VALUES ('default', FALSE, 5, 15)
         ON CONFLICT (id) DO NOTHING;
+
+        ALTER TABLE users ADD COLUMN IF NOT EXISTS status_before_lock VARCHAR(20) NULL;
       `);
     } catch (err: any) {
       console.warn('[auth-service] Schema bootstrap notice:', err?.message || err);

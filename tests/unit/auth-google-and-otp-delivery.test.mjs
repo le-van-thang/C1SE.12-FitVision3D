@@ -25,7 +25,7 @@ describe('Auth OTP Delivery & Google Email Duplicate Registration Protection', (
     const regShopSlice = authSvc.slice(authSvc.indexOf('async registerShop('), authSvc.indexOf('async login('));
 
     assert.match(regUserSlice, /isGoogleOAuthHash\(existing\.password_hash\)/);
-    assert.match(regUserSlice, /Email này đã được đăng ký bằng Google/);
+    assert.match(regUserSlice, /Email này đã được kích hoạt trong hệ thống qua Google/);
     assert.match(regUserSlice, /ErrorCode\.AUTH_EMAIL_ALREADY_EXISTS/);
 
     assert.match(regShopSlice, /isGoogleOAuthHash\(existing\.password_hash\)/);
@@ -37,5 +37,16 @@ describe('Auth OTP Delivery & Google Email Duplicate Registration Protection', (
     const authSvc = read('services/auth-service/src/modules/auth/auth.service.ts');
     assert.match(authSvc, /if \(existingAccount && dto\.mode === 'register'\)/);
     assert.match(authSvc, /ErrorCode\.AUTH_EMAIL_ALREADY_EXISTS/);
+  });
+
+  it('TC-OTP-04: AuthModal never hijacks SMTP errors into AUTH_OTP_INVALID and preserves Google-activated email message', () => {
+    const modalSrc = read('apps/web/src/components/auth/AuthModal.tsx');
+    // Must not blindly map any rawMsg containing "otp" to AUTH_OTP_INVALID
+    assert.doesNotMatch(modalSrc, /if \(lower\.includes\('mã otp'\) \|\| lower\.includes\('otp'\)\)/);
+    // Must check SMTP / INTERNAL_SERVER_ERROR before OTP invalid matching
+    assert.match(modalSrc, /không thể gửi\.\*otp\|máy chủ gửi thư\|smtp/i);
+    // Must preserve Google-activated duplicate email message
+    assert.match(modalSrc, /already activated via Google in our system/);
+    assert.match(modalSrc, /lower\.includes\('đã được kích hoạt'\)/);
   });
 });

@@ -37,6 +37,7 @@ import {
   Wallet,
   Send,
   Settings,
+  Trash2,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { AuthModal } from '@/components/auth/AuthModal';
@@ -504,23 +505,58 @@ export const AdminPortal: React.FC = () => {
     isSuperAdminEmail(user.email);
 
   // Handle Toggle User Status (Lock/Unlock)
+  // Security: LOCKED/BANNED -> unlock restores pre-lock status (PENDING_VERIFY stays PENDING_VERIFY);
+  // ACTIVE / PENDING_VERIFY / PENDING_APPROVAL -> LOCKED.
   const handleToggleUserStatus = async (user: AdminUserItem) => {
     if (isProtectedAdminUser(user)) {
       showToast('error', t('adminPortalW3.toastSuperAdminNoLock'));
       return;
     }
-    const newStatus = user.status === 'ACTIVE' ? 'LOCKED' : 'ACTIVE';
+    const isCurrentlyLocked = user.status === 'LOCKED' || user.status === 'BANNED';
+    const newStatus = isCurrentlyLocked ? 'ACTIVE' : 'LOCKED';
     setActionLoadingId(user.id);
     try {
       const res = await adminApi.updateUserStatus(user.id, newStatus);
       if (res.success) {
-        showToast('success', t('adminPortalW3.toastUserStatusUpdated', { status: newStatus }));
+        const effectiveStatus = res.data?.status || newStatus;
+        showToast('success', t('adminPortalW3.toastUserStatusUpdated', { status: effectiveStatus }));
         fetchLiveData(true);
       } else {
         showToast('error', res.error?.message || t('adminPortalW3.toastUserStatusError'));
       }
     } catch {
       showToast('error', t('adminPortalW3.toastUserStatusNetError'));
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+
+  // Handle Delete User (with explicit confirmation modal; ADMIN & self are protected)
+  const [deleteUserTarget, setDeleteUserTarget] = useState<AdminUserItem | null>(null);
+  const handleConfirmDeleteUser = async () => {
+    if (!deleteUserTarget) return;
+    if (isProtectedAdminUser(deleteUserTarget)) {
+      showToast('error', 'Không thể xóa tài khoản Quản trị viên (ADMIN).');
+      setDeleteUserTarget(null);
+      return;
+    }
+    setActionLoadingId(deleteUserTarget.id);
+    try {
+      const res = await adminApi.deleteUser(deleteUserTarget.id);
+      if (res.success) {
+        showToast(
+          'success',
+          locale === 'vi'
+            ? `Đã xóa tài khoản ${deleteUserTarget.email} khỏi hệ thống.`
+            : `Deleted user ${deleteUserTarget.email}.`
+        );
+        setDeleteUserTarget(null);
+        fetchLiveData(true);
+      } else {
+        showToast('error', res.error?.message || 'Không thể xóa tài khoản này.');
+      }
+    } catch {
+      showToast('error', 'Lỗi kết nối khi xóa tài khoản.');
     } finally {
       setActionLoadingId(null);
     }
@@ -2047,6 +2083,16 @@ export const AdminPortal: React.FC = () => {
                                   {isLocked ? <Unlock size={14} /> : <Lock size={14} />}
                                 </button>
 
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => setDeleteUserTarget(user)}
+                                  className="p-1.5 rounded-lg border bg-white border-rose-200 text-rose-600 hover:bg-rose-600 hover:text-white text-xs transition cursor-pointer disabled:opacity-50"
+                                  title={locale === 'vi' ? 'Xóa vĩnh viễn tài khoản' : 'Delete user permanently'}
+                                >
+                                  <Trash2 size={14} />
+                                </button>
+
                                 {user.role === 'USER' ? (
                                   <button
                                     type="button"
@@ -2431,6 +2477,61 @@ export const AdminPortal: React.FC = () => {
                   </button>
                 </div>
               </form>
+            </div>
+          </div>
+        )}
+
+        {deleteUserTarget && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
+            <div className="w-full max-w-md bg-white rounded-2xl border border-rose-200 shadow-2xl p-6 space-y-4">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">
+                  <Trash2 size={18} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-black text-slate-950">
+                    {locale === 'vi' ? 'Xác Nhận Xóa Tài Khoản Người Dùng' : 'Confirm Delete User Account'}
+                  </h3>
+                  <p className="text-xs text-slate-600 mt-1">
+                    {locale === 'vi'
+                      ? 'Hành động này sẽ xóa vĩnh viễn tài khoản, phiên đăng nhập và dữ liệu hồ sơ liên quan khỏi hệ thống.'
+                      : 'This permanently deletes the account, active sessions, and linked profile data.'}
+                  </p>
+                </div>
+              </div>
+              <div className="p-3.5 rounded-xl bg-rose-50/70 border border-rose-200 text-xs space-y-1">
+                <div>
+                  <span className="text-slate-500">Email: </span>
+                  <strong className="font-mono text-slate-900">{deleteUserTarget.email}</strong>
+                </div>
+                <div>
+                  <span className="text-slate-500">{locale === 'vi' ? 'Họ tên' : 'Name'}: </span>
+                  <strong className="text-slate-900">{deleteUserTarget.full_name}</strong>
+                </div>
+                <div>
+                  <span className="text-slate-500">{locale === 'vi' ? 'Vai trò / Trạng thái' : 'Role / Status'}: </span>
+                  <strong className="font-mono text-rose-700">
+                    {deleteUserTarget.role} · {deleteUserTarget.status}
+                  </strong>
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setDeleteUserTarget(null)}
+                  className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer"
+                >
+                  {t('adminPortalW3.cancelBtn')}
+                </button>
+                <button
+                  type="button"
+                  disabled={actionLoadingId === deleteUserTarget.id}
+                  onClick={() => void handleConfirmDeleteUser()}
+                  className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                >
+                  {locale === 'vi' ? 'Xác nhận Xóa Vĩnh Viễn' : 'Delete Permanently'}
+                </button>
+              </div>
             </div>
           </div>
         )}
