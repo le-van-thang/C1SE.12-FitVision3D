@@ -92,6 +92,7 @@ export const AdminOverviewSection: React.FC<OverviewProps> = ({
       (o.payment_status === 'paid' || o.status === 'completed')
   );
   const totalGmv = validOrders.reduce((s, o) => s + (o.total_amount || 0), 0);
+  const platformFeePct = Math.round((config.paypalPlatformFeeRate ?? 0.05) * 100);
   const platformCommissionVnd =
     payoutSummary?.totalPlatformCommissionVnd !== undefined
       ? Math.round(payoutSummary.totalPlatformCommissionVnd)
@@ -161,7 +162,7 @@ export const AdminOverviewSection: React.FC<OverviewProps> = ({
           </p>
           <div className="mt-2 pt-2 border-t border-slate-100 space-y-0.5 text-[10.5px] font-mono tabular-nums text-slate-600">
             <div className="flex justify-between gap-2">
-              <span>{locale === 'en' ? 'Platform Fee (5%):' : 'Hoa hồng sàn (5%):'}</span>
+              <span>{locale === 'en' ? `Platform Fee (${platformFeePct}%):` : `Hoa hồng sàn (${platformFeePct}%):`}</span>
               <strong className="text-blue-700">{platformCommissionVnd.toLocaleString('vi-VN')} ₫</strong>
             </div>
             <div className="flex justify-between gap-2">

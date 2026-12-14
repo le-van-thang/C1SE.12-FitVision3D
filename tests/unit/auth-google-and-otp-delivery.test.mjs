@@ -45,12 +45,15 @@ describe('OTP Delivery, Pending Registration TTL, Google Isolation & Exact Reven
     assert.match(regShopSlice, /ErrorCode\.AUTH_EMAIL_ALREADY_EXISTS/);
   });
 
-  it('TC-OTP-03: verifyEmail creates ACTIVE user in auth.users ONLY after OTP verification and cleans up pending registration', () => {
+  it('TC-OTP-03: verifyEmail checks canonical Gmail uniqueness, throws 409 on alias/status conflict, creates ACTIVE user ONLY after OTP verify, and cleans up pending registration', () => {
     const authSvc = read('services/auth-service/src/modules/auth/auth.service.ts');
     const verifySlice = authSvc.slice(authSvc.indexOf('async verifyEmail('), authSvc.indexOf('async resendVerification('));
 
     assert.match(verifySlice, /authRepository\.findPendingRegistration\(cleanEmail\)/);
     assert.match(verifySlice, /emailService\.verifyOtp\(cleanEmail, dto\.otp \|\| '', 'VERIFY'\)/);
+    assert.match(verifySlice, /authRepository\.findUserByEmailOrCanonical\(cleanEmail\)/);
+    assert.match(verifySlice, /isExactEmail/);
+    assert.match(verifySlice, /ErrorCode\.AUTH_EMAIL_ALREADY_EXISTS/);
     assert.match(verifySlice, /status: 'ACTIVE'/);
     assert.match(verifySlice, /authRepository\.deletePendingRegistration\(cleanEmail\)/);
   });
@@ -85,16 +88,18 @@ describe('OTP Delivery, Pending Registration TTL, Google Isolation & Exact Reven
     assert.match(modalSrc, /lower\.includes\('đã được kích hoạt'\)/);
   });
 
-  it('TC-OTP-07: migration & bootstrap create auth.pending_registrations with expires_at index', () => {
+  it('TC-OTP-07: migration, bootstrap, and docker-compose mount auth.pending_registrations with expires_at index', () => {
     const mig = read('database/migrations/20261215_auth_pending_registrations.sql');
     const boot = read('services/auth-service/src/modules/auth/auth.bootstrap.ts');
+    const compose = read('infra/docker-compose.yml');
 
     assert.match(mig, /CREATE TABLE IF NOT EXISTS auth\.pending_registrations/);
     assert.match(mig, /expires_at TIMESTAMPTZ NOT NULL/);
     assert.match(boot, /CREATE TABLE IF NOT EXISTS pending_registrations/);
+    assert.match(compose, /20261215_auth_pending_registrations\.sql/);
   });
 
-  it('TC-REV-01: Shop 6-month revenue chart shows exact VND amounts without k/tr rounding, and Admin GMV card shows transparent fee breakdown', () => {
+  it('TC-REV-01: Shop 6-month revenue chart shows exact VND amounts without k/tr rounding, and Admin GMV card shows transparent dynamic fee breakdown', () => {
     const shopPortal = read('apps/web/src/pages/ShopPortal.tsx');
     const adminOps = read('apps/web/src/components/admin/AdminOperationsTabs.tsx');
     const viJson = read('apps/web/src/i18n/vi.json');
@@ -103,9 +108,10 @@ describe('OTP Delivery, Pending Registration TTL, Google Isolation & Exact Reven
     assert.doesNotMatch(shopPortal, /Math\.round\(bucket\.netVnd \/ 1_000\)/);
     assert.match(shopPortal, /const exactAmt = bucket\.netVnd > 0 \? formatCurrency\(bucket\.netVnd\) : '0 ₫'/);
 
-    // Admin GMV card clearly labeled as GMV (not platform net profit) with exact 5% fee, PayPal fee & Shop Net breakdown
+    // Admin GMV card clearly labeled as GMV with dynamic platformFeePct, PayPal fee & Shop Net breakdown
     assert.match(viJson, /"kpiGmv":\s*"Tổng Giá Trị Giao Dịch \(GMV\)"/);
-    assert.match(adminOps, /Hoa hồng sàn \(5%\):/);
+    assert.match(adminOps, /const platformFeePct = Math\.round\(\(config\.paypalPlatformFeeRate \?\? 0\.05\) \* 100\)/);
+    assert.match(adminOps, /Hoa hồng sàn \(\$\{platformFeePct\}%\):/);
     assert.match(adminOps, /Phí cổng PayPal:/);
     assert.match(adminOps, /Thực nhận Gian hàng:/);
   });

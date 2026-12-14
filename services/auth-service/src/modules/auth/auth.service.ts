@@ -538,8 +538,9 @@ export const authService = {
         );
       }
 
-      const existingNow = await authRepository.findUserByEmail(cleanEmail);
-      if (existingNow && existingNow.status === 'ACTIVE') {
+      const existingNow = await authRepository.findUserByEmailOrCanonical(cleanEmail);
+      const isExactEmail = Boolean(existingNow && existingNow.email.toLowerCase() === cleanEmail);
+      if (existingNow && isExactEmail && existingNow.status === 'ACTIVE') {
         await authRepository.deletePendingRegistration(cleanEmail);
         return {
           status: 'ACTIVE' as const,
@@ -547,9 +548,17 @@ export const authService = {
         };
       }
 
-      if (existingNow && existingNow.status === 'PENDING_VERIFY') {
+      if (existingNow && isExactEmail && existingNow.status === 'PENDING_VERIFY') {
         await authRepository.updatePendingUser(cleanEmail, pending.full_name, pending.password_hash);
         await authRepository.activateUser(cleanEmail);
+      } else if (existingNow) {
+        // Tránh lách Gmail alias (ab@gmail.com vs a.b@gmail.com) hoặc xung đột với tài khoản PENDING_APPROVAL/LOCKED/BANNED
+        await authRepository.deletePendingRegistration(cleanEmail);
+        throw new AppError(
+          409,
+          ErrorCode.AUTH_EMAIL_ALREADY_EXISTS,
+          'Email này (hoặc biến thể Gmail tương đương) đã tồn tại trong hệ thống. Vui lòng đăng nhập hoặc dùng email khác.'
+        );
       } else {
         await authRepository.createUser({
           email: cleanEmail,
