@@ -47,7 +47,7 @@ const addressSchema = z.object({
   city: z.string().trim().min(1, 'Vui lòng nhập tỉnh / thành phố.').max(100),
   district: z.string().trim().max(100).optional(),
   ward: z.string().trim().max(100).optional(),
-  detailedAddress: z.string().trim().min(5, 'Vui lòng nhập địa chỉ chi tiết.').max(255),
+  detailedAddress: z.string().trim().min(2, 'Vui lòng nhập địa chỉ chi tiết (tối thiểu 2 ký tự).').max(255),
   label: z.enum(['home', 'office', 'other']).default('home'),
   isDefault: z.boolean().optional(),
 });
