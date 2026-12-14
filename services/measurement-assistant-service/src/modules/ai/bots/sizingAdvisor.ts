@@ -191,7 +191,7 @@ export function isSizingQuery(rawQuery: string, parsed?: ParsedBodyMetrics): boo
  */
 export function isStylingAdviceQuery(rawQuery: string): boolean {
   const q = stripVietnameseDiacritics(String(rawQuery || '').toLowerCase());
-  return /\b(nen\s*mac|nen\s*mang|mac\s*cai\s*gi|mac\s*gi\s*dep|hop\s*dang|dang\s*nguoi|phoi\s*do|ong\s*rong|ong\s*suong|ong\s*dung|hack\s*dang|che\s*bung|style|outfit|what\s*should\s*i\s*wear|wide\s*leg)\b/i.test(
+  return /\b(nen\s*mac|nen\s*mang|nen\s*chon|mac\s*cai\s*gi|mac\s*gi|co\s*hop|hop\s*khong|hop\s*ko|hop\s*dang|dang\s*nguoi|phoi\s*do|ong\s*rong|ong\s*suong|ong\s*dung|hack\s*dang|che\s*bung|mua\s*he|mua\s*dong|khi\s*hau|thoi\s*tiet|mau\s*hong|mau\s*gi|chat\s*vai|style|outfit|what\s*should\s*i\s*wear|wide\s*leg)\b/i.test(
     q
   );
 }

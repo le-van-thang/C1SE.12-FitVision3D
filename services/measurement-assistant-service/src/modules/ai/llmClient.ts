@@ -15,7 +15,7 @@ export interface LlmGenerateParams {
 
 const NVIDIA_ENDPOINT = 'https://integrate.api.nvidia.com/v1/chat/completions';
 
-// Temporary cooldown map (key+model -> resumeTimestampMs) so exhausted/rate-limited pairs are skipped seamlessly
+// Temporary cooldown map (provider:key:model -> resumeTimestampMs) so failing/region-blocked pairs are skipped in 0ms
 const pairCooldownUntil = new Map<string, number>();
 
 function isPairCoolingDown(cacheKey: string): boolean {
@@ -90,7 +90,7 @@ async function callGeminiWithModelAndKey(
         },
         contents,
         generationConfig: {
-          temperature: 0.6,
+          temperature: 0.65,
           maxOutputTokens: params.maxOutputTokens ?? 1024,
         },
       }),
@@ -137,7 +137,7 @@ async function callGeminiChain(params: LlmGenerateParams, totalBudgetMs: number)
       const remainingMs = deadline - Date.now();
       if (remainingMs < 1_500) return null;
 
-      const pairKey = `${keyIdx}:${model}`;
+      const pairKey = `gemini:${keyIdx}:${model}`;
       if (isPairCoolingDown(pairKey)) continue;
 
       const attemptMs = Math.min(7_500, remainingMs);
@@ -160,6 +160,7 @@ async function callGeminiChain(params: LlmGenerateParams, totalBudgetMs: number)
       } else if (result.status === 401 || result.status === 403) {
         markPairCooldown(pairKey, 300_000);
       } else if (result.status === 400 || result.status === 404) {
+        // Region-blocked (400) or deprecated model (404) -> cool down for 1 hour so subsequent calls skip in 0ms
         markPairCooldown(pairKey, 3_600_000);
       }
     }
@@ -168,14 +169,72 @@ async function callGeminiChain(params: LlmGenerateParams, totalBudgetMs: number)
   return null;
 }
 
-async function callNvidiaNim(params: LlmGenerateParams, attemptTimeoutMs: number): Promise<string | null> {
+async function callNvidiaSingleModel(
+  model: string,
+  messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>,
+  maxTokens: number,
+  attemptTimeoutMs: number,
+  disableThinking: boolean
+): Promise<{ text: string | null; status: number; elapsedMs: number; errorHint?: string }> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), attemptTimeoutMs);
+  const startedAt = Date.now();
+
+  const bodyPayload: Record<string, any> = {
+    model,
+    messages,
+    temperature: 0.65,
+    max_tokens: maxTokens,
+  };
+  if (disableThinking) {
+    bodyPayload.chat_template_kwargs = { enable_thinking: false, thinking: false };
+  }
+
+  try {
+    const response = await fetch(NVIDIA_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${env.NVIDIA_API_KEY}`,
+      },
+      body: JSON.stringify(bodyPayload),
+      signal: controller.signal,
+    });
+
+    const elapsedMs = Date.now() - startedAt;
+    if (!response.ok) {
+      let errorHint = '';
+      try {
+        const errBody: any = await response.json();
+        errorHint = String(errBody?.detail || errBody?.error?.message || '').slice(0, 120);
+      } catch {
+        // ignore
+      }
+      return { text: null, status: response.status, elapsedMs, errorHint };
+    }
+
+    const data: any = await response.json();
+    const rawContent = data?.choices?.[0]?.message?.content;
+    const replyText = typeof rawContent === 'string' ? rawContent.trim() : '';
+    if (!replyText) {
+      return { text: null, status: response.status, elapsedMs, errorHint: 'empty_content' };
+    }
+    return { text: replyText, status: response.status, elapsedMs };
+  } catch (err: any) {
+    const elapsedMs = Date.now() - startedAt;
+    const errorHint = err?.name === 'AbortError' ? `timeout_${attemptTimeoutMs}ms` : String(err?.message || 'network_error').slice(0, 100);
+    return { text: null, status: 0, elapsedMs, errorHint };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function callNvidiaNimChain(params: LlmGenerateParams, totalBudgetMs: number): Promise<string | null> {
   if (!env.NVIDIA_API_KEY) return null;
 
-  const model = env.NVIDIA_MODEL || 'z-ai/glm-5.3-flash';
   const messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = [
     { role: 'system', content: params.systemInstruction },
   ];
-
   for (const turn of params.history ?? []) {
     if (turn.text.trim()) {
       messages.push({
@@ -186,64 +245,79 @@ async function callNvidiaNim(params: LlmGenerateParams, attemptTimeoutMs: number
   }
   messages.push({ role: 'user', content: params.userQuery.trim() });
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), attemptTimeoutMs);
-  const startedAt = Date.now();
+  // Prefer fast non-thinking chat models first (Llama 3.3 70B / Qwen 2.5 72B reply in ~2–4s),
+  // with thinking disabled on GLM/Qwen3 reasoning models so they never burn 12s+ thinking.
+  const models = Array.from(
+    new Set(
+      [
+        'meta/llama-3.3-70b-instruct',
+        'qwen/qwen2.5-72b-instruct',
+        env.NVIDIA_MODEL,
+        ...env.NVIDIA_FALLBACK_MODELS,
+      ].filter(Boolean)
+    )
+  );
 
-  try {
-    const response = await fetch(NVIDIA_ENDPOINT, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${env.NVIDIA_API_KEY}`,
-      },
-      body: JSON.stringify({
-        model,
-        messages,
-        temperature: 0.6,
-        max_tokens: Math.max(params.maxOutputTokens ?? 1024, 1024),
-      }),
-      signal: controller.signal,
-    });
+  const deadline = Date.now() + totalBudgetMs;
+  const maxTokens = Math.max(params.maxOutputTokens ?? 1024, 1024);
 
-    if (!response.ok) {
-      console.warn('[LLM] NVIDIA NIM failed:', { model, status: response.status, elapsedMs: Date.now() - startedAt });
-      return null;
+  for (const model of models) {
+    const remainingMs = deadline - Date.now();
+    if (remainingMs < 2_000) return null;
+
+    const pairKey = `nvidia:${model}`;
+    if (isPairCoolingDown(pairKey)) continue;
+
+    const isThinkingModel = /(glm-5|glm-4\.5|qwen3|deepseek-r1)/i.test(model);
+    const attemptMs = Math.min(isThinkingModel ? 11_000 : 9_500, remainingMs);
+    let result = await callNvidiaSingleModel(model, messages, maxTokens, attemptMs, isThinkingModel);
+
+    // If a thinking model rejected chat_template_kwargs with 400, retry once without extra kwargs
+    if (!result.text && result.status === 400 && isThinkingModel && deadline - Date.now() >= 4_000) {
+      result = await callNvidiaSingleModel(model, messages, maxTokens, Math.min(11_000, deadline - Date.now()), false);
     }
 
-    const data: any = await response.json();
-    const replyText: string | null = data?.choices?.[0]?.message?.content ?? null;
-    return replyText ? replyText.trim() : null;
-  } catch (err: any) {
-    console.warn('[LLM] NVIDIA NIM error:', {
+    if (result.text) {
+      return result.text;
+    }
+
+    console.warn('[LLM] NVIDIA NIM attempt failed:', {
       model,
-      elapsedMs: Date.now() - startedAt,
-      hint: err?.name || 'network_error',
+      status: result.status,
+      elapsedMs: result.elapsedMs,
+      hint: result.errorHint || 'unknown',
     });
-    return null;
-  } finally {
-    clearTimeout(timer);
+
+    if (result.status === 429 || result.status === 503) {
+      markPairCooldown(pairKey, 20_000);
+    } else if (result.status === 401 || result.status === 403) {
+      markPairCooldown(pairKey, 300_000);
+    } else if (result.status === 404) {
+      markPairCooldown(pairKey, 3_600_000);
+    }
   }
+
+  return null;
 }
 
 /**
- * Provider-isolated LLM client with automatic multi-model & multi-key Gemini failover + optional NVIDIA NIM fallback.
+ * Provider-isolated LLM client with automatic multi-model Gemini failover + fast multi-model NVIDIA NIM failover.
  * - Passes GEMINI_API_KEY via `x-goog-api-key` header (never in URL query string).
- * - Rotates seamlessly across fast verified Gemini models and skips internal thinking parts.
- * - Returns `null` on missing key / timeout / upstream error so caller can invoke deterministic fallback.
+ * - Cooldowns region-blocked Gemini (400) for 1h so Azure East Asia / HK VMs route straight to fast NVIDIA NIM in 0ms.
+ * - Prioritizes fast non-thinking NVIDIA NIM models (Llama 3.3 70B -> Qwen 2.5 72B -> GLM 5.3 Flash) so replies land in ~2–4s.
  */
 export async function generateLlmReply(params: LlmGenerateParams): Promise<string | null> {
   if (!env.GEMINI_API_KEY && env.GEMINI_FALLBACK_API_KEYS.length === 0 && !env.NVIDIA_API_KEY) {
     return null;
   }
 
-  const totalBudgetMs = params.timeoutMs ?? 24_000;
+  const totalBudgetMs = params.timeoutMs ?? 26_000;
 
   try {
-    const geminiReply = await callGeminiChain(params, Math.min(16_000, totalBudgetMs));
+    const geminiReply = await callGeminiChain(params, Math.min(12_000, totalBudgetMs));
     if (geminiReply) return geminiReply;
 
-    const nvidiaReply = await callNvidiaNim(params, Math.min(12_000, totalBudgetMs));
+    const nvidiaReply = await callNvidiaNimChain(params, Math.min(22_000, totalBudgetMs));
     if (nvidiaReply) return nvidiaReply;
 
     return null;
