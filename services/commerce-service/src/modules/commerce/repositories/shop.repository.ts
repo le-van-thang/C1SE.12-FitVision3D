@@ -84,10 +84,10 @@ export const shopRepository = {
          WHERE shop_id = $1 OR LOWER(COALESCE(store_name, '')) = LOWER($2)`,
         [shopId, shopName]
       ),
-      query<{ max_products_per_shop: number }>(
-        `SELECT COALESCE(max_products_per_shop, 50) AS max_products_per_shop
+      query<{ shop_max_products_quota: number }>(
+        `SELECT COALESCE(shop_max_products_quota, 50) AS shop_max_products_quota
          FROM platform_settings WHERE id = 'default' LIMIT 1`
-      ).catch(() => [] as Array<{ max_products_per_shop: number }>),
+      ).catch(() => [] as Array<{ shop_max_products_quota: number }>),
     ]);
 
     const row = revStats[0];
@@ -112,7 +112,7 @@ export const shopRepository = {
       responseRatePct: responseRate,
     });
 
-    const baseQuota = Number(settingsRows[0]?.max_products_per_shop || 50);
+    const baseQuota = Math.max(1, Number(settingsRows[0]?.shop_max_products_quota || 50));
     const productQuota = resolveProductQuotaForTier(baseQuota, evaluation.tier);
 
     return {

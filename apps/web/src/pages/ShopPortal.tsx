@@ -254,6 +254,7 @@ export const ShopPortal: React.FC = () => {
   const [activeTab, setActiveTab] = useState<ShopTab>('OVERVIEW');
   const [shop, setShop] = useState<DbShopProfile | null>(null);
   const [reputation, setReputation] = useState<ShopReputationSummary | null>(null);
+  const effectiveProductQuota = reputation?.productQuota ?? (shop?.is_mall ? 200 : 50);
   const [payoutData, setPayoutData] = useState<ShopPayoutLedgerResponse | null>(null);
   const [products, setProducts] = useState<DbProduct[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
@@ -870,10 +871,10 @@ export const ShopPortal: React.FC = () => {
       return;
     }
 
-    if (products.length >= 50) {
+    if (products.length >= effectiveProductQuota) {
       showGlobalToast({
         type: 'warning',
-        title: t('shopPortalW2.maxProductsTitle'),
+        title: t('shopPortalW2.maxProductsTitle').replace('{quota}', String(effectiveProductQuota)),
         message: t('shopPortalW2.maxProductsMsg'),
       });
       return;
@@ -1168,7 +1169,7 @@ export const ShopPortal: React.FC = () => {
               <span className="flex items-center gap-2.5">
                 <Package size={15} /> {t('shopPortal.navProducts')}
               </span>
-              <span className="text-[10px] font-mono opacity-80">{products.length}/50</span>
+              <span className="text-[10px] font-mono opacity-80">{products.length}/{effectiveProductQuota}</span>
             </button>
 
             <button
@@ -1507,7 +1508,9 @@ export const ShopPortal: React.FC = () => {
                     <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs min-w-0 overflow-hidden">
                       <p className="text-[11px] font-bold uppercase text-slate-400">{t('shopPortal.kpiProducts')}</p>
                       <p className="text-xl 2xl:text-2xl font-black text-slate-950 mt-2 font-mono tabular-nums">{products.length}</p>
-                      <p className="text-[11px] text-slate-500 mt-1">{t('shopPortal.kpiProductsSub')}</p>
+                      <p className="text-[11px] text-slate-500 mt-1">
+                        {t('shopPortal.kpiProductsSub').replace('{quota}', String(effectiveProductQuota))}
+                      </p>
                     </div>
                     <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs min-w-0 overflow-hidden">
                       <p className="text-[11px] font-bold uppercase text-slate-400">{t('shopPortal.kpiOrders')}</p>
@@ -1585,8 +1588,8 @@ export const ShopPortal: React.FC = () => {
                           </div>
                           <p className="text-[11px] text-slate-500">
                             {locale === 'en'
-                              ? `Product quota for your current tier: ${products.length} / ${reputation.productQuota ?? 50} items.`
-                              : `Hạn mức sản phẩm theo hạng hiện tại: ${products.length} / ${reputation.productQuota ?? 50} sản phẩm (Thường: 50 · Yêu Thích: 100 · Mall: 200).`}
+                              ? `Product quota for your current tier: ${products.length} / ${effectiveProductQuota} items.`
+                              : `Hạn mức sản phẩm theo hạng hiện tại: ${products.length} / ${effectiveProductQuota} sản phẩm (Thường: 50 · Yêu Thích: 100 · Mall: 200).`}
                           </p>
                         </div>
 

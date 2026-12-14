@@ -215,4 +215,29 @@ describe('Shop 3-Tier Classification (REGULAR -> PREFERRED -> MALL) & Mall Gover
     assert.match(storeHomeSrc, /Chỉ xem Shop Yêu Thích/);
     assert.match(storeHomeSrc, /product\.shop_tier === 'PREFERRED'/);
   });
+
+  it('TC-TIER-07: Product quota stays synchronized between platform_settings.shop_max_products_quota, ShopPortal UI, and VI/EN i18n (no hardcoded 50 cap)', () => {
+    const shopRepoSrc = read('services/commerce-service/src/modules/commerce/repositories/shop.repository.ts');
+    const shopPortalSrc = read('apps/web/src/pages/ShopPortal.tsx');
+    const viI18n = JSON.parse(read('apps/web/src/i18n/vi.json'));
+    const enI18n = JSON.parse(read('apps/web/src/i18n/en.json'));
+
+    // Backend reads the real column name from platform_settings
+    assert.match(shopRepoSrc, /COALESCE\(shop_max_products_quota,\s*50\)/);
+    assert.doesNotMatch(shopRepoSrc, /max_products_per_shop/);
+
+    // Frontend derives dynamic tier quota and never hardcodes 50 on sidebar, KPI, or submit guard
+    assert.match(shopPortalSrc, /const effectiveProductQuota = reputation\?\.productQuota \?\? \(shop\?\.is_mall \? 200 : 50\);/);
+    assert.doesNotMatch(shopPortalSrc, /if \(products\.length >= 50\)/);
+    assert.doesNotMatch(shopPortalSrc, /\{products\.length\}\/50/);
+    assert.match(shopPortalSrc, /if \(products\.length >= effectiveProductQuota\)/);
+    assert.match(shopPortalSrc, /\{products\.length\}\/\{effectiveProductQuota\}/);
+    assert.match(shopPortalSrc, /t\('shopPortal\.kpiProductsSub'\)\.replace\('\{quota\}',\s*String\(effectiveProductQuota\)\)/);
+
+    // i18n parity for dynamic {quota} placeholder
+    assert.match(viI18n.shopPortal.kpiProductsSub, /\{quota\}/);
+    assert.match(enI18n.shopPortal.kpiProductsSub, /\{quota\}/);
+    assert.match(viI18n.shopPortalW2.maxProductsTitle, /\{quota\}/);
+    assert.match(enI18n.shopPortalW2.maxProductsTitle, /\{quota\}/);
+  });
 });
