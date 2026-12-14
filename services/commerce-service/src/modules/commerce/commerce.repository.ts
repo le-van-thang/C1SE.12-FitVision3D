@@ -18,6 +18,7 @@ import { paypalRepository } from './repositories/paypal.repository.js';
 import { shopRepository } from './repositories/shop.repository.js';
 import { payoutRepository } from './repositories/payout.repository.js';
 import { comboRepository } from './repositories/combo.repository.js';
+import { cartRepository } from './repositories/cart.repository.js';
 
 export type { MembershipTierId, OrderPayoutBreakdown };
 export {
@@ -35,4 +36,5 @@ export const commerceRepository = {
   ...shopRepository,
   ...payoutRepository,
   ...comboRepository,
+  ...cartRepository,
 };

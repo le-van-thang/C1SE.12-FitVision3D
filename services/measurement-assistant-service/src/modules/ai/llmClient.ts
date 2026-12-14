@@ -96,7 +96,7 @@ async function callGeminiWithModelAndKey(
         },
         contents,
         generationConfig: {
-          temperature: 0.45,
+          temperature: 0.6,
           maxOutputTokens: params.maxOutputTokens ?? 1024,
         },
       }),
@@ -206,7 +206,7 @@ async function callNvidiaNim(params: LlmGenerateParams, attemptTimeoutMs: number
       body: JSON.stringify({
         model,
         messages,
-        temperature: 0.45,
+        temperature: 0.6,
         max_tokens: Math.max(params.maxOutputTokens ?? 1024, 1024),
       }),
       signal: controller.signal,

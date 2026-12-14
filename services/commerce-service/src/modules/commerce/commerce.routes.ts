@@ -66,7 +66,9 @@ commerceRouter.post('/orders/:id/admin-refund', requireAuth, requireRole('ADMIN'
 commerceRouter.post('/orders/:id/retry-auto-refund', requireAuth, requireRole('ADMIN'), commerceController.adminRetryAutoRefund);
 commerceRouter.patch('/orders/:id/pay', requireAuth, requireRole('ADMIN'), commerceController.markOrderPaid);
 
-// Real PostgreSQL Membership Endpoints (Authenticated user)
+// Real PostgreSQL Membership & Cart Endpoints (Authenticated user)
+commerceRouter.get('/cart', requireAuth, commerceController.getCart);
+commerceRouter.put('/cart', requireAuth, commerceController.syncCart);
 commerceRouter.get('/membership', requireAuth, commerceController.getMembership);
 commerceRouter.post('/membership/check-in', requireAuth, membershipRateLimiter, commerceController.checkInMembership);
 commerceRouter.post('/membership/redeem', requireAuth, membershipRateLimiter, commerceController.redeemMembershipVoucher);
