@@ -2702,7 +2702,7 @@ export const FashionStoreHome: React.FC = () => {
                             </span>
                             <button
                               type="button"
-                              onClick={() => handleAddToCart(item, item.recommendedVariant)}
+                              onClick={(e) => handleAddToCart(item, item.recommendedVariant, false, e.currentTarget)}
                               className="px-2 py-1 rounded-lg bg-[#14171C] hover:bg-blue-600 text-white font-mono text-[10px] font-bold transition-colors cursor-pointer shrink-0"
                             >
                               + Size {item.fitResult.recommended_size}
