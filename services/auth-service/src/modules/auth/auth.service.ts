@@ -75,7 +75,7 @@ export const authService = {
         409,
         ErrorCode.AUTH_EMAIL_ALREADY_EXISTS,
         isGoogleAccount
-          ? 'Email này đã được đăng ký bằng Google. Vui lòng chuyển sang tab Đăng nhập và bấm "Tiếp tục với Google".'
+          ? 'Email này đã được kích hoạt trong hệ thống qua Google. Vui lòng chuyển sang tab Đăng nhập và bấm "Tiếp tục với Google".'
           : 'Email này đã được sử dụng. Vui lòng đăng nhập hoặc sử dụng Quên mật khẩu.'
       );
     }

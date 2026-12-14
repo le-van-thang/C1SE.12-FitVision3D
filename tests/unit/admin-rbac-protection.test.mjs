@@ -164,7 +164,7 @@ describe('Admin RBAC Protection — Prevent Self-Lock, Peer-Admin Lock & Admin D
     const adminRepoSrc = read('services/commerce-service/src/modules/admin/admin.repository.ts');
     const adminPortalSrc = read('apps/web/src/pages/AdminPortal.tsx');
 
-    assert.match(adminServiceSrc, /assertAdminCanModifyUserStatus\(target,\s*normalizedStatus,\s*adminUserId\)/);
+    assert.match(adminServiceSrc, /resolveNextUserStatusOnAdminUpdate\(target,\s*status,\s*adminUserId\)/);
     assert.match(adminServiceSrc, /assertAdminCanModifyUserRole\(target,\s*normalizedRole,\s*adminUserId\)/);
     assert.match(adminRepoSrc, /assertAdminCanProvisionShop\(targetUser,\s*mode,\s*adminUserId\)/);
 

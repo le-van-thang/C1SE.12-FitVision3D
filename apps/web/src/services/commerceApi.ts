@@ -313,6 +313,48 @@ export interface ShopPayoutLedgerResponse {
   payoutBatches: ShopPayoutBatchRecord[];
 }
 
+export interface PayPalWalletCheckResult {
+  email: string;
+  status: 'VALID' | 'MISSING' | 'INVALID_FORMAT' | 'PLACEHOLDER_UNVERIFIED';
+  severity: 'ok' | 'warning' | 'error';
+  canDisburseSafely: boolean;
+  reasonVi: string;
+  reasonEn: string;
+}
+
+export interface AdminPayPalWalletsVerifyResponse {
+  platform: {
+    configured: boolean;
+    connected: boolean;
+    mode: 'sandbox' | 'live';
+    clientIdMasked: string;
+    apiBase: string;
+    checkedAt: string;
+    errorMessage: string | null;
+  };
+  summary: {
+    totalShops: number;
+    validCount: number;
+    warningCount: number;
+    missingOrInvalidCount: number;
+  };
+  shops: Array<{
+    shopId: string;
+    shopName: string;
+    shopStatus: string;
+    paypalPayoutEmail: string | null;
+    readyNetVnd: number;
+    check: PayPalWalletCheckResult;
+  }>;
+}
+
+export interface ShopPayPalWalletVerifyResponse {
+  email: string;
+  mode: 'sandbox' | 'live';
+  platformConfigured: boolean;
+  check: PayPalWalletCheckResult;
+}
+
 export interface AdminPayoutOverviewResponse {
   policy: PayPalPublicConfig;
   summary: {
@@ -812,6 +854,13 @@ export const commerceApi = {
     );
   },
 
+  verifyShopPayPalWallet(paypalPayoutEmail?: string) {
+    return commerceRequest<ShopPayPalWalletVerifyResponse>('/shop/paypal-account/verify', {
+      method: 'POST',
+      body: JSON.stringify({ paypalPayoutEmail }),
+    });
+  },
+
   requestShopBankOtp() {
     return commerceRequest<{ sent: boolean; maskedEmail: string; expiresInSeconds: number; devOtp?: string }>(
       '/shop/bank-account/request-otp',
@@ -830,6 +879,10 @@ export const commerceApi = {
       fetchedAt: string;
       isFallback: boolean;
     }>('/admin/exchange-rate/live');
+  },
+
+  verifyAdminPayPalWallets() {
+    return commerceRequest<AdminPayPalWalletsVerifyResponse>('/admin/paypal/verify-wallets');
   },
 
   disburseAdminPayouts(shopIds?: string[]) {
@@ -909,7 +962,7 @@ export const commerceApi = {
 
   createShopProduct(payload: {
     name: string;
-    category: 'shirt' | 'polo' | 'pants' | 'dress' | 'blazer';
+    category: 'shirt' | 'polo' | 'pants' | 'chinos' | 'dress' | 'blazer';
     genderTarget: 'male' | 'female' | 'unisex';
     price: number;
     salePrice?: number | null;
@@ -953,7 +1006,7 @@ export const commerceApi = {
       isHidden?: boolean;
       salePrice?: number | null;
       name?: string;
-      category?: 'shirt' | 'polo' | 'pants' | 'dress' | 'blazer';
+      category?: 'shirt' | 'polo' | 'pants' | 'chinos' | 'dress' | 'blazer';
       genderTarget?: 'male' | 'female' | 'unisex';
       price?: number;
       fabricMaterial?: string;

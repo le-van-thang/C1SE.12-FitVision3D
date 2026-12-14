@@ -80,6 +80,13 @@ export const adminController = {
     sendSuccess(res, user, 200);
   }),
 
+  deleteUser: withAsync(async (req: Request, res: Response) => {
+    const id = readSingleParam(req.params.id);
+    const adminUserId = req.user?.sub || 'system';
+    const deleted = await adminService.deleteUser(id, adminUserId);
+    sendSuccess(res, deleted, 200);
+  }),
+
   provisionShopForUser: withAsync(async (req: Request, res: Response) => {
     const id = readSingleParam(req.params.id);
     const adminUserId = req.user?.sub || 'system';

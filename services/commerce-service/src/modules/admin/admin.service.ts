@@ -1,8 +1,9 @@
 import { query } from '../../config/database.js';
 import { adminRepository } from './admin.repository.js';
 import {
+  assertAdminCanDeleteUser,
   assertAdminCanModifyUserRole,
-  assertAdminCanModifyUserStatus,
+  resolveNextUserStatusOnAdminUpdate,
 } from './admin.rbac.js';
 import { AppError, ErrorCode } from '@fitvision3d/service-kit';
 import { notifyShopReviewed } from '../commerce/notification.helper.js';
@@ -88,19 +89,18 @@ export const adminService = {
   },
 
   async updateUserStatus(userId: string, status: string, adminUserId?: string) {
-    // Bảo vệ tài khoản ADMIN không bị tự khóa hoặc khóa lẫn nhau
+    // Bảo vệ tài khoản ADMIN & chống bypass PENDING_VERIFY / PENDING_APPROVAL -> LOCKED -> ACTIVE
     const all = await adminRepository.getAllUsers();
     const target = all.find((u) => u.id === userId);
-    const normalizedStatus = String(status || '').trim().toUpperCase();
-    assertAdminCanModifyUserStatus(target, normalizedStatus, adminUserId);
+    const effectiveStatus = resolveNextUserStatusOnAdminUpdate(target, status, adminUserId);
 
-    const updated = await adminRepository.updateUserStatus(userId, normalizedStatus);
+    const updated = await adminRepository.updateUserStatus(userId, effectiveStatus);
     if (!updated) {
       throw new AppError(404, ErrorCode.RESOURCE_NOT_FOUND, 'Không tìm thấy người dùng.');
     }
 
     // Cascade: Locking or banning a SHOP_OWNER suspends their active storefront in commerce.shops
-    if ((normalizedStatus === 'LOCKED' || normalizedStatus === 'BANNED') && target?.role === 'SHOP_OWNER') {
+    if ((effectiveStatus === 'LOCKED' || effectiveStatus === 'BANNED') && target?.role === 'SHOP_OWNER') {
       await query(
         `UPDATE shops
          SET status = 'SUSPENDED', updated_at = NOW()
@@ -111,7 +111,7 @@ export const adminService = {
 
     await adminRepository.logAction({
       userId: adminUserId,
-      actionType: `USER_STATUS_${normalizedStatus}`,
+      actionType: `USER_STATUS_${effectiveStatus}`,
       executionTimeMs: 8,
     });
 
@@ -137,6 +137,62 @@ export const adminService = {
     });
 
     return updated;
+  },
+
+  async deleteUser(userId: string, adminUserId?: string) {
+    const all = await adminRepository.getAllUsers();
+    const target = all.find((u) => u.id === userId);
+    assertAdminCanDeleteUser(target, adminUserId);
+
+    // Chặn xóa chủ shop nếu gian hàng vẫn còn đơn đã thanh toán chưa hoàn tất hoặc tiền chưa giải ngân (fail-closed)
+    if (target?.role === 'SHOP_OWNER') {
+      const activeShopOrders = await query<{ cnt: string }>(
+        `SELECT COUNT(*)::text AS cnt
+         FROM orders o
+         INNER JOIN shops s ON s.id = o.shop_id
+         WHERE s.owner_id = $1::uuid
+           AND o.payment_status = 'paid'
+           AND (
+             o.status NOT IN ('completed', 'cancelled')
+             OR COALESCE(o.payout_status, 'PENDING_DELIVERY') NOT IN ('PAID_OUT', 'EXCLUDED')
+           )`,
+        [userId]
+      );
+      if (Number(activeShopOrders[0]?.cnt || 0) > 0) {
+        throw new AppError(
+          409,
+          ErrorCode.VALIDATION_FAILED,
+          'Không thể xóa Chủ gian hàng đang có đơn hàng đã thanh toán chưa hoàn tất hoặc tiền ký quỹ chưa giải ngân. Hãy hoàn tất/giải ngân hoặc Khóa tài khoản trước.'
+        );
+      }
+
+      // Cascade trước khi xóa tài khoản: ẩn toàn bộ sản phẩm & đình chỉ gian hàng để tránh shop/sản phẩm mồ côi
+      await query(
+        `UPDATE products
+         SET is_hidden = TRUE, updated_at = NOW()
+         WHERE shop_id IN (SELECT id FROM shops WHERE owner_id = $1::uuid)`,
+        [userId]
+      );
+      await query(
+        `UPDATE shops
+         SET status = 'SUSPENDED', updated_at = NOW()
+         WHERE owner_id = $1::uuid`,
+        [userId]
+      );
+    }
+
+    const deleted = await adminRepository.deleteUser(userId);
+    if (!deleted) {
+      throw new AppError(404, ErrorCode.RESOURCE_NOT_FOUND, 'Không tìm thấy người dùng để xóa.');
+    }
+
+    await adminRepository.logAction({
+      userId: adminUserId,
+      actionType: 'USER_DELETED',
+      executionTimeMs: 12,
+    });
+
+    return deleted;
   },
 
   async getAuditLogs(limit?: number) {

@@ -27,6 +27,7 @@ import { useOrders } from '@/context/OrderContext';
 import { commerceApi, type DbProductReview } from '@/services/commerceApi';
 import { showGlobalToast } from '@/components/common/GlobalToastHost';
 import { copyProductShareLink } from '@/utils/productShare';
+import { getLocalizedProductName } from '@/utils/productLocalization';
 
 interface FitAnalysisDrawerProps {
   isOpen: boolean;
@@ -168,7 +169,7 @@ export const FitAnalysisDrawer: React.FC<FitAnalysisDrawerProps> = ({
   if (!isOpen || !product || !selectedVariant || !fitResult) return null;
 
   const spec = selectedVariant.spec;
-  const isPants = product.category === 'pants';
+  const isPants = product.category === 'pants' || product.category === 'chinos';
 
   const verdictLabel = locale === 'en' && fitResult.verdict_label_en ? fitResult.verdict_label_en : fitResult.verdict_label_vi;
   const advisorAdvice = locale === 'en' && fitResult.advisor_advice_en ? fitResult.advisor_advice_en : fitResult.advisor_advice_vi;
@@ -205,8 +206,8 @@ export const FitAnalysisDrawer: React.FC<FitAnalysisDrawerProps> = ({
   // Pick 2 complementary items for Mix & Match cross-sell from live catalog
   const complementaryProducts = catalogProducts.filter((p) => {
     if (p.id === product.id) return false;
-    if (product.category === 'pants') return ['shirt', 'polo', 'blazer'].includes(p.category);
-    if (['shirt', 'polo', 'blazer'].includes(product.category)) return p.category === 'pants' || p.category === 'blazer';
+    if (product.category === 'pants' || product.category === 'chinos') return ['shirt', 'polo', 'blazer'].includes(p.category);
+    if (['shirt', 'polo', 'blazer'].includes(product.category)) return p.category === 'pants' || p.category === 'chinos' || p.category === 'blazer';
     return true;
   }).slice(0, 2);
 
@@ -382,7 +383,7 @@ export const FitAnalysisDrawer: React.FC<FitAnalysisDrawerProps> = ({
                     </div>
 
                     <h4 className="font-display text-base sm:text-lg font-bold text-slate-950 leading-snug mt-0.5">
-                      {locale === 'en' && product.name_en ? product.name_en : product.name}
+                      {getLocalizedProductName(product, locale)}
                     </h4>
 
                     <p className="text-[11px] text-slate-500 mt-1 line-clamp-1">

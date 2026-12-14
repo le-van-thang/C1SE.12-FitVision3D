@@ -37,6 +37,7 @@ import {
   Wallet,
   Send,
   Settings,
+  Trash2,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { AuthModal } from '@/components/auth/AuthModal';
@@ -354,13 +355,26 @@ export const AdminPortal: React.FC = () => {
   };
 
   // Handle PayPal Batch Payout Disbursement (with explicit confirmation before real funds transfer)
+  const ADMIN_SKIP_PAYOUT_WALLET_CONFIRM_KEY = 'fv3d_admin_skip_payout_wallet_confirm';
+  const [dontShowDisburseWalletNotice, setDontShowDisburseWalletNotice] = useState(false);
   const [confirmDisburseTarget, setConfirmDisburseTarget] = useState<{
     shopIds?: string[];
     title: string;
     totalVnd: number;
     totalUsd: number;
     recipientsSummary: string;
+    riskyRecipients: string[];
   } | null>(null);
+
+  const isPlaceholderSandboxEmail = (rawEmail?: string | null) => {
+    const email = String(rawEmail || '').trim().toLowerCase();
+    if (!email) return true;
+    const domain = email.split('@')[1] || '';
+    if (domain === 'example.com' || domain.endsWith('.example.com') || domain.endsWith('.test')) {
+      return !/^sb-[a-z0-9]{3,12}\d{6,}@(business|personal)\.example\.com$/i.test(email);
+    }
+    return false;
+  };
 
   const requestDisburseConfirm = (shopIds?: string[]) => {
     const shopsList = payoutOverview?.shops || [];
@@ -372,8 +386,22 @@ export const AdminPortal: React.FC = () => {
         (!shopIds || shopIds.length === 0 || shopIds.includes(r.shop.id))
     );
     if (targetRows.length === 0) return;
+    let skipNotice = false;
+    try {
+      skipNotice = window.localStorage.getItem(ADMIN_SKIP_PAYOUT_WALLET_CONFIRM_KEY) === 'true';
+    } catch {
+      skipNotice = false;
+    }
+    if (skipNotice) {
+      void handleDisburseShop(shopIds);
+      return;
+    }
     const totalVnd = targetRows.reduce((s, r) => s + r.readyNetVnd, 0);
     const totalUsd = Number(targetRows.reduce((s, r) => s + r.readyNetUsd, 0).toFixed(2));
+    const riskyRecipients = targetRows
+      .filter((r) => isPlaceholderSandboxEmail(r.shop.paypal_payout_email))
+      .map((r) => `${r.shop.shop_name} (${r.shop.paypal_payout_email})`);
+    setDontShowDisburseWalletNotice(false);
     setConfirmDisburseTarget({
       shopIds,
       title: targetRows.length === 1 ? targetRows[0].shop.shop_name : t('adminPortalW3.eligibleShopsCount', { count: targetRows.length }),
@@ -382,6 +410,7 @@ export const AdminPortal: React.FC = () => {
       recipientsSummary: targetRows
         .map((r) => `${r.shop.shop_name} (${r.shop.paypal_payout_email}: $${r.readyNetUsd.toFixed(2)})`)
         .join(' · '),
+      riskyRecipients,
     });
   };
 
@@ -476,23 +505,58 @@ export const AdminPortal: React.FC = () => {
     isSuperAdminEmail(user.email);
 
   // Handle Toggle User Status (Lock/Unlock)
+  // Security: LOCKED/BANNED -> unlock restores pre-lock status (PENDING_VERIFY stays PENDING_VERIFY);
+  // ACTIVE / PENDING_VERIFY / PENDING_APPROVAL -> LOCKED.
   const handleToggleUserStatus = async (user: AdminUserItem) => {
     if (isProtectedAdminUser(user)) {
       showToast('error', t('adminPortalW3.toastSuperAdminNoLock'));
       return;
     }
-    const newStatus = user.status === 'ACTIVE' ? 'LOCKED' : 'ACTIVE';
+    const isCurrentlyLocked = user.status === 'LOCKED' || user.status === 'BANNED';
+    const newStatus = isCurrentlyLocked ? 'ACTIVE' : 'LOCKED';
     setActionLoadingId(user.id);
     try {
       const res = await adminApi.updateUserStatus(user.id, newStatus);
       if (res.success) {
-        showToast('success', t('adminPortalW3.toastUserStatusUpdated', { status: newStatus }));
+        const effectiveStatus = res.data?.status || newStatus;
+        showToast('success', t('adminPortalW3.toastUserStatusUpdated', { status: effectiveStatus }));
         fetchLiveData(true);
       } else {
         showToast('error', res.error?.message || t('adminPortalW3.toastUserStatusError'));
       }
     } catch {
       showToast('error', t('adminPortalW3.toastUserStatusNetError'));
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+
+  // Handle Delete User (with explicit confirmation modal; ADMIN & self are protected)
+  const [deleteUserTarget, setDeleteUserTarget] = useState<AdminUserItem | null>(null);
+  const handleConfirmDeleteUser = async () => {
+    if (!deleteUserTarget) return;
+    if (isProtectedAdminUser(deleteUserTarget)) {
+      showToast('error', 'Không thể xóa tài khoản Quản trị viên (ADMIN).');
+      setDeleteUserTarget(null);
+      return;
+    }
+    setActionLoadingId(deleteUserTarget.id);
+    try {
+      const res = await adminApi.deleteUser(deleteUserTarget.id);
+      if (res.success) {
+        showToast(
+          'success',
+          locale === 'vi'
+            ? `Đã xóa tài khoản ${deleteUserTarget.email} khỏi hệ thống.`
+            : `Deleted user ${deleteUserTarget.email}.`
+        );
+        setDeleteUserTarget(null);
+        fetchLiveData(true);
+      } else {
+        showToast('error', res.error?.message || 'Không thể xóa tài khoản này.');
+      }
+    } catch {
+      showToast('error', 'Lỗi kết nối khi xóa tài khoản.');
     } finally {
       setActionLoadingId(null);
     }
@@ -2019,6 +2083,16 @@ export const AdminPortal: React.FC = () => {
                                   {isLocked ? <Unlock size={14} /> : <Lock size={14} />}
                                 </button>
 
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => setDeleteUserTarget(user)}
+                                  className="p-1.5 rounded-lg border bg-white border-rose-200 text-rose-600 hover:bg-rose-600 hover:text-white text-xs transition cursor-pointer disabled:opacity-50"
+                                  title={locale === 'vi' ? 'Xóa vĩnh viễn tài khoản' : 'Delete user permanently'}
+                                >
+                                  <Trash2 size={14} />
+                                </button>
+
                                 {user.role === 'USER' ? (
                                   <button
                                     type="button"
@@ -2407,6 +2481,61 @@ export const AdminPortal: React.FC = () => {
           </div>
         )}
 
+        {deleteUserTarget && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
+            <div className="w-full max-w-md bg-white rounded-2xl border border-rose-200 shadow-2xl p-6 space-y-4">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">
+                  <Trash2 size={18} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-black text-slate-950">
+                    {locale === 'vi' ? 'Xác Nhận Xóa Tài Khoản Người Dùng' : 'Confirm Delete User Account'}
+                  </h3>
+                  <p className="text-xs text-slate-600 mt-1">
+                    {locale === 'vi'
+                      ? 'Hành động này sẽ xóa vĩnh viễn tài khoản, phiên đăng nhập và dữ liệu hồ sơ liên quan khỏi hệ thống.'
+                      : 'This permanently deletes the account, active sessions, and linked profile data.'}
+                  </p>
+                </div>
+              </div>
+              <div className="p-3.5 rounded-xl bg-rose-50/70 border border-rose-200 text-xs space-y-1">
+                <div>
+                  <span className="text-slate-500">Email: </span>
+                  <strong className="font-mono text-slate-900">{deleteUserTarget.email}</strong>
+                </div>
+                <div>
+                  <span className="text-slate-500">{locale === 'vi' ? 'Họ tên' : 'Name'}: </span>
+                  <strong className="text-slate-900">{deleteUserTarget.full_name}</strong>
+                </div>
+                <div>
+                  <span className="text-slate-500">{locale === 'vi' ? 'Vai trò / Trạng thái' : 'Role / Status'}: </span>
+                  <strong className="font-mono text-rose-700">
+                    {deleteUserTarget.role} · {deleteUserTarget.status}
+                  </strong>
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setDeleteUserTarget(null)}
+                  className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer"
+                >
+                  {t('adminPortalW3.cancelBtn')}
+                </button>
+                <button
+                  type="button"
+                  disabled={actionLoadingId === deleteUserTarget.id}
+                  onClick={() => void handleConfirmDeleteUser()}
+                  className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                >
+                  {locale === 'vi' ? 'Xác nhận Xóa Vĩnh Viễn' : 'Delete Permanently'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         {confirmDisburseTarget && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
             <div className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-2xl p-6 space-y-4">
@@ -2432,6 +2561,45 @@ export const AdminPortal: React.FC = () => {
                   <b>{t('adminPortalW3.disburseRecipientsLabel')}</b> {confirmDisburseTarget.recipientsSummary}
                 </div>
               </div>
+
+              <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-[11.5px] text-blue-900 space-y-1.5">
+                <p className="font-bold flex items-center justify-between gap-2">
+                  <span>Nhắc kiểm tra ví PayPal Quản trị viên ({(payoutOverview?.policy?.mode || 'sandbox').toUpperCase()})</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmDisburseTarget(null);
+                      setMainTab('SETTINGS');
+                    }}
+                    className="text-[10.5px] underline font-bold text-[#003087] hover:text-slate-950 cursor-pointer shrink-0"
+                  >
+                    Mở Cài đặt ví
+                  </button>
+                </p>
+                <p className="leading-snug text-blue-800">
+                  Vui lòng kiểm tra lại số dư USD trên ví PayPal giải ngân của sàn và đảm bảo email ví PayPal của gian hàng là tài khoản thật đang hoạt động để tránh bị kẹt trạng thái <b>PROCESSING / UNCLAIMED</b>.
+                </p>
+              </div>
+
+              {confirmDisburseTarget.riskyRecipients.length > 0 && (
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-[11.5px] text-amber-900 space-y-1">
+                  <p className="font-bold">Cảnh báo ví gian hàng dạng mẫu (dễ bị kẹt giao dịch):</p>
+                  <p className="font-mono text-[11px] break-words">
+                    {confirmDisburseTarget.riskyRecipients.join(', ')}
+                  </p>
+                </div>
+              )}
+
+              <label className="flex items-center gap-2 text-xs text-slate-600 cursor-pointer select-none pt-0.5">
+                <input
+                  type="checkbox"
+                  checked={dontShowDisburseWalletNotice}
+                  onChange={(e) => setDontShowDisburseWalletNotice(e.target.checked)}
+                  className="w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+                />
+                <span>Không hiển thị lại thông báo nhắc kiểm tra ví này cho các lần giải ngân sau</span>
+              </label>
+
               <div className="flex justify-end gap-2 pt-1">
                 <button
                   type="button"
@@ -2442,7 +2610,16 @@ export const AdminPortal: React.FC = () => {
                 </button>
                 <button
                   type="button"
-                  onClick={() => void handleDisburseShop(confirmDisburseTarget.shopIds)}
+                  onClick={() => {
+                    if (dontShowDisburseWalletNotice) {
+                      try {
+                        window.localStorage.setItem(ADMIN_SKIP_PAYOUT_WALLET_CONFIRM_KEY, 'true');
+                      } catch {
+                        // ignore storage errors
+                      }
+                    }
+                    void handleDisburseShop(confirmDisburseTarget.shopIds);
+                  }}
                   className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
                 >
                   {t('adminPortalW3.confirmTransferBtn')}

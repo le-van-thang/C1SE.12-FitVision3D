@@ -1,4 +1,5 @@
 import { showGlobalToast } from '@/components/common/GlobalToastHost';
+import { getLocalizedProductName } from './productLocalization';
 
 export interface ShareableProductRef {
   id: string;
@@ -56,8 +57,7 @@ export async function copyProductShareLink(
 ): Promise<string> {
   const url = getProductShareUrl(product);
   const copied = await writeClipboardText(url);
-  const displayName =
-    (locale === 'en' && product.name_en ? product.name_en : product.name) || '';
+  const displayName = getLocalizedProductName(product, locale);
 
   if (copied) {
     showGlobalToast({

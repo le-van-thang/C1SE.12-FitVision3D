@@ -23,6 +23,7 @@ import {
 import { membershipRepository } from './membership.repository.js';
 import { shopRepository } from './shop.repository.js';
 import { resolveProductQuotaForTier, type ShopTier } from '../shopTier.helpers.js';
+import { resolveProductEnglishFields } from '../productLocalization.helpers.js';
 import { invalidateMaintenanceCache } from '../../../middlewares/maintenanceGuard.js';
 
 export const settingsCatalogRepository = {
@@ -781,13 +782,13 @@ export const settingsCatalogRepository = {
       throw new Error(`Hạn mức tối đa cho hạng ${shopReputation.tier} là ${maxQuota} sản phẩm để đảm bảo chất lượng sàn.`);
     }
 
-    const category = ['shirt', 'polo', 'pants', 'dress', 'blazer'].includes(payload.category)
+    const category = ['shirt', 'polo', 'pants', 'chinos', 'dress', 'blazer'].includes(payload.category)
       ? payload.category
       : 'shirt';
     const genderTarget = ['male', 'female', 'unisex'].includes(payload.genderTarget)
       ? payload.genderTarget
       : 'unisex';
-    const isPants = category === 'pants';
+    const isPants = category === 'pants' || category === 'chinos';
     const stockMap: Record<string, unknown> = payload.stockMap || {};
 
     const allowedSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
@@ -859,15 +860,30 @@ export const settingsCatalogRepository = {
     const secondaryImageUrl =
       rawColors[1]?.imageUrl && rawColors[1].imageUrl !== imageUrl ? rawColors[1].imageUrl : null;
 
+    const fabricMaterial = String(payload.fabricMaterial || '100% Cotton cao cấp thoáng mát').trim();
+    const description = String(
+      payload.description ||
+        'Thiết kế thời trang chuẩn phom dáng, hỗ trợ chọn size chính xác bằng AI quét vóc dáng 3D FitVision.'
+    ).trim();
+    const localizedEn = resolveProductEnglishFields({
+      name,
+      nameEn: payload.nameEn ?? payload.name_en,
+      fabricMaterial,
+      fabricMaterialEn: payload.fabricMaterialEn ?? payload.fabric_material_en,
+      description,
+      descriptionEn: payload.descriptionEn ?? payload.description_en,
+      category,
+    });
+
     const rows = await query(
       `INSERT INTO products (
          id, brand_name, shop_id, is_mall, name, name_en, slug, category, gender_target,
          price, sale_price, rating, reviews_count, fabric_material, fabric_material_en,
          stretch_type, image_url, secondary_image_url, video_url, description, description_en, is_bestseller, is_hidden, variants
        ) VALUES (
-         $1, $2, $3, $4, $5, $5, $6, $7, $8,
-         $9, $10, 0.0, 0, $11, $11,
-         $12, $13, $14, $15, $16, $16, FALSE, FALSE, $17::jsonb
+         $1, $2, $3, $4, $5, $6, $7, $8, $9,
+         $10, $11, 0.0, 0, $12, $13,
+         $14, $15, $16, $17, $18, $19, FALSE, FALSE, $20::jsonb
        ) RETURNING *, rating::float`,
       [
         id,
@@ -875,17 +891,20 @@ export const settingsCatalogRepository = {
         shop.id,
         Boolean(shop.is_mall),
         name,
+        localizedEn.nameEn,
         slug,
         category,
         genderTarget,
         price,
         salePrice && salePrice > 0 && salePrice < price ? salePrice : null,
-        String(payload.fabricMaterial || '100% Cotton cao cấp thoáng mát').trim(),
+        fabricMaterial,
+        localizedEn.fabricMaterialEn,
         String(payload.stretchType || 'Co giãn nhẹ (2-3%)'),
         imageUrl,
         secondaryImageUrl,
         rawVideo || null,
-        String(payload.description || 'Thiết kế thời trang chuẩn phom dáng, hỗ trợ chọn size chính xác bằng AI quét vóc dáng 3D FitVision.').trim(),
+        description,
+        localizedEn.descriptionEn,
         JSON.stringify(variants),
       ]
     );
@@ -899,6 +918,7 @@ export const settingsCatalogRepository = {
       shirt: 'áo sơ mi thanh lịch, đứng phom vai và thoáng khí suốt ngày dài',
       polo: 'áo polo/thun cổ bẻ trẻ trung, năng động phù hợp cả đi làm và dạo phố',
       pants: 'quần phom chuẩn hiện đại, tôn dáng đôi chân và thoải mái vận động',
+      chinos: 'quần kaki / chinos dáng hiện đại, co giãn nhẹ thoải mái, dễ phối đồ hằng ngày',
       dress: 'thiết kế đầm tôn đường nét cơ thể nhẹ nhàng, thanh thoát',
       blazer: 'áo khoác/blazer phom dáng thanh lịch, chuẩn công sở & sự kiện',
     };
@@ -950,13 +970,8 @@ export const settingsCatalogRepository = {
     if (nextName.length < 3) {
       throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Tên sản phẩm phải có tối thiểu 3 ký tự.');
     }
-    const nextNameEn =
-      patch.nameEn !== undefined
-        ? String(patch.nameEn).trim() || existing.name_en || nextName
-        : existing.name_en || nextName;
-
     const nextCategory =
-      ['shirt', 'polo', 'pants', 'dress', 'blazer'].includes(patch.category)
+      ['shirt', 'polo', 'pants', 'chinos', 'dress', 'blazer'].includes(patch.category)
         ? patch.category
         : existing.category;
     const nextGender =
@@ -977,20 +992,24 @@ export const settingsCatalogRepository = {
       patch.fabricMaterial !== undefined
         ? String(patch.fabricMaterial).trim() || existing.fabric_material
         : existing.fabric_material;
-    const nextFabricEn =
-      patch.fabricMaterialEn !== undefined
-        ? String(patch.fabricMaterialEn).trim() || existing.fabric_material_en || nextFabric
-        : existing.fabric_material_en || nextFabric;
     const nextStretch =
       patch.stretchType !== undefined
         ? String(patch.stretchType).trim() || existing.stretch_type
         : existing.stretch_type;
     const nextDesc =
       patch.description !== undefined ? String(patch.description).trim() : existing.description;
-    const nextDescEn =
-      patch.descriptionEn !== undefined
-        ? String(patch.descriptionEn).trim() || existing.description_en || nextDesc
-        : existing.description_en || nextDesc;
+    const resolvedEn = resolveProductEnglishFields({
+      name: nextName,
+      nameEn: patch.nameEn !== undefined ? patch.nameEn : existing.name_en,
+      fabricMaterial: nextFabric,
+      fabricMaterialEn: patch.fabricMaterialEn !== undefined ? patch.fabricMaterialEn : existing.fabric_material_en,
+      description: nextDesc,
+      descriptionEn: patch.descriptionEn !== undefined ? patch.descriptionEn : existing.description_en,
+      category: nextCategory,
+    });
+    const nextNameEn = resolvedEn.nameEn;
+    const nextFabricEn = resolvedEn.fabricMaterialEn;
+    const nextDescEn = resolvedEn.descriptionEn;
     const nextVideoUrl =
       patch.videoUrl !== undefined ? (String(patch.videoUrl || '').trim() || null) : existing.video_url;
     if (nextVideoUrl && !isValidProductVideoUrl(nextVideoUrl)) {
@@ -1021,7 +1040,7 @@ export const settingsCatalogRepository = {
       (patch.stockMap && typeof patch.stockMap === 'object');
 
     if (hasVariantRebuild) {
-      const isPants = nextCategory === 'pants';
+      const isPants = nextCategory === 'pants' || nextCategory === 'chinos';
       const rawColors =
         Array.isArray(patch.colorVariants) && patch.colorVariants.length > 0
           ? patch.colorVariants.slice(0, 6).map((c: any) => ({

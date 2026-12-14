@@ -204,7 +204,8 @@ export function detectCatalogQuery(rawQuery: string): ParsedCatalogQuery {
   let categoryHint: string | null = null;
   if (/(so\s*mi|shirt)/i.test(q)) categoryHint = 'shirt';
   else if (/\bpolo\b/i.test(q)) categoryHint = 'polo';
-  else if (/(quan|chino|tay|pants|trouser)/i.test(q)) categoryHint = 'pants';
+  else if (/(kaki|chino)/i.test(q)) categoryHint = 'chinos';
+  else if (/(quan|tay|pants|trouser)/i.test(q)) categoryHint = 'pants';
   else if (/(dam|vay|dress)/i.test(q)) categoryHint = 'dress';
   else if (/(blazer|vest)/i.test(q)) categoryHint = 'blazer';
 
@@ -299,8 +300,18 @@ export function retrieveCatalogForQuery(
 
   // Apply hard filters (category, gender, price range) when user explicitly requested them
   let pool = allItems.filter((p) => {
-    if (parsed.categoryHint && !stripDiacritics(p.category).includes(parsed.categoryHint)) {
-      return false;
+    if (parsed.categoryHint) {
+      const cat = stripDiacritics(p.category);
+      if (parsed.categoryHint === 'chinos') {
+        const isChinos =
+          cat.includes('chinos') ||
+          (cat.includes('pants') && /(kaki|chino)/i.test(stripDiacritics(`${p.name} ${p.fabric}`)));
+        if (!isChinos) return false;
+      } else if (parsed.categoryHint === 'pants') {
+        if (!cat.includes('pants') && !cat.includes('chinos')) return false;
+      } else if (!cat.includes(parsed.categoryHint)) {
+        return false;
+      }
     }
     if (parsed.genderHint) {
       const g = stripDiacritics(p.genderTarget);

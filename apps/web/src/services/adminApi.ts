@@ -159,6 +159,15 @@ export const adminApi = {
   },
 
   /**
+   * Xóa vĩnh viễn tài khoản người dùng (cấm xóa ADMIN / chính mình)
+   */
+  async deleteUser(userId: string): Promise<AdminApiResponse<{ id: string; email: string; full_name: string; role: string; status: string }>> {
+    return await adminRequest(`/users/${userId}`, {
+      method: 'DELETE',
+    });
+  },
+
+  /**
    * Admin cấp tài khoản & gian hàng Shop cho một User có sẵn (trả về Email + Mật khẩu đăng nhập Shop)
    */
   async provisionShopForUser(

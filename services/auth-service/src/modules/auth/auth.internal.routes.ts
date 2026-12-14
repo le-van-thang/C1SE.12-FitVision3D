@@ -34,7 +34,7 @@ authInternalRouter.get('/users', async (_req, res, next) => {
   try {
     await ensureAuthSchema();
     const rows = await query(
-      `SELECT id, email, full_name, phone, role, status, last_login_at, created_at, updated_at
+      `SELECT id, email, full_name, phone, role, status, status_before_lock, last_login_at, created_at, updated_at
        FROM users
        ORDER BY created_at DESC`
     );
@@ -65,7 +65,7 @@ authInternalRouter.get('/users/:id', async (req, res, next) => {
   try {
     await ensureAuthSchema();
     const rows = await query(
-      'SELECT id, email, full_name, phone, role, status FROM users WHERE id = $1 LIMIT 1',
+      'SELECT id, email, full_name, phone, role, status, status_before_lock, last_login_at FROM users WHERE id = $1 LIMIT 1',
       [req.params.id]
     );
     sendSuccess(res, rows[0] || null);
@@ -77,15 +77,33 @@ authInternalRouter.get('/users/:id', async (req, res, next) => {
 authInternalRouter.patch('/users/:id/status', async (req, res, next) => {
   try {
     await ensureAuthSchema();
-    const status = String(req.body?.status || '').trim();
-    const rows = await query(
-      `UPDATE users
-       SET status = $2, updated_at = NOW()
-       WHERE id = $1
-       RETURNING id, email, full_name, phone, role, status, last_login_at, created_at, updated_at`,
-      [req.params.id, status]
-    );
-    if (status === 'LOCKED' || status === 'BANNED') {
+    const status = String(req.body?.status || '').trim().toUpperCase();
+    const isLockAction = status === 'LOCKED' || status === 'BANNED';
+    const rows = isLockAction
+      ? await query(
+          `UPDATE users
+           SET status_before_lock = CASE
+                 WHEN status IN ('PENDING_VERIFY', 'PENDING_APPROVAL', 'ACTIVE') THEN status
+                 ELSE status_before_lock
+               END,
+               status = $2,
+               updated_at = NOW()
+           WHERE id = $1
+           RETURNING id, email, full_name, phone, role, status, status_before_lock, last_login_at, created_at, updated_at`,
+          [req.params.id, status]
+        )
+      : await query(
+          `UPDATE users
+           SET status = $2,
+               status_before_lock = NULL,
+               failed_login_attempts = 0,
+               lockout_until = NULL,
+               updated_at = NOW()
+           WHERE id = $1
+           RETURNING id, email, full_name, phone, role, status, status_before_lock, last_login_at, created_at, updated_at`,
+          [req.params.id, status]
+        );
+    if (isLockAction) {
       await query(
         'UPDATE refresh_tokens SET is_revoked = TRUE WHERE user_id = $1 AND is_revoked = FALSE',
         [req.params.id]
@@ -100,13 +118,37 @@ authInternalRouter.patch('/users/:id/status', async (req, res, next) => {
 authInternalRouter.patch('/users/:id/role', async (req, res, next) => {
   try {
     await ensureAuthSchema();
-    const role = String(req.body?.role || '').trim();
+    const role = String(req.body?.role || '').trim().toUpperCase();
     const rows = await query(
       `UPDATE users
        SET role = $2, updated_at = NOW()
        WHERE id = $1
-       RETURNING id, email, full_name, phone, role, status, last_login_at, created_at, updated_at`,
+       RETURNING id, email, full_name, phone, role, status, status_before_lock, last_login_at, created_at, updated_at`,
       [req.params.id, role]
+    );
+    // Revoke existing refresh tokens so stale role sessions cannot persist
+    await query(
+      'UPDATE refresh_tokens SET is_revoked = TRUE WHERE user_id = $1 AND is_revoked = FALSE',
+      [req.params.id]
+    );
+    sendSuccess(res, rows[0] || null);
+  } catch (err) {
+    next(err);
+  }
+});
+
+authInternalRouter.delete('/users/:id', async (req, res, next) => {
+  try {
+    await ensureAuthSchema();
+    await query(
+      'UPDATE refresh_tokens SET is_revoked = TRUE WHERE user_id = $1 AND is_revoked = FALSE',
+      [req.params.id]
+    );
+    const rows = await query(
+      `DELETE FROM users
+       WHERE id = $1
+       RETURNING id, email, full_name, role, status`,
+      [req.params.id]
     );
     sendSuccess(res, rows[0] || null);
   } catch (err) {

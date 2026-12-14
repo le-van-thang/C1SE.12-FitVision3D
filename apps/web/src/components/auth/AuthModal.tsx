@@ -165,10 +165,24 @@ export const AuthModal: React.FC = () => {
       return t('app.authErrors.AUTH_RATE_LIMIT_EXCEEDED');
     }
 
+    // Ưu tiên kiểm tra lỗi gửi email / SMTP (503) trước khi match từ khóa "mã otp"
+    if (
+      code === 'INTERNAL_SERVER_ERROR' ||
+      (rawMsg && /không thể gửi.*otp|máy chủ gửi thư|smtp/i.test(rawMsg))
+    ) {
+      return isEn
+        ? 'Unable to send the OTP email right now due to mail server (SMTP) issues. Please try again later or contact Admin.'
+        : rawMsg || 'Không thể gửi mã OTP tới email của bạn do máy chủ gửi thư (SMTP) đang gặp sự cố. Vui lòng thử lại sau.';
+    }
+
     // Xử lý theo nội dung rawMsg trước để bắt chính xác các câu từ backend
     if (rawMsg) {
       const lower = rawMsg.toLowerCase();
-      if (lower.includes('mã otp') || lower.includes('otp')) {
+      // Chỉ báo "Mã OTP không chính xác hoặc đã hết hạn" khi thực sự là lỗi xác thực/hết hạn OTP
+      if (
+        code === 'AUTH_OTP_INVALID' ||
+        /mã otp.*(không chính xác|không đúng|sai|hết hạn|không hợp lệ)|otp.*(invalid|expired|incorrect)/i.test(lower)
+      ) {
         return t('app.authErrors.AUTH_OTP_INVALID');
       }
       if (lower.includes('chưa được đăng ký') || lower.includes('not registered')) {
@@ -196,7 +210,23 @@ export const AuthModal: React.FC = () => {
       if (lower.includes('chưa được kích hoạt')) {
         return t('app.authErrors.AUTH_EMAIL_NOT_VERIFIED');
       }
-      if (lower.includes('đã được đăng ký') || lower.includes('đã được sử dụng') || lower.includes('đã tồn tại')) {
+      if (
+        (lower.includes('đã được đăng ký') ||
+          lower.includes('đã được kích hoạt') ||
+          lower.includes('đã được sử dụng') ||
+          lower.includes('đã tồn tại')) &&
+        lower.includes('google')
+      ) {
+        return isEn
+          ? 'This email is already activated via Google in our system. Please switch to Sign In and click "Continue with Google".'
+          : rawMsg;
+      }
+      if (
+        lower.includes('đã được đăng ký') ||
+        lower.includes('đã được kích hoạt') ||
+        lower.includes('đã được sử dụng') ||
+        lower.includes('đã tồn tại')
+      ) {
         return t('app.authErrors.AUTH_EMAIL_ALREADY_EXISTS');
       }
       if (lower.includes('tạm thời') || lower.includes('rác') || lower.includes('disposable')) {
@@ -220,7 +250,10 @@ export const AuthModal: React.FC = () => {
       if (lower.includes('bị khóa') || lower.includes('locked')) {
         return t('app.authErrors.AUTH_ACCOUNT_LOCKED');
       }
-      if (lower.includes('mã otp') || lower.includes('hết hạn') || lower.includes('otp')) {
+      if (
+        code === 'AUTH_OTP_INVALID' ||
+        /mã otp.*(không chính xác|không đúng|sai|hết hạn|không hợp lệ)|otp.*(invalid|expired|incorrect)/i.test(lower)
+      ) {
         return t('app.authErrors.AUTH_OTP_INVALID');
       }
       if (lower.includes('máy chủ xác thực') || lower.includes('network') || lower.includes('failed to fetch') || lower.includes('lỗi mạng')) {

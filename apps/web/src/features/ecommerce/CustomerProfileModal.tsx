@@ -29,6 +29,7 @@ import {
 import { useAuth } from '@/context/AuthContext';
 import { useOrders } from '@/context/OrderContext';
 import { useI18n } from '@/i18n';
+import { getLocalizedProductName } from '@/utils/productLocalization';
 import { useNavigate } from 'react-router-dom';
 import { UserBodyProfile } from './types';
 import { MembershipTab, computeMembershipSummary } from './MembershipTab';
@@ -866,7 +867,7 @@ export const CustomerProfileModal: React.FC<CustomerProfileModalProps> = ({
                                 )}
                                 <div className="flex-1 min-w-0">
                                   <h5 className="font-bold text-stone-900 truncate">
-                                    {locale === 'en' && it.product.name_en ? it.product.name_en : it.product.name}
+                                    {getLocalizedProductName(it.product, locale)}
                                   </h5>
                                   <div className="flex items-center gap-1.5 text-[10px] text-stone-500">
                                     <span className="font-semibold text-blue-700">{t('profileW1.orderSizePrefix')} {it.variant.size_label}</span>

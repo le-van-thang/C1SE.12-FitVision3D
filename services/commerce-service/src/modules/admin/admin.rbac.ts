@@ -20,6 +20,8 @@ export interface AdminRbacTargetUser {
   email: string;
   role: string;
   status?: string;
+  status_before_lock?: string | null;
+  last_login_at?: Date | string | null;
 }
 
 export function isSuperAdminEmail(email?: string | null): boolean {
@@ -69,6 +71,57 @@ export function assertAdminCanModifyUserStatus(
 }
 
 /**
+ * Resolves the safe, effective target status when an Admin updates a user's status.
+ *
+ * Security invariants enforced:
+ * 1. NEVER allow direct PENDING_VERIFY -> ACTIVE (bypasses OTP email verification).
+ * 2. NEVER allow direct PENDING_APPROVAL -> ACTIVE (bypasses Store Approval workflow).
+ * 3. When unlocking (LOCKED/BANNED -> ACTIVE), restore `status_before_lock` if it was
+ *    PENDING_VERIFY or PENDING_APPROVAL so LOCK -> UNLOCK cannot escalate unverified users to ACTIVE.
+ * 4. Legacy locked USER accounts with no `status_before_lock` and no `last_login_at` restore to
+ *    PENDING_VERIFY conservatively rather than ACTIVE.
+ */
+export function resolveNextUserStatusOnAdminUpdate(
+  target: AdminRbacTargetUser | null | undefined,
+  requestedStatus: string,
+  actorAdminId?: string
+): 'ACTIVE' | 'LOCKED' | 'BANNED' | 'PENDING_VERIFY' | 'PENDING_APPROVAL' {
+  assertAdminCanModifyUserStatus(target, requestedStatus, actorAdminId);
+
+  const currentStatus = String(target!.status || '').trim().toUpperCase();
+  const nextStatus = String(requestedStatus || '').trim().toUpperCase();
+
+  if (currentStatus === 'PENDING_VERIFY' && nextStatus === 'ACTIVE') {
+    throw new AppError(
+      400,
+      ErrorCode.VALIDATION_FAILED,
+      'Không thể kích hoạt thủ công tài khoản đang chờ xác thực Email (PENDING_VERIFY). Người dùng phải tự xác thực mã OTP hoặc Admin chỉ có thể Khóa / Xóa tài khoản.'
+    );
+  }
+
+  if (currentStatus === 'PENDING_APPROVAL' && nextStatus === 'ACTIVE') {
+    throw new AppError(
+      400,
+      ErrorCode.VALIDATION_FAILED,
+      'Tài khoản đang chờ duyệt gian hàng (PENDING_APPROVAL) phải được phê duyệt qua mục Quản lý Gian hàng, không thể bật ACTIVE trực tiếp.'
+    );
+  }
+
+  if ((currentStatus === 'LOCKED' || currentStatus === 'BANNED') && nextStatus === 'ACTIVE') {
+    const preLock = String(target!.status_before_lock || '').trim().toUpperCase();
+    if (preLock === 'PENDING_VERIFY' || preLock === 'PENDING_APPROVAL') {
+      return preLock;
+    }
+    if (!preLock && target!.last_login_at == null && String(target!.role || '').toUpperCase() === 'USER') {
+      return 'PENDING_VERIFY';
+    }
+    return 'ACTIVE';
+  }
+
+  return nextStatus as 'ACTIVE' | 'LOCKED' | 'BANNED' | 'PENDING_VERIFY' | 'PENDING_APPROVAL';
+}
+
+/**
  * Prevents:
  * 1. An Admin from mutating their own role.
  * 2. Any Admin from demoting or mutating the role of another ADMIN account.
@@ -103,6 +156,27 @@ export function assertAdminCanModifyUserRole(
       'Không thể thay đổi vai trò tài khoản Quản trị viên (ADMIN).'
     );
   }
+
+  if (normalizedRole === 'ADMIN') {
+    throw new AppError(
+      403,
+      ErrorCode.FORBIDDEN_INSUFFICIENT_PERMISSIONS,
+      'Không được phép cấp quyền Quản trị viên (ADMIN) qua API đổi vai trò người dùng.'
+    );
+  }
+
+  const currentStatus = String(target.status || '').trim().toUpperCase();
+  if (
+    normalizedRole === 'SHOP_OWNER' &&
+    currentStatus &&
+    currentStatus !== 'ACTIVE'
+  ) {
+    throw new AppError(
+      400,
+      ErrorCode.VALIDATION_FAILED,
+      'Chỉ có thể cấp vai trò Chủ Gian Hàng cho tài khoản đã xác thực và đang hoạt động (ACTIVE).'
+    );
+  }
 }
 
 /**
@@ -134,6 +208,46 @@ export function assertAdminCanProvisionShop(
       403,
       ErrorCode.FORBIDDEN_INSUFFICIENT_PERMISSIONS,
       'Không thể chuyển đổi tài khoản Quản trị viên (ADMIN) sang Chủ Shop.'
+    );
+  }
+
+  const currentStatus = String(target.status || '').trim().toUpperCase();
+  if (currentStatus && currentStatus !== 'ACTIVE') {
+    throw new AppError(
+      400,
+      ErrorCode.VALIDATION_FAILED,
+      'Không thể nâng cấp tài khoản chưa xác thực Email hoặc đang bị khóa thành Chủ Gian Hàng. Hãy tạo tài khoản Shop riêng hoặc yêu cầu người dùng xác thực trước.'
+    );
+  }
+}
+
+/**
+ * Prevents:
+ * 1. Deleting a non-existent user (404).
+ * 2. An Admin from deleting their own account (403).
+ * 3. Any Admin from deleting another ADMIN or Super Admin account (403).
+ */
+export function assertAdminCanDeleteUser(
+  target: AdminRbacTargetUser | null | undefined,
+  actorAdminId?: string
+): void {
+  if (!target) {
+    throw new AppError(404, ErrorCode.RESOURCE_NOT_FOUND, 'Không tìm thấy người dùng cần xóa.');
+  }
+
+  if (actorAdminId && actorAdminId !== 'system' && target.id === actorAdminId) {
+    throw new AppError(
+      403,
+      ErrorCode.FORBIDDEN_INSUFFICIENT_PERMISSIONS,
+      'Không thể tự xóa tài khoản Quản trị viên của chính mình.'
+    );
+  }
+
+  if (isProtectedAdminAccount(target)) {
+    throw new AppError(
+      403,
+      ErrorCode.FORBIDDEN_INSUFFICIENT_PERMISSIONS,
+      'Không thể xóa tài khoản Quản trị viên (ADMIN).'
     );
   }
 }

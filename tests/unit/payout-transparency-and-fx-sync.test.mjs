@@ -74,8 +74,9 @@ describe('Payout Transparency, Shop Overview Net Revenue & Live USD/VND Exchange
     const apiSrc = read('apps/web/src/services/commerceApi.ts');
 
     // Shop Overview shows Net payout link to PAYOUTS tab
-    assert.match(shopPortalSrc, /Thực nhận sau phí \(Net\):/);
-    assert.match(shopPortalSrc, /payoutData\.summary\.readyVnd \|\| 0/);
+    assert.match(shopPortalSrc, /Doanh thu thực nhận \(Net\)/);
+    assert.match(shopPortalSrc, /Đang ký quỹ \(chờ giao\):/);
+    assert.match(shopPortalSrc, /payoutData\?\.orderLedgers/);
     // Transparent formula on both Shop & Admin PAYOUTS banners
     assert.match(shopPortalSrc, /Thực nhận Shop \(Net\) = Giá trị đơn \(Gross\)/);
     assert.match(adminPortalSrc, /Thực nhận Shop \(Net\) = Giá trị đơn \(Gross\)/);

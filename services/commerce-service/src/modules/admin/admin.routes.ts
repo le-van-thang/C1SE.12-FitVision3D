@@ -28,6 +28,7 @@ adminRouter.patch('/stores/:id/mall', requireAuth, requireRole('ADMIN'), adminCo
 adminRouter.get('/users', requireAuth, requireRole('ADMIN'), adminController.getUsers);
 adminRouter.patch('/users/:id/status', requireAuth, requireRole('ADMIN'), adminController.updateUserStatus);
 adminRouter.patch('/users/:id/role', requireAuth, requireRole('ADMIN'), adminController.updateUserRole);
+adminRouter.delete('/users/:id', requireAuth, requireRole('ADMIN'), adminController.deleteUser);
 adminRouter.post('/users/:id/provision-shop', requireAuth, requireRole('ADMIN'), adminController.provisionShopForUser);
 
 // 6. Nhật ký kiểm toán hệ thống

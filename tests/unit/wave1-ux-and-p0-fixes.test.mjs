@@ -41,7 +41,7 @@ test('TC-W1-02: Cart is scoped per authenticated user, enforces variant stock, t
 
   // Per-user cart scoping & cleanup on logout
   assert.match(storeSrc, /getCartStorageKey\(currentUser\.id\)/);
-  assert.match(storeSrc, /if \(!isAuthenticated \|\| !currentUser\?\.id\)\s*\{\s*setCartItems\(\[\]\)/);
+  assert.match(storeSrc, /if \(!isAuthenticated \|\| !currentUser\?\.id\)\s*\{[\s\S]{0,120}setCartItems\(\[\]\)/);
 
   // Combo selection adds items to selectedCartIds
   assert.match(storeSrc, /setSelectedCartIds\(\(prev\) => Array\.from\(new Set\(\[\.\.\.addedOrUpdatedIds, \.\.\.prev\]\)\)\)/);

@@ -8,6 +8,7 @@ export interface InternalUserRecord {
   phone?: string | null;
   role: 'ADMIN' | 'SHOP_OWNER' | 'USER';
   status: 'PENDING_VERIFY' | 'PENDING_APPROVAL' | 'ACTIVE' | 'LOCKED' | 'BANNED';
+  status_before_lock?: 'PENDING_VERIFY' | 'PENDING_APPROVAL' | 'ACTIVE' | null;
   last_login_at?: Date | null;
   created_at: Date;
   updated_at: Date;
@@ -28,6 +29,12 @@ export const authInternalClient = {
       method: 'PATCH',
       body: { role },
     }),
+  deleteUser: (id: string) =>
+    callInternalService<Pick<InternalUserRecord, 'id' | 'email' | 'full_name' | 'role' | 'status'> | null>(
+      env.AUTH_SERVICE_URL,
+      `/internal/users/${encodeURIComponent(id)}`,
+      { method: 'DELETE' }
+    ),
   promoteShopOwner: (id: string, payload: { status?: string; password?: string }) =>
     callInternalService<InternalUserRecord | null>(
       env.AUTH_SERVICE_URL,

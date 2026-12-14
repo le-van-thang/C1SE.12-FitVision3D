@@ -13,6 +13,7 @@ const CATEGORY_LABELS_VI: Record<string, string> = {
   pants: 'Quần tây & Chino',
   dress: 'Đầm / Váy',
   blazer: 'Vest & Blazer',
+  chinos: 'Quần Kaki / Chinos',
   jacket: 'Áo khoác',
 };
 
@@ -66,6 +67,11 @@ export interface RevenueBucket {
   grossVnd: number;
   netVnd: number;
   netIsBeforePaypalFee?: boolean;
+  completedOrdersCount?: number;
+  recognizedNetVnd?: number;
+  escrowPendingOrdersCount?: number;
+  escrowPendingGrossVnd?: number;
+  escrowPendingNetVnd?: number;
 }
 
 export interface MonthlyRevenueBucket extends RevenueBucket {
@@ -237,15 +243,41 @@ export function summarizeRevenueTimeline(orders: any[], nowInput?: Date): Revenu
       grossVnd: 0,
       netVnd: 0,
       netIsBeforePaypalFee: false,
+      completedOrdersCount: 0,
+      recognizedNetVnd: 0,
+      escrowPendingOrdersCount: 0,
+      escrowPendingGrossVnd: 0,
+      escrowPendingNetVnd: 0,
     });
   }
 
-  const today: RevenueBucket = { ordersCount: 0, grossVnd: 0, netVnd: 0, netIsBeforePaypalFee: false };
-  const last7Days: RevenueBucket = { ordersCount: 0, grossVnd: 0, netVnd: 0, netIsBeforePaypalFee: false };
+  const today: RevenueBucket = {
+    ordersCount: 0,
+    grossVnd: 0,
+    netVnd: 0,
+    netIsBeforePaypalFee: false,
+    completedOrdersCount: 0,
+    recognizedNetVnd: 0,
+    escrowPendingOrdersCount: 0,
+    escrowPendingGrossVnd: 0,
+    escrowPendingNetVnd: 0,
+  };
+  const last7Days: RevenueBucket = {
+    ordersCount: 0,
+    grossVnd: 0,
+    netVnd: 0,
+    netIsBeforePaypalFee: false,
+    completedOrdersCount: 0,
+    recognizedNetVnd: 0,
+    escrowPendingOrdersCount: 0,
+    escrowPendingGrossVnd: 0,
+    escrowPendingNetVnd: 0,
+  };
 
   for (const o of Array.isArray(orders) ? orders : []) {
     if (!isCountableRevenueOrder(o)) continue;
 
+    const isCompleted = String(o?.status || '').toLowerCase() === 'completed';
     const gross = Math.max(0, Number(o?.total_amount || 0));
     const { netVnd: net, beforePaypalFee } = computeOrderNetVnd(o, gross);
     const rawTs = o?.created_at || o?.createdAt || o?.updated_at;
@@ -253,17 +285,26 @@ export function summarizeRevenueTimeline(orders: any[], nowInput?: Date): Revenu
     const parts = tsDate ? toVnParts(tsDate) : null;
     if (!parts || !tsDate) continue;
 
+    const accumulate = (target: RevenueBucket) => {
+      target.ordersCount += 1;
+      target.grossVnd += gross;
+      target.netVnd += net;
+      if (beforePaypalFee) target.netIsBeforePaypalFee = true;
+      if (isCompleted) {
+        target.completedOrdersCount = (target.completedOrdersCount || 0) + 1;
+        target.recognizedNetVnd = (target.recognizedNetVnd || 0) + net;
+      } else {
+        target.escrowPendingOrdersCount = (target.escrowPendingOrdersCount || 0) + 1;
+        target.escrowPendingGrossVnd = (target.escrowPendingGrossVnd || 0) + gross;
+        target.escrowPendingNetVnd = (target.escrowPendingNetVnd || 0) + net;
+      }
+    };
+
     if (parts.dateKey === nowVn.dateKey) {
-      today.ordersCount += 1;
-      today.grossVnd += gross;
-      today.netVnd += net;
-      if (beforePaypalFee) today.netIsBeforePaypalFee = true;
+      accumulate(today);
     }
     if (tsDate.getTime() >= sevenDaysAgoMs && tsDate.getTime() <= now.getTime() + 60_000) {
-      last7Days.ordersCount += 1;
-      last7Days.grossVnd += gross;
-      last7Days.netVnd += net;
-      if (beforePaypalFee) last7Days.netIsBeforePaypalFee = true;
+      accumulate(last7Days);
     }
 
     const existing = monthMap.get(parts.monthKey) || {
@@ -274,11 +315,13 @@ export function summarizeRevenueTimeline(orders: any[], nowInput?: Date): Revenu
       grossVnd: 0,
       netVnd: 0,
       netIsBeforePaypalFee: false,
+      completedOrdersCount: 0,
+      recognizedNetVnd: 0,
+      escrowPendingOrdersCount: 0,
+      escrowPendingGrossVnd: 0,
+      escrowPendingNetVnd: 0,
     };
-    existing.ordersCount += 1;
-    existing.grossVnd += gross;
-    existing.netVnd += net;
-    if (beforePaypalFee) existing.netIsBeforePaypalFee = true;
+    accumulate(existing);
     monthMap.set(parts.monthKey, existing);
   }
 
@@ -310,13 +353,16 @@ export function formatRevenueTimelineForPrompt(rt: RevenueTimelineSummary): stri
   const netTag = (b: RevenueBucket) =>
     b.netIsBeforePaypalFee ? `${b.netVnd.toLocaleString('vi-VN')} VND (est. before PayPal fee)` : `${b.netVnd.toLocaleString('vi-VN')} VND`;
   const monthsLine = rt.monthlyBreakdown
-    .map((m) => `${m.monthKey}: ${m.ordersCount} orders, gross=${m.grossVnd.toLocaleString('vi-VN')} VND, net=${netTag(m)}`)
+    .map(
+      (m) =>
+        `${m.monthKey}: ${m.ordersCount} orders (completed=${m.completedOrdersCount || 0}, recognized_net=${(m.recognizedNetVnd || 0).toLocaleString('vi-VN')} VND, escrow_pending=${(m.escrowPendingGrossVnd || 0).toLocaleString('vi-VN')} VND), gross=${m.grossVnd.toLocaleString('vi-VN')} VND, net=${netTag(m)}`
+    )
     .join(' | ');
   return [
-    `Today (${rt.todayDateKey}): ${rt.today.ordersCount} orders, gross=${rt.today.grossVnd.toLocaleString('vi-VN')} VND, net=${netTag(rt.today)}`,
-    `Last 7 days: ${rt.last7Days.ordersCount} orders, gross=${rt.last7Days.grossVnd.toLocaleString('vi-VN')} VND`,
-    `Current Month (${rt.currentMonth.monthKey}): ${rt.currentMonth.ordersCount} orders, gross=${rt.currentMonth.grossVnd.toLocaleString('vi-VN')} VND, net=${netTag(rt.currentMonth)}${mom}`,
-    `Previous Month (${rt.previousMonth.monthKey}): ${rt.previousMonth.ordersCount} orders, gross=${rt.previousMonth.grossVnd.toLocaleString('vi-VN')} VND`,
+    `Today (${rt.todayDateKey}): ${rt.today.ordersCount} orders (completed=${rt.today.completedOrdersCount || 0}, recognized_net=${(rt.today.recognizedNetVnd || 0).toLocaleString('vi-VN')} VND, escrow_pending=${(rt.today.escrowPendingGrossVnd || 0).toLocaleString('vi-VN')} VND), gross=${rt.today.grossVnd.toLocaleString('vi-VN')} VND, net=${netTag(rt.today)}`,
+    `Last 7 days: ${rt.last7Days.ordersCount} orders, recognized_net=${(rt.last7Days.recognizedNetVnd || 0).toLocaleString('vi-VN')} VND, gross=${rt.last7Days.grossVnd.toLocaleString('vi-VN')} VND`,
+    `Current Month (${rt.currentMonth.monthKey}): ${rt.currentMonth.ordersCount} orders (completed=${rt.currentMonth.completedOrdersCount || 0}, recognized_net=${(rt.currentMonth.recognizedNetVnd || 0).toLocaleString('vi-VN')} VND, escrow_pending=${(rt.currentMonth.escrowPendingGrossVnd || 0).toLocaleString('vi-VN')} VND), gross=${rt.currentMonth.grossVnd.toLocaleString('vi-VN')} VND, net=${netTag(rt.currentMonth)}${mom}`,
+    `Previous Month (${rt.previousMonth.monthKey}): ${rt.previousMonth.ordersCount} orders, recognized_net=${(rt.previousMonth.recognizedNetVnd || 0).toLocaleString('vi-VN')} VND, gross=${rt.previousMonth.grossVnd.toLocaleString('vi-VN')} VND`,
     `6-Month Breakdown: ${monthsLine}`,
   ].join('\n');
 }
