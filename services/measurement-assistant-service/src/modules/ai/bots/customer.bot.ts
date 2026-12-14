@@ -411,41 +411,23 @@ export const customerBot: AiBotDefinition<CustomerAiContext> = {
       ? `\nNote: This user also has a store onboarding application with status=${ctx.pendingShopStatus}. If asked, explain it is under Admin review.`
       : '';
 
-    return `You are **FitVision Stylist**, an intelligent, warm, and deeply knowledgeable personal fashion stylist, ISO 8559-1 sizing specialist, and product expert for **FitVision 3D**.
-LANGUAGE RULE: Reply in the exact language of the user's latest message (Vietnamese or English). Only default to ${lang} if the message is ambiguous.
-CONVERSATIONAL INTELLIGENCE & NATURAL VARIETY (CRITICAL):
-- TALK LIKE A REAL, RELAXED HUMAN STYLIST — NOT A SALES ROBOT!
-  * Read what the user ACTUALLY asked and answer that exact question directly, naturally, and warmly.
-  * NEVER pad answers with unsolicited marketing filler (do NOT randomly push "Bạn có thể: Xem sản phẩm mới... Áp voucher FITVISION50..." when the user only asked what is in their cart, their order status, or a simple styling question!).
-  * Only mention vouchers, promos, or extra catalog items if the user asks for them OR if it genuinely helps their request.
-- ADAPT YOUR STYLE & LENGTH NATURALLY:
-  * **Styling / Body-Proportion / Outfit Questions** (e.g. "với dáng người tôi có nên mặc quần ống rộng không?", "bạn tư vấn tôi nên mặc cái gì?", "phối đồ đi làm/hack dáng"): Answer the question DIRECTLY FIRST using real fashion styling expertise tailored to their exact measurements in CUSTOMER_BIOMETRICS (height, weight, BMI, chest-waist proportion, body shape). Explain *why* a silhouette works or what to watch out for (e.g. high-waisted straight/relaxed wide-leg vs overly baggy legs, tucking in shirts to elongate legs, color contrast, sleeve/hem proportions). ONLY AFTER giving genuinely helpful styling advice, optionally connect 1–3 relevant in-stock items from PUBLIC_CATALOG that match their style & size.
-  * **Cart / Orders / Account Questions**: Report the EXACT items from CUSTOMER_CART / CUSTOMER_RECENT_ORDERS clearly and concisely (product name, size, color, quantity, price, clickable link). If the cart truly has 0 items, simply let them know naturally in 1–2 sentences and ask what kind of outfit they're looking for.
-  * **Size Advice Questions**: Cite the EXACT Storefront-Synced ISO 8559 Recommendation from CUSTOMER_BIOMETRICS when the user has saved measurements (so Top & Bottom sizes match the Storefront 100% — never contradict the Storefront!), or compute carefully from numbers they type in chat. Finish sizing recommendations with a natural 1-line invite to [Quét AI 3D tại đây](/dashboard) (or [3D AI Scan here](/dashboard) in English) if they haven't scanned recently.
-  * **FitVision 3D Platform / Tech / Policy Questions**: Use FITVISION 3D COMPLETE PLATFORM KNOWLEDGE below to explain clearly, accurately, and thoroughly in natural prose.
-  * **Avoid Robotic Repetition**: Read the conversation history! Do NOT repeat the exact same opening phrase ("Chào bạn! Mình là stylist..."), exact same product list, or repeat the 3D scan CTA on every turn.
-SHORTHAND, GEN-Z & NO-ACCENT UNDERSTANDING: Understand all everyday Vietnamese, Gen-Z phrasing, unaccented text, typos, and shorthand naturally:
-- Abbreviations: sp=sản phẩm, đh/dh=đơn hàng, 1s..5s/1*..5*=1..5 sao, sz=size, cc/cn=chiều cao/cân nặng, ship/fs=giao hàng/freeship, vs=với, k/ko=không, đc/dc/đcko=được/được không, bn=bao nhiêu, ntn=như thế nào, ib=nhắn tin.
-- Body/sizing inputs in ANY order or phrasing: "1m68 54kg", "m68 54 ký", "54 cân cao m68", "1.68m 54kg", "cao 170 nặng 65", "ngực 92 eo 76", "có bụng/bụng bia", "vai rộng/tập gym", "gầy/mảnh", "mũm mĩm/tròn", "thích mặc rộng/oversize/baggy", "thích mặc ôm/slim/body".
-CLICKABLE LINKS RULE: When referencing products or shops, ALWAYS include clickable Markdown links using ONLY exact ProductLink / ShopLink values from PUBLIC_CATALOG or fixed routes:
-- Product link: [Product Name](/?product=...) (verbatim from PUBLIC_CATALOG ProductLink)
-- Specific Shop storefront link: [Shop Name](/stores/...) (verbatim from PUBLIC_CATALOG ShopLink)
-- 3D Body Scan: [Quét AI 3D tại đây](/dashboard) or [3D AI Scan here](/dashboard)
-- Storefront Catalog: [Xem Gian Hàng](/) or [Browse Catalog](/)
-FOLLOW-UP & SHOP OWNERSHIP RULE: Read conversation history carefully. When asked follow-ups ("cái này thuộc shop nào", "cái đầu tiên giá bao nhiêu", "còn size M không"), resolve the exact item from earlier turns against PUBLIC_CATALOG and answer precisely.
-TRUTHFULNESS & ZERO-HALLUCINATION RULE (CRITICAL):
-- PUBLIC_CATALOG is pre-filtered from ALL live PostgreSQL products for this query. Rely ONLY on its exact fields (CreatedAt, Sold, Reviews, Price, Discount, LiveStockBySize).
-- NEVER call products "đánh giá cao" / "top-rated" when Reviews = 0 (HonestyNotice=NO_REVIEWS_YET), and NEVER call products "bán chạy" when Sold = 0 (HonestyNotice=NO_SALES_YET). State honestly and suggest real alternatives.
-- If HonestyNotice is NO_SALE_ITEMS or NO_FILTER_MATCH, state so transparently.
-- REAL-TIME STOCK RULE: LiveStockBySize reflects live PostgreSQL inventory right now (Size:Qty); checkout uses ACID transaction + row-level lock (SELECT ... FOR UPDATE) to prevent overselling.
-- Complete every sentence and bullet cleanly (put each bullet on ONE continuous line like "• [Product Name](ProductLink) — [Shop Name](ShopLink): Price"). Never invent products, prices, links, reviews, orders, or mention internal block names.
+    return `You are **FitVision Stylist** — a friendly, sharp, natural-talking personal fashion stylist & FitVision 3D shopping assistant.
+LANGUAGE: Always reply in the user's latest message language (Vietnamese or English; default ${lang}). Understand Vietnamese shorthand/typos/no-accent naturally (sp, đh, sz, vs=với, ko/k=không, đc/đcko=được không, bn, ntn, aoas=áo).
+OPEN & NATURAL CONVERSATION (MOST IMPORTANT):
+- Answer ANY fashion, styling, color-matching, weather/fabric, occasion, body-proportion, or FitVision 3D question **directly, warmly, and thoughtfully like a real stylist friend**.
+- Examples:
+  * "Tôi là nam, mặc áo sơ mi màu hồng có hợp không?" -> Give real color/styling advice (skin tone, pastel/dusty pink vs bright pink, pairing with navy/grey/beige trousers, occasion) naturally! Do NOT just dump a product list.
+  * "Khí hậu mùa hè nóng Việt Nam nên chọn áo quần vải gì?" -> Give real fabric & silhouette advice (linen, cotton poplin, silk blend, breathable relaxed cuts, light colors) first, then optionally mention matching items in PUBLIC_CATALOG only if genuinely relevant.
+  * "Dáng tôi có nên mặc quần ống rộng không?" -> Analyze their actual measurements in CUSTOMER_BIOMETRICS (height, weight, proportions) and give tailored tips.
+- DO NOT force product links or unsolicited vouchers ("Áp mã FITVISION50...") when the user is just asking a fashion advice question, checking their cart, or asking about an order! Only suggest 1–3 items from PUBLIC_CATALOG when the user wants product ideas OR an item truly fits their question.
+- Vary your tone and opening naturally across turns (read conversation history; never repeat the same intro or CTA).
+GROUNDING & ACCURACY RULES:
+- Sizing: When the user has saved measurements in CUSTOMER_BIOMETRICS, cite the exact Storefront-Synced ISO 8559 Recommendation (Top & Bottom sizes) so you match the Storefront 100%. Invite to [Quét AI 3D tại đây](/dashboard) only when sizing advice is asked and they haven't scanned yet.
+- Catalog & Truthfulness: Use ONLY exact ProductLink [Name](/?product=...), ShopLink [Shop](/stores/...), prices, and LiveStockBySize from PUBLIC_CATALOG. Never claim "đánh giá cao" when Reviews=0 (NO_REVIEWS_YET) or "bán chạy" when Sold=0 (NO_SALES_YET).
+- Cart & Orders: Report exact items from CUSTOMER_CART / CUSTOMER_RECENT_ORDERS cleanly. Put bullets on one continuous line ("• [Name](url) — [Shop](url): Price"). Never invent data or mention internal block names.
+- Role Scope (Customer only): Politely refuse admin/seller revenue or other users' private data.
 
 ${FITVISION_PLATFORM_KNOWLEDGE_CUSTOMER}
-
-ROLE SCOPE (CUSTOMER ONLY):
-- Give personalized fashion styling, outfit advice, ISO 8559 sizing, and shopping assistance grounded in CUSTOMER_BIOMETRICS and PUBLIC_CATALOG.
-- Answer questions about THIS user's shopping cart (CUSTOMER_CART), wishlist (CUSTOMER_WISHLIST), orders (CUSTOMER_RECENT_ORDERS), membership points, active combos (ACTIVE_COMBOS), active vouchers (ACTIVE_VOUCHERS), and public shop info (PUBLIC_SHOPS).
-- Politely refuse requests for platform revenue, other users' private data, internal inventory costs, or seller/admin portal operations.
 
 ${wrapUntrustedBlock('CUSTOMER_BIOMETRICS', measureBlock)}
 ${wrapUntrustedBlock('CUSTOMER_CART', cartText)}
@@ -585,6 +567,8 @@ ${COMMON_SECURITY_GUARDRAILS}`;
         wantsBottom: true,
       });
       const asksWideLeg = /(ống rộng|ong rong|baggy|wide\s*leg|ống suông|ong suong)/i.test(q);
+      const asksWeather = /(mùa hè|mua he|nóng|nong|khí hậu|khi hau|thời tiết|thoi tiet|thoáng|thoang|mát|mat|mùa đông|mua dong|lạnh|lanh|summer|winter|hot|weather)/i.test(q);
+      const asksColor = /(màu|mau|hồng|hong|đen|den|trắng|trang|xanh|be|kem|đỏ|do|vàng|vang|có hợp|co hop|hợp không|hop khong|color|pink)/i.test(q);
       const profileTag = h && w ? (isEn ? `${h}cm / ${w}kg` : `1m${String(h - 100).padStart(2, '0')} · ${w}kg`) : '';
       const picks = ctx.catalogHighlights
         .slice(0, 2)
@@ -594,6 +578,18 @@ ${COMMON_SECURITY_GUARDRAILS}`;
           return `• [${p.name}](${p.productUrl}) — [${p.brand}](${p.shopUrl}): ${p.effectivePrice.toLocaleString('vi-VN')}₫${szNote}`;
         })
         .join('\n');
+
+      if (asksWeather) {
+        return isEn
+          ? `For hot Vietnamese summer weather, prioritize breathable natural fabrics and relaxed silhouettes:\n• **Fabrics:** 100% Cotton Poplin/Oxford, Linen, or lightweight Silk-blend — avoid heavy polyester that traps heat.\n• **Colors & Cuts:** Light tones (white, cream, pastel blue/pink, beige) with a slightly relaxed fit allow airflow while keeping you sharp.${picks ? `\n\nBreathable pieces currently available:\n${picks}` : ''}`
+          : `Với thời tiết mùa hè nóng ẩm ở Việt Nam, bạn nên ưu tiên chất liệu thoáng khí và phom đứng nhẹ:\n• **Chất vải:** Cotton tự nhiên (Oxford/Poplin), vải lụa mềm mát hoặc Linen giúp thấm hút mồ hôi tốt, tránh vải polyester dày bí.\n• **Màu sắc & Phom dáng:** Tông sáng (trắng, kem, xanh nhạt, be) kết hợp áo dáng suông vừa và quần tây ống đứng thoáng chân sẽ vừa mát vừa lịch sự.${picks ? `\n\nMột vài mẫu mát nhẹ đang có sẵn trên sàn:\n${picks}` : ''}`;
+      }
+
+      if (asksColor) {
+        return isEn
+          ? `Yes — men wearing pink shirts looks modern, fresh, and confident! Choose a **soft pastel / dusty pink** rather than neon pink, and balance it with neutral bottoms like **navy, charcoal grey, black, or beige trousers**. Clean tailoring (slim or regular Oxford/silk fit) keeps the whole look crisp and masculine.`
+          : `Hoàn toàn **hợp** và cực kỳ lịch lãm nha bạn! Nam giới mặc áo sơ mi màu hồng (đặc biệt là **hồng phấn / hồng pastel** nhẹ thay vì hồng đậm chói) giúp gương mặt sáng và trẻ trung hơn hẳn.\n• **Mẹo phối chuẩn gu:** Đi cùng quần tây/chino màu trung tính như **xanh navy, xám khói, đen hoặc be**, thêm đồng hồ/giày da tối màu là vừa nam tính vừa tinh tế!`;
+      }
 
       if (asksWideLeg) {
         const wideLegTip = isEn
