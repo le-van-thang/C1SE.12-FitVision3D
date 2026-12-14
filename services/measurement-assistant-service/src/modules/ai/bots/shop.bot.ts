@@ -5,6 +5,10 @@ import {
   sanitizeUntrusted,
   wrapUntrustedBlock,
 } from '../promptSafety.js';
+import {
+  summarizeShopCatalogAndReviews,
+  type ShopAnalyticsSummary,
+} from './analyticsSummary.js';
 import type { AiBotDefinition, AiChatRequestInput, AiLocale } from './types.js';
 import type { TokenPayload } from '@fitvision3d/service-kit';
 
@@ -84,7 +88,23 @@ export interface ShopAiContext {
     comment: string;
     replied: boolean;
   }>;
+  analytics: ShopAnalyticsSummary;
 }
+
+const EMPTY_SHOP_ANALYTICS: ShopAnalyticsSummary = {
+  bestSellingProducts: [],
+  bestSellingCategories: [],
+  topRatedProducts: [],
+  lowRatedProducts: [],
+  positiveReviews: [],
+  negativeReviews: [],
+  outOfStockItems: [],
+  lowStockItems: [],
+  stockByProduct: [],
+  hasAnySales: false,
+  hasAnyReviews: false,
+  hasNegativeReviews: false,
+};
 
 export const shopBot: AiBotDefinition<ShopAiContext> = {
   id: 'shop',
@@ -118,6 +138,7 @@ export const shopBot: AiBotDefinition<ShopAiContext> = {
         shopVouchers: [],
         payoutBalance: { readyVnd: 0, paidVnd: 0, readyCount: 0 },
         recentAllReviews: [],
+        analytics: EMPTY_SHOP_ANALYTICS,
       };
     }
 
@@ -145,6 +166,7 @@ export const shopBot: AiBotDefinition<ShopAiContext> = {
         shopVouchers: [],
         payoutBalance: { readyVnd: 0, paidVnd: 0, readyCount: 0 },
         recentAllReviews: [],
+        analytics: EMPTY_SHOP_ANALYTICS,
       };
     }
 
@@ -271,6 +293,13 @@ export const shopBot: AiBotDefinition<ShopAiContext> = {
       mallAppStatus: sanitizeUntrusted(dashboard.shop.mall_application_status || 'NONE', 20),
     };
 
+    const analytics = summarizeShopCatalogAndReviews(
+      products,
+      orders,
+      reviews,
+      sanitizeUntrusted(dashboard.shop.shop_name, 80)
+    );
+
     const brandSlug = sanitizeUntrusted(dashboard.shop.brand_slug || '', 80);
     return {
       hasShop: true,
@@ -291,6 +320,7 @@ export const shopBot: AiBotDefinition<ShopAiContext> = {
       shopVouchers,
       payoutBalance,
       recentAllReviews,
+      analytics,
     };
   },
 
@@ -326,12 +356,41 @@ export const shopBot: AiBotDefinition<ShopAiContext> = {
         : 'Shop Vouchers: none.',
     ].join('\n');
 
-    const lowStockText =
-      ctx.lowStockItems.length > 0
-        ? ctx.lowStockItems
-            .map((i) => `- ${i.productName} (Size ${i.size}${i.color ? `, ${i.color}` : ''}): stock=${i.stock}`)
-            .join('\n')
-        : 'All variants have healthy stock (> 3).';
+    const lowStockText = [
+      ctx.analytics.outOfStockItems.length > 0
+        ? `OUT OF STOCK (= 0): ${ctx.analytics.outOfStockItems.map((i) => `${i.productName} (Size ${i.size}${i.color ? `, ${i.color}` : ''})`).join('; ')}`
+        : 'OUT OF STOCK (= 0): none.',
+      ctx.analytics.lowStockItems.length > 0
+        ? `LOW STOCK (1..3): ${ctx.analytics.lowStockItems.map((i) => `${i.productName} (Size ${i.size}${i.color ? `, ${i.color}` : ''}): stock=${i.stock}`).join('; ')}`
+        : 'LOW STOCK (1..3): none.',
+      ctx.analytics.stockByProduct.length > 0
+        ? `LIVE STOCK BY PRODUCT: ${ctx.analytics.stockByProduct.map((p) => `${p.name} [total=${p.totalStock}; ${p.sizeStockSummary}]`).join(' | ')}`
+        : 'LIVE STOCK BY PRODUCT: none.',
+    ].join('\n');
+
+    const salesAnalyticsText = [
+      ctx.analytics.bestSellingProducts.length > 0
+        ? `TOP BEST-SELLING PRODUCTS (paid/completed): ${ctx.analytics.bestSellingProducts.map((p) => `${p.name} [${p.categoryVi}]: sold=${p.soldCount}, rev=${p.revenueVnd.toLocaleString('vi-VN')} VND | Link: ${p.productUrl}`).join('; ')}`
+        : 'TOP BEST-SELLING PRODUCTS: NO_SALES_YET (0 paid/completed units sold so far).',
+      ctx.analytics.bestSellingCategories.length > 0
+        ? `TOP BEST-SELLING CATEGORIES: ${ctx.analytics.bestSellingCategories.map((c) => `${c.categoryVi}: sold=${c.soldCount}, rev=${c.revenueVnd.toLocaleString('vi-VN')} VND`).join('; ')}`
+        : 'TOP BEST-SELLING CATEGORIES: NO_SALES_YET.',
+    ].join('\n');
+
+    const reviewAnalyticsText = [
+      ctx.analytics.topRatedProducts.length > 0
+        ? `TOP RATED PRODUCTS: ${ctx.analytics.topRatedProducts.map((p) => `${p.name}: ★${p.rating.toFixed(1)} (${p.reviewsCount} reviews) | Link: ${p.productUrl}`).join('; ')}`
+        : 'TOP RATED PRODUCTS: NO_REVIEWS_YET (0 verified customer reviews so far).',
+      ctx.analytics.lowRatedProducts.length > 0
+        ? `LOW RATED PRODUCTS (<= 3.0★): ${ctx.analytics.lowRatedProducts.map((p) => `${p.name}: ★${p.rating.toFixed(1)} (${p.reviewsCount} reviews) | Link: ${p.productUrl}`).join('; ')}`
+        : 'LOW RATED PRODUCTS (<= 3.0★): none.',
+      ctx.analytics.positiveReviews.length > 0
+        ? `POSITIVE REVIEWS (4-5★): ${ctx.analytics.positiveReviews.map((r) => `[${r.rating}★] ${r.productName}: "${r.comment}"`).join(' | ')}`
+        : 'POSITIVE REVIEWS (4-5★): none yet.',
+      ctx.analytics.negativeReviews.length > 0
+        ? `NEGATIVE REVIEWS (1-2★): ${ctx.analytics.negativeReviews.map((r) => `[${r.rating}★${r.replied ? ', replied' : ', unreplied'}] ${r.productName}: "${r.comment}"`).join(' | ')}`
+        : 'NEGATIVE REVIEWS (1-2★): none (0 negative reviews!).',
+    ].join('\n');
 
     const reviewText =
       ctx.recentAllReviews.length > 0
@@ -355,7 +414,13 @@ CLICKABLE LINKS RULE: When referencing a product or Shop tool, include clickable
 - Public Storefront: [Xem Gian Hàng Công Khai](${ctx.shopUrl})
 - Size Chart Manager: [Bảng Size Chuẩn 3D](/size-charts)
 - Shop Portal: [Quản Lý Gian Hàng](/shop)
-STYLE: Actionable, concise (2–4 short sentences or at most 3 brief bullets unless drafting a full description/reply), and grounded strictly in the shop data below. Never fabricate numbers, links, or orders, and NEVER mention internal block names (like SHOP_KPI_SUMMARY or UNREPLIED_REVIEWS) in your reply.
+TRUTHFULNESS & REAL-TIME STOCK RULE (CRITICAL):
+- NEVER fabricate best-sellers when TOP BEST-SELLING PRODUCTS says NO_SALES_YET; state honestly that the shop has 0 recorded paid/completed sales yet and show current products.
+- NEVER fabricate top-rated or negative reviews when NO_REVIEWS_YET / none; quote exact ratings and real customer comments when available.
+- When asked about best-selling products or categories, use exact counts from SHOP_SALES_ANALYTICS (present Top 3 concisely).
+- When asked about praised vs poorly-rated products, distinguish clearly between POSITIVE REVIEWS (4-5★) and NEGATIVE REVIEWS (1-2★) / LOW RATED PRODUCTS.
+- LIVE INVENTORY CONCURRENCY: Stock figures are queried live from PostgreSQL at the exact moment of this message. Explain if asked that checkout uses PostgreSQL ACID transaction + row-level lock (SELECT ... FOR UPDATE) so concurrent buyers can never oversell stock even if inventory drops 5 -> 4 mid-chat.
+STYLE: Actionable, concise (3–5 short sentences or at most 3–5 brief bullets unless drafting a full description/reply), and grounded strictly in the shop data below. Never fabricate numbers, links, or orders, never leave a truncated bullet, and NEVER mention internal block names in your reply.
 
 SHOP PORTAL CAPABILITIES YOU CAN ADVISE ON:
 - Size Charts: 6-size ISO 8559-1 matrix (XS–XXL) with chest, waist, hip, shoulder, and ease allowance in SizeChartManager.
@@ -368,6 +433,8 @@ ROLE SCOPE (THIS SHOP OWNER ONLY):
 - READ-ONLY: Draft suggestions only; remind the seller to click the corresponding Save/Reply/Update button in Shop Portal.
 
 ${wrapUntrustedBlock('SHOP_KPI_SUMMARY', kpiSummary)}
+${wrapUntrustedBlock('SHOP_SALES_ANALYTICS', salesAnalyticsText)}
+${wrapUntrustedBlock('SHOP_REVIEW_ANALYTICS', reviewAnalyticsText)}
 ${wrapUntrustedBlock('SHOP_ACTION_QUEUE', actionQueueText)}
 ${wrapUntrustedBlock('SHOP_COMBOS_AND_VOUCHERS', combosVouchersText)}
 ${wrapUntrustedBlock('SHOP_PRODUCTS', productsText)}
@@ -386,25 +453,68 @@ ${COMMON_SECURITY_GUARDRAILS}`;
     }
 
     const q = query.toLowerCase();
-    if (q.includes('kho') || q.includes('hết hàng') || q.includes('stock')) {
-      if (ctx.lowStockItems.length === 0) {
-        return isEn
-          ? `Great news! All product variants in **${ctx.shopName}** currently have stock > 3.`
-          : `Tất cả biến thể sản phẩm của **${ctx.shopName}** hiện đều còn tồn kho an toàn (> 3 sản phẩm).`;
-      }
-      const list = ctx.lowStockItems
+    if (/(tồn kho|còn hàng|sắp hết|hết hàng|kho|stock)/i.test(q)) {
+      const oos = ctx.analytics.outOfStockItems
         .slice(0, 5)
-        .map((i) => `• **${i.productName}** (Size ${i.size}): còn **${i.stock}**`)
+        .map((i) => `• **HẾT HÀNG:** ${i.productName} (Size ${i.size}${i.color ? `, ${i.color}` : ''}): **0**`)
+        .join('\n');
+      const low = ctx.analytics.lowStockItems
+        .slice(0, 5)
+        .map((i) => `• **Sắp hết:** ${i.productName} (Size ${i.size}${i.color ? `, ${i.color}` : ''}): còn **${i.stock}**`)
+        .join('\n');
+      if (!oos && !low) {
+        const snap = ctx.analytics.stockByProduct
+          .slice(0, 5)
+          .map((p) => `• [${p.name}](${p.productUrl}): tổng **${p.totalStock}** (${p.sizeStockSummary})`)
+          .join('\n');
+        return isEn
+          ? `All variants in **${ctx.shopName}** have healthy stock (> 3).\n${snap}`
+          : `Tất cả biến thể của **${ctx.shopName}** đều còn tồn kho an toàn (> 3):\n${snap}\n*(Số liệu đọc trực tiếp từ PostgreSQL tại thời điểm hỏi; khi khách đặt mua hệ thống khóa dòng \`FOR UPDATE\` chống bán âm kho).*`;
+      }
+      const combined = [oos, low].filter(Boolean).join('\n');
+      return isEn
+        ? `Live stock alerts for **${ctx.shopName}**:\n${combined}`
+        : `Cảnh báo tồn kho trực tiếp tại **${ctx.shopName}**:\n${combined}`;
+    }
+
+    if (/(đánh giá tệ|tiêu cực|chê|1 sao|2 sao|1s|2s|1\*|2\*|kém|xấu|bad review|negative|low rated)/i.test(q)) {
+      if (!ctx.analytics.hasNegativeReviews) {
+        return isEn
+          ? `Great news! **${ctx.shopName}** currently has **0** negative reviews (1–2★) or low-rated products.`
+          : `Tin vui! Gian hàng **${ctx.shopName}** hiện **chưa có sản phẩm nào bị đánh giá tệ (≤ 3★)** hay bình luận tiêu cực (1–2★).`;
+      }
+      const negLines = ctx.analytics.negativeReviews
+        .slice(0, 5)
+        .map((r) => `• **${r.productName}** (${r.rating}★): "${r.comment}"`)
         .join('\n');
       return isEn
-        ? `Variants with low stock (≤ 3) in **${ctx.shopName}**:\n${list}`
-        : `Các biến thể sắp hết hàng (≤ 3) tại **${ctx.shopName}**:\n${list}`;
+        ? `Products with negative reviews (1–2★) in **${ctx.shopName}**:\n${negLines}`
+        : `Các đánh giá tiêu cực / tệ (1–2★) tại **${ctx.shopName}** cần bạn phản hồi & cải thiện:\n${negLines}`;
+    }
+
+    if (/(đánh giá cao|comment tốt|khen|tốt nhất|nhiều sao|5 sao|4 sao|5s|4s|top rated|best review)/i.test(q)) {
+      if (!ctx.analytics.hasAnyReviews) {
+        return isEn
+          ? `**${ctx.shopName}** does not have any verified customer reviews yet.`
+          : `Gian hàng **${ctx.shopName}** hiện **chưa có lượt đánh giá nào** từ khách đã mua hàng.`;
+      }
+      const topLines = ctx.analytics.topRatedProducts
+        .slice(0, 3)
+        .map((p) => `• [${p.name}](${p.productUrl}): **★${p.rating.toFixed(1)}** (${p.reviewsCount} đánh giá)`)
+        .join('\n');
+      const posLines = ctx.analytics.positiveReviews
+        .slice(0, 3)
+        .map((r) => `• **${r.productName}** (${r.rating}★): "${r.comment}"`)
+        .join('\n');
+      return isEn
+        ? `Top-rated products & positive feedback in **${ctx.shopName}**:\n${topLines}${posLines ? `\n\nRecent praised comments:\n${posLines}` : ''}`
+        : `Sản phẩm đánh giá sao cao nhất tại **${ctx.shopName}**:\n${topLines}${posLines ? `\n\nNhận xét khen nổi bật từ khách:\n${posLines}` : ''}`;
     }
 
     if (q.includes('đánh giá') || q.includes('review')) {
       return isEn
-        ? `**${ctx.shopName}** has **${ctx.unrepliedReviewsCount}** unreplied review(s). Tip: thank the buyer, address sizing/fabric concerns empathetically, and offer exchange support if needed.`
-        : `**${ctx.shopName}** hiện có **${ctx.unrepliedReviewsCount}** đánh giá chưa phản hồi. Bạn nên cảm ơn khách, giải thích ngắn gọn về chất liệu/phom dáng và chủ động hỗ trợ đổi size nếu khách chưa ưng ý.`;
+        ? `**${ctx.shopName}** has **${ctx.unrepliedReviewsCount}** unreplied review(s) (${ctx.analytics.positiveReviews.length} positive 4–5★, ${ctx.analytics.negativeReviews.length} negative 1–2★).`
+        : `**${ctx.shopName}** hiện có **${ctx.unrepliedReviewsCount}** đánh giá chưa phản hồi (${ctx.analytics.positiveReviews.length} khen 4–5★, ${ctx.analytics.negativeReviews.length} chê 1–2★). Bạn muốn mình liệt kê riêng đánh giá tốt hay đánh giá tệ không?`;
     }
 
     if (/(hoàn hàng|trả hàng|return|khiếu nại)/i.test(q)) {
@@ -454,7 +564,25 @@ ${COMMON_SECURITY_GUARDRAILS}`;
         : `Tình trạng đơn hàng của **${ctx.shopName}** (tổng **${ctx.orders.total}** đơn): **${ctx.orders.pending}** chờ xác nhận, **${ctx.orders.confirmed}** đã xác nhận, **${ctx.orders.shipping}** đang giao, **${ctx.orders.completed}** hoàn thành, **${ctx.orders.cancelled}** đã hủy.`;
     }
 
-    if (/(sản phẩm|bán chạy|mô tả|product|top|catalog)/i.test(q)) {
+    if (/(bán chạy|loại nào|danh mục|sản phẩm|mô tả|product|top|catalog|bestseller)/i.test(q)) {
+      if (/(bán chạy|loại nào|bestseller|best sell)/i.test(q)) {
+        if (!ctx.analytics.hasAnySales) {
+          return isEn
+            ? `**${ctx.shopName}** has **${ctx.totalProducts}** products listed, with **0** paid/completed units sold so far.`
+            : `Gian hàng **${ctx.shopName}** hiện có **${ctx.totalProducts}** sản phẩm đang mở bán nhưng **chưa ghi nhận lượt bán** nào từ đơn đã thanh toán/hoàn thành.`;
+        }
+        const prodLines = ctx.analytics.bestSellingProducts
+          .slice(0, 3)
+          .map((p) => `• [${p.name}](${p.productUrl}) (${p.categoryVi}): đã bán **${p.soldCount}** · doanh thu **${p.revenueVnd.toLocaleString('vi-VN')}₫**`)
+          .join('\n');
+        const catLines = ctx.analytics.bestSellingCategories
+          .slice(0, 3)
+          .map((c) => `• **${c.categoryVi}**: đã bán **${c.soldCount}** sản phẩm (**${c.revenueVnd.toLocaleString('vi-VN')}₫**)`)
+          .join('\n');
+        return isEn
+          ? `Best-selling products & categories in **${ctx.shopName}**:\n${prodLines}\n\nTop categories:\n${catLines}`
+          : `Top sản phẩm bán chạy nhất của **${ctx.shopName}**:\n${prodLines}\n\nLoại sản phẩm bán chạy nhất:\n${catLines}`;
+      }
       if (ctx.topProducts.length === 0) {
         return isEn
           ? `**${ctx.shopName}** currently has **${ctx.totalProducts}** product(s) (**${ctx.hiddenProducts}** hidden). Add products in **Products & Video** to start selling.`
@@ -465,8 +593,8 @@ ${COMMON_SECURITY_GUARDRAILS}`;
         .map((p) => `• [${p.name}](${p.productUrl}): ${p.price.toLocaleString('vi-VN')}₫ (tồn kho: ${p.totalStock})`)
         .join('\n');
       return isEn
-        ? `Top products in **${ctx.shopName}**:\n${lines}`
-        : `Các sản phẩm nổi bật của **${ctx.shopName}**:\n${lines}`;
+        ? `Products in **${ctx.shopName}**:\n${lines}`
+        : `Các sản phẩm hiện có của **${ctx.shopName}**:\n${lines}`;
     }
 
     return isEn

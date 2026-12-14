@@ -41,6 +41,8 @@ export interface EnrichedCatalogItem {
   reviewsCount: number;
   soldCount: number;
   inStockSizes: string[];
+  sizeStockSummary: string;
+  totalStock: number;
   colors: string[];
   productUrl: string;
   createdAt: string;
@@ -115,6 +117,19 @@ export function mapRawProductToEnriched(p: any): EnrichedCatalogItem {
         .map((v: any) => sanitizeField(v.size_label, 12))
     )
   ) as string[];
+  const stockBySizeMap = new Map<string, number>();
+  let totalStock = 0;
+  for (const v of variants) {
+    const st = Math.max(0, Number(v?.stock ?? 0));
+    totalStock += st;
+    if (v?.size_label) {
+      const lbl = sanitizeField(v.size_label, 12);
+      stockBySizeMap.set(lbl, (stockBySizeMap.get(lbl) || 0) + st);
+    }
+  }
+  const sizeStockSummary = Array.from(stockBySizeMap.entries())
+    .map(([sz, cnt]) => `${sz}:${cnt}`)
+    .join(', ');
   const colors = Array.from(
     new Set(
       variants
@@ -153,6 +168,8 @@ export function mapRawProductToEnriched(p: any): EnrichedCatalogItem {
     reviewsCount: Math.max(0, Number(p?.reviews_count || 0)),
     soldCount: Math.max(0, Number(p?.sold_count || 0)),
     inStockSizes,
+    sizeStockSummary,
+    totalStock,
     colors,
     productUrl: slugOrId ? `/?product=${encodeURIComponent(slugOrId)}` : '/',
     createdAt,
