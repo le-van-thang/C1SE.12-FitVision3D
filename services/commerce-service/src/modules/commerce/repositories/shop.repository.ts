@@ -128,6 +128,119 @@ export const shopRepository = {
     };
   },
 
+  async computeShopReputationsBatch(
+    shops: Array<{ id: string; shop_name: string; is_mall?: boolean }>
+  ): Promise<Map<string, any>> {
+    const result = new Map<string, any>();
+    if (shops.length === 0) return result;
+
+    const shopIds = shops.map((s) => s.id);
+    const lowerNames = shops.map((s) => String(s.shop_name || '').trim().toLowerCase());
+
+    const [revRows, prodRows, orderRows, settingsRows] = await Promise.all([
+      query<{ shop_id: string | null; brand_lower: string; total_reviews: string; avg_rating: string; replied_reviews: string }>(
+        `SELECT p.shop_id,
+                LOWER(COALESCE(p.brand_name, '')) AS brand_lower,
+                COUNT(r.id)::text AS total_reviews,
+                COALESCE(ROUND(AVG(r.rating)::numeric, 2), 0)::text AS avg_rating,
+                COUNT(r.id) FILTER (WHERE r.shop_reply IS NOT NULL AND LENGTH(TRIM(r.shop_reply)) > 0)::text AS replied_reviews
+         FROM product_reviews r
+         INNER JOIN products p ON p.id = r.product_id
+         WHERE p.shop_id = ANY($1::uuid[]) OR LOWER(COALESCE(p.brand_name, '')) = ANY($2::text[])
+         GROUP BY p.shop_id, LOWER(COALESCE(p.brand_name, ''))`,
+        [shopIds, lowerNames]
+      ),
+      query<{ shop_id: string | null; brand_lower: string; cnt: string }>(
+        `SELECT shop_id, LOWER(COALESCE(brand_name, '')) AS brand_lower, COUNT(*)::text AS cnt
+         FROM products
+         WHERE is_hidden = FALSE
+           AND (shop_id = ANY($1::uuid[]) OR LOWER(COALESCE(brand_name, '')) = ANY($2::text[]))
+         GROUP BY shop_id, LOWER(COALESCE(brand_name, ''))`,
+        [shopIds, lowerNames]
+      ),
+      query<{ shop_id: string | null; store_lower: string; completed_orders: string; tracked_orders: string; issue_orders: string }>(
+        `SELECT shop_id,
+                LOWER(COALESCE(store_name, '')) AS store_lower,
+                COUNT(*) FILTER (WHERE status = 'completed')::text AS completed_orders,
+                COUNT(*) FILTER (WHERE payment_status IN ('paid', 'refunded') OR status = 'completed')::text AS tracked_orders,
+                COUNT(*) FILTER (
+                  WHERE payment_status = 'refunded'
+                     OR COALESCE(return_status, 'NONE') IN ('SHOP_APPROVED', 'REFUNDED')
+                )::text AS issue_orders
+         FROM orders
+         WHERE shop_id = ANY($1::uuid[]) OR LOWER(COALESCE(store_name, '')) = ANY($2::text[])
+         GROUP BY shop_id, LOWER(COALESCE(store_name, ''))`,
+        [shopIds, lowerNames]
+      ),
+      query<{ shop_max_products_quota: number }>(
+        `SELECT COALESCE(shop_max_products_quota, 50) AS shop_max_products_quota
+         FROM platform_settings WHERE id = 'default' LIMIT 1`
+      ).catch(() => [] as Array<{ shop_max_products_quota: number }>),
+    ]);
+
+    const baseQuota = Math.max(1, Number(settingsRows[0]?.shop_max_products_quota || 50));
+
+    for (const s of shops) {
+      const sNameLower = String(s.shop_name || '').trim().toLowerCase();
+
+      let totalReviews = 0;
+      let repliedReviews = 0;
+      let weightedRatingSum = 0;
+      for (const r of revRows) {
+        if (r.shop_id === s.id || (!r.shop_id && r.brand_lower === sNameLower)) {
+          const cnt = parseInt(r.total_reviews || '0', 10);
+          totalReviews += cnt;
+          repliedReviews += parseInt(r.replied_reviews || '0', 10);
+          weightedRatingSum += parseFloat(r.avg_rating || '0') * cnt;
+        }
+      }
+      const avgRating = totalReviews > 0 ? Number((weightedRatingSum / totalReviews).toFixed(2)) : 0;
+      const responseRate = totalReviews > 0 ? Math.round((repliedReviews / totalReviews) * 100) : 0;
+
+      let activeProductsCount = 0;
+      for (const p of prodRows) {
+        if (p.shop_id === s.id || (!p.shop_id && p.brand_lower === sNameLower)) {
+          activeProductsCount += parseInt(p.cnt || '0', 10);
+        }
+      }
+
+      let completedOrdersCount = 0;
+      let totalTrackedOrdersCount = 0;
+      let issueOrdersCount = 0;
+      for (const o of orderRows) {
+        if (o.shop_id === s.id || (!o.shop_id && o.store_lower === sNameLower)) {
+          completedOrdersCount += parseInt(o.completed_orders || '0', 10);
+          totalTrackedOrdersCount += parseInt(o.tracked_orders || '0', 10);
+          issueOrdersCount += parseInt(o.issue_orders || '0', 10);
+        }
+      }
+
+      const evaluation = evaluateShopTierAndProgress({
+        isMall: Boolean(s.is_mall),
+        completedOrdersCount,
+        totalTrackedOrdersCount,
+        issueOrdersCount,
+        avgRating,
+        totalReviews,
+        responseRatePct: responseRate,
+      });
+
+      result.set(s.id, {
+        ratingAvg: avgRating,
+        ratingCount: totalReviews,
+        responseRate,
+        activeProductsCount,
+        completedOrdersCount: evaluation.completedOrdersCount,
+        issueRatePct: evaluation.issueRatePct,
+        preferredProgress: evaluation.preferredProgress,
+        productQuota: resolveProductQuotaForTier(baseQuota, evaluation.tier),
+        tier: evaluation.tier,
+      });
+    }
+
+    return result;
+  },
+
   async listPublicStores() {
     await ensureCommerceTablesAndSeed();
     const shops = await query<any>(
@@ -143,12 +256,11 @@ export const shopRepository = {
        ORDER BY is_mall DESC, created_at DESC`
     );
 
-    return Promise.all(
-      shops.map(async (s: any) => ({
-        ...s,
-        reputation: await shopRepository.computeShopReputation(s.id, s.shop_name, Boolean(s.is_mall)),
-      }))
-    );
+    const repMap = await shopRepository.computeShopReputationsBatch(shops);
+    return shops.map((s: any) => ({
+      ...s,
+      reputation: repMap.get(s.id),
+    }));
   },
 
   async getPublicStorefrontBySlug(slugOrBrand: string) {
@@ -667,13 +779,11 @@ export const shopRepository = {
          created_at DESC`
     );
 
-    const enriched = await Promise.all(
-      shops.map(async (s) => {
-        const reputation = await shopRepository.computeShopReputation(s.id, s.shop_name, Boolean(s.is_mall));
-        return { ...s, reputation };
-      })
-    );
-    return enriched;
+    const repMap = await shopRepository.computeShopReputationsBatch(shops);
+    return shops.map((s) => ({
+      ...s,
+      reputation: repMap.get(s.id),
+    }));
   },
 
   async adminReviewMallApplication(

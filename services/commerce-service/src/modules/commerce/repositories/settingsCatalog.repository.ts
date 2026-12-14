@@ -23,6 +23,7 @@ import {
 import { membershipRepository } from './membership.repository.js';
 import { shopRepository } from './shop.repository.js';
 import { resolveProductQuotaForTier, type ShopTier } from '../shopTier.helpers.js';
+import { invalidateMaintenanceCache } from '../../../middlewares/maintenanceGuard.js';
 
 export const settingsCatalogRepository = {
   async getSettings() {
@@ -150,6 +151,7 @@ export const settingsCatalogRepository = {
         input.aiMeasurementEnabled !== undefined ? Boolean(input.aiMeasurementEnabled) : true,
       ]
     );
+    invalidateMaintenanceCache();
     return rows[0];
   },
 
@@ -188,6 +190,7 @@ export const settingsCatalogRepository = {
         input.heroHighlightVi,
       ]
     );
+    invalidateMaintenanceCache();
     return rows[0];
   },
 
@@ -308,6 +311,7 @@ export const settingsCatalogRepository = {
         approvalStatus,
       ]
     );
+    invalidateMaintenanceCache();
     return rows[0];
   },
 
@@ -885,6 +889,7 @@ export const settingsCatalogRepository = {
         JSON.stringify(variants),
       ]
     );
+    invalidateMaintenanceCache();
     return rows[0];
   },
 

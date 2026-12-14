@@ -70,10 +70,13 @@ export const authService = {
         existing.role === 'USER'
     );
     if (existing && !isExactPendingUser) {
+      const isGoogleAccount = isGoogleOAuthHash(existing.password_hash);
       throw new AppError(
         409,
         ErrorCode.AUTH_EMAIL_ALREADY_EXISTS,
-        'Email này đã được sử dụng. Vui lòng đăng nhập hoặc sử dụng Quên mật khẩu.'
+        isGoogleAccount
+          ? 'Email này đã được đăng ký bằng Google. Vui lòng chuyển sang tab Đăng nhập và bấm "Tiếp tục với Google".'
+          : 'Email này đã được sử dụng. Vui lòng đăng nhập hoặc sử dụng Quên mật khẩu.'
       );
     }
 
@@ -95,9 +98,14 @@ export const authService = {
     // Sinh mã ngẫu nhiên 6 chữ số an toàn mật mã (CSPRNG) và gửi qua Gmail SMTP
     const otpCode = crypto.randomInt(100000, 1000000).toString();
     await emailService.saveOtp(user.email, otpCode, 'VERIFY');
-    emailService.sendActivationEmail(user.email, user.full_name, otpCode).catch((err) => {
-      console.error('Failed to dispatch activation email:', err.message);
-    });
+    const emailSent = await emailService.sendActivationEmail(user.email, user.full_name, otpCode);
+    if (!emailSent) {
+      throw new AppError(
+        503,
+        ErrorCode.INTERNAL_SERVER_ERROR,
+        'Không thể gửi mã OTP tới email của bạn do cấu hình máy chủ gửi thư (SMTP) đang gặp sự cố. Vui lòng thử lại sau hoặc liên hệ Quản trị viên.'
+      );
+    }
 
     return {
       userId: user.id,
@@ -144,10 +152,13 @@ export const authService = {
     // 3. Email duplication check (bao gồm biến thể dấu chấm / +alias của Gmail)
     const existing = await authRepository.findUserByEmailOrCanonical(dto.email);
     if (existing) {
+      const isGoogleAccount = isGoogleOAuthHash(existing.password_hash);
       throw new AppError(
         409,
         ErrorCode.AUTH_EMAIL_ALREADY_EXISTS,
-        'Email này đã được sử dụng. Vui lòng đăng nhập hoặc liên hệ hỗ trợ.'
+        isGoogleAccount
+          ? 'Email này đã được sử dụng cho tài khoản Google. Vui lòng dùng một email khác để đăng ký Chủ gian hàng.'
+          : 'Email này đã được sử dụng. Vui lòng đăng nhập hoặc liên hệ hỗ trợ.'
       );
     }
 

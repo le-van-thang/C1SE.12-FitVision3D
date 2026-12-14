@@ -305,25 +305,52 @@ export const AdminPortal: React.FC = () => {
     }
   };
 
+  // Accessible Reason Prompt Modal (replaces browser window.prompt for suspend / Mall reject / Mall revoke)
+  const [reasonModal, setReasonModal] = useState<{
+    title: string;
+    description: string;
+    defaultValue: string;
+    minLength: number;
+    confirmLabel: string;
+    onConfirm: (reason: string) => Promise<void>;
+  } | null>(null);
+  const [reasonModalValue, setReasonModalValue] = useState('');
+  const [reasonModalSubmitting, setReasonModalSubmitting] = useState(false);
+
+  // In-page Base64 / Image Preview Modal for Mall GPKD License (Chrome/Edge blocks data: in target="_blank")
+  const [previewLicenseModal, setPreviewLicenseModal] = useState<{
+    shopName: string;
+    url: string;
+  } | null>(null);
+
   // Handle Suspend Store
-  const handleSuspendStore = async (store: AdminStoreItem) => {
-    const reason = window.prompt(
-      t('adminPortalW3.suspendPrompt', { name: store.shop_name }),
-      t('adminPortalW3.suspendDefaultReason')
-    );
-    if (!reason || !reason.trim()) return;
-    setActionLoadingId(store.id);
-    try {
-      const res = await adminApi.suspendStore(store.id, reason.trim());
-      if (res.success) {
-        showToast('success', t('adminPortalW3.toastSuspendSuccess', { name: store.shop_name }));
-        fetchLiveData(true);
-      } else {
-        showToast('error', res.error?.message || t('adminPortalW3.toastSuspendError'));
-      }
-    } finally {
-      setActionLoadingId(null);
-    }
+  const handleSuspendStore = (store: AdminStoreItem) => {
+    const defReason = t('adminPortalW3.suspendDefaultReason');
+    setReasonModalValue(defReason);
+    setReasonModal({
+      title: t('adminPortalW3.suspendPrompt', { name: store.shop_name }),
+      description:
+        locale === 'en'
+          ? 'Please enter the reason for suspending this store.'
+          : 'Vui lòng nhập lý do tạm ngưng hoạt động gian hàng này.',
+      defaultValue: defReason,
+      minLength: 1,
+      confirmLabel: locale === 'en' ? 'Confirm Suspend' : 'Xác nhận tạm ngưng',
+      onConfirm: async (reason: string) => {
+        setActionLoadingId(store.id);
+        try {
+          const res = await adminApi.suspendStore(store.id, reason);
+          if (res.success) {
+            showToast('success', t('adminPortalW3.toastSuspendSuccess', { name: store.shop_name }));
+            fetchLiveData(true);
+          } else {
+            showToast('error', res.error?.message || t('adminPortalW3.toastSuspendError'));
+          }
+        } finally {
+          setActionLoadingId(null);
+        }
+      },
+    });
   };
 
   // Handle PayPal Batch Payout Disbursement (with explicit confirmation before real funds transfer)
@@ -540,24 +567,11 @@ export const AdminPortal: React.FC = () => {
     }
   };
 
-  const handleReviewMallApplication = async (
+  const executeReviewMallApplication = async (
     item: AdminMallApplicationItem,
-    action: 'APPROVE' | 'REJECT' | 'REVOKE'
+    action: 'APPROVE' | 'REJECT' | 'REVOKE',
+    reason?: string
   ) => {
-    let reason: string | undefined;
-    if (action === 'REJECT' || action === 'REVOKE') {
-      const promptMsg =
-        action === 'REJECT'
-          ? `Nhập lý do từ chối hồ sơ FitVision Mall của "${item.shop_name}" (>= 5 ký tự):`
-          : `Nhập lý do thu hồi nhãn FitVision Mall của "${item.shop_name}" (>= 5 ký tự):`;
-      const input = window.prompt(promptMsg);
-      if (input === null) return;
-      if (input.trim().length < 5) {
-        showToast('error', 'Lý do phải có tối thiểu 5 ký tự.');
-        return;
-      }
-      reason = input.trim();
-    }
     setMallActionShopId(item.id);
     const res = await commerceApi.reviewAdminMallApplication(item.id, action, reason);
     setMallActionShopId(null);
@@ -565,15 +579,59 @@ export const AdminPortal: React.FC = () => {
       showToast(
         'success',
         action === 'APPROVE'
-          ? `Đã phê duyệt "${item.shop_name}" lên FitVision Mall và đồng bộ toàn bộ sản phẩm.`
+          ? locale === 'en'
+            ? `Approved "${item.shop_name}" for FitVision Mall and synced all products.`
+            : `Đã phê duyệt "${item.shop_name}" lên FitVision Mall và đồng bộ toàn bộ sản phẩm.`
           : action === 'REJECT'
-            ? `Đã từ chối hồ sơ Mall của "${item.shop_name}".`
-            : `Đã thu hồi nhãn FitVision Mall của "${item.shop_name}".`
+            ? locale === 'en'
+              ? `Rejected Mall application for "${item.shop_name}".`
+              : `Đã từ chối hồ sơ Mall của "${item.shop_name}".`
+            : locale === 'en'
+              ? `Revoked FitVision Mall badge from "${item.shop_name}".`
+              : `Đã thu hồi nhãn FitVision Mall của "${item.shop_name}".`
       );
       await fetchLiveData(true);
     } else {
-      showToast('error', res.error?.message || 'Không thể xử lý hồ sơ Mall.');
+      showToast('error', res.error?.message || (locale === 'en' ? 'Could not process Mall review.' : 'Không thể xử lý hồ sơ Mall.'));
     }
+  };
+
+  const handleReviewMallApplication = async (
+    item: AdminMallApplicationItem,
+    action: 'APPROVE' | 'REJECT' | 'REVOKE'
+  ) => {
+    if (action === 'APPROVE') {
+      await executeReviewMallApplication(item, 'APPROVE');
+      return;
+    }
+    setReasonModalValue('');
+    setReasonModal({
+      title:
+        action === 'REJECT'
+          ? locale === 'en'
+            ? `Reject Mall application — ${item.shop_name}`
+            : `Từ chối hồ sơ FitVision Mall — ${item.shop_name}`
+          : locale === 'en'
+            ? `Revoke Mall badge — ${item.shop_name}`
+            : `Thu hồi nhãn FitVision Mall — ${item.shop_name}`,
+      description:
+        locale === 'en'
+          ? 'Please enter a clear reason (at least 5 characters) to notify the shop owner.'
+          : 'Vui lòng nhập lý do chi tiết (tối thiểu 5 ký tự) để thông báo tới Chủ gian hàng.',
+      defaultValue: '',
+      minLength: 5,
+      confirmLabel:
+        action === 'REJECT'
+          ? locale === 'en'
+            ? 'Reject Application'
+            : 'Xác nhận từ chối'
+          : locale === 'en'
+            ? 'Revoke Mall Badge'
+            : 'Xác nhận thu hồi Mall',
+      onConfirm: async (reason: string) => {
+        await executeReviewMallApplication(item, action, reason);
+      },
+    });
   };
 
   // Filtered Stores
@@ -1717,14 +1775,29 @@ export const AdminPortal: React.FC = () => {
                               {m.mall_business_name && <span>DN: <b>{m.mall_business_name}</b></span>}
                               {m.mall_tax_code && <span className="font-mono">MST: <b>{m.mall_tax_code}</b></span>}
                               {m.mall_license_url && (
-                                <a
-                                  href={m.mall_license_url}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="text-blue-700 hover:underline font-bold"
-                                >
-                                  Xem chứng từ GPKD ↗
-                                </a>
+                                m.mall_license_url.startsWith('data:image/') ? (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setPreviewLicenseModal({
+                                        shopName: m.shop_name,
+                                        url: m.mall_license_url || '',
+                                      })
+                                    }
+                                    className="text-blue-700 hover:underline font-bold cursor-pointer bg-transparent"
+                                  >
+                                    {locale === 'en' ? 'View Business License' : 'Xem ảnh chứng từ GPKD'}
+                                  </button>
+                                ) : (
+                                  <a
+                                    href={m.mall_license_url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="text-blue-700 hover:underline font-bold"
+                                  >
+                                    {locale === 'en' ? 'Open Business License ↗' : 'Xem chứng từ GPKD ↗'}
+                                  </a>
+                                )
                               )}
                             </div>
                           )}
@@ -2426,6 +2499,105 @@ export const AdminPortal: React.FC = () => {
                   </button>
                 </div>
               </form>
+            </div>
+          </div>
+        )}
+
+        {/* Modal: In-Page Business License Image Viewer (supports base64 data:image/...) */}
+        {previewLicenseModal && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
+            onClick={() => setPreviewLicenseModal(null)}
+          >
+            <div
+              className="w-full max-w-2xl rounded-2xl bg-white border border-slate-200 p-5 shadow-2xl relative space-y-3"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-black text-slate-900">
+                  {locale === 'en'
+                    ? `Business License — ${previewLicenseModal.shopName}`
+                    : `Chứng từ GPKD — ${previewLicenseModal.shopName}`}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setPreviewLicenseModal(null)}
+                  className="text-slate-400 hover:text-slate-800 cursor-pointer"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+              <div className="max-h-[70vh] overflow-auto rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center p-2">
+                <img
+                  src={previewLicenseModal.url}
+                  alt={`GPKD ${previewLicenseModal.shopName}`}
+                  className="max-w-full max-h-[65vh] object-contain rounded-lg"
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Modal: Accessible Reason Prompt (replaces browser window.prompt) */}
+        {reasonModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
+            <div className="w-full max-w-md rounded-2xl bg-white border border-slate-200 p-6 shadow-2xl relative space-y-4">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h3 className="text-base font-black text-slate-900">{reasonModal.title}</h3>
+                  <p className="text-xs text-slate-500 mt-1">{reasonModal.description}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setReasonModal(null)}
+                  className="text-slate-400 hover:text-slate-800 cursor-pointer"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+              <textarea
+                rows={3}
+                value={reasonModalValue}
+                onChange={(e) => setReasonModalValue(e.target.value)}
+                placeholder={locale === 'en' ? 'Enter reason...' : 'Nhập lý do chi tiết...'}
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={reasonModalSubmitting}
+                  onClick={() => setReasonModal(null)}
+                  className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer"
+                >
+                  {locale === 'en' ? 'Cancel' : 'Hủy'}
+                </button>
+                <button
+                  type="button"
+                  disabled={reasonModalSubmitting}
+                  onClick={async () => {
+                    const clean = reasonModalValue.trim();
+                    if (clean.length < reasonModal.minLength) {
+                      showToast(
+                        'error',
+                        locale === 'en'
+                          ? `Reason must be at least ${reasonModal.minLength} characters.`
+                          : `Lý do phải có tối thiểu ${reasonModal.minLength} ký tự.`
+                      );
+                      return;
+                    }
+                    setReasonModalSubmitting(true);
+                    try {
+                      await reasonModal.onConfirm(clean);
+                      setReasonModal(null);
+                    } finally {
+                      setReasonModalSubmitting(false);
+                    }
+                  }}
+                  className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                >
+                  {reasonModal.confirmLabel}
+                </button>
+              </div>
             </div>
           </div>
         )}

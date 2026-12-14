@@ -1,3 +1,4 @@
+import { query } from '../../config/database.js';
 import { adminRepository } from './admin.repository.js';
 import {
   assertAdminCanModifyUserRole,
@@ -96,6 +97,16 @@ export const adminService = {
     const updated = await adminRepository.updateUserStatus(userId, normalizedStatus);
     if (!updated) {
       throw new AppError(404, ErrorCode.RESOURCE_NOT_FOUND, 'Không tìm thấy người dùng.');
+    }
+
+    // Cascade: Locking or banning a SHOP_OWNER suspends their active storefront in commerce.shops
+    if ((normalizedStatus === 'LOCKED' || normalizedStatus === 'BANNED') && target?.role === 'SHOP_OWNER') {
+      await query(
+        `UPDATE shops
+         SET status = 'SUSPENDED', updated_at = NOW()
+         WHERE owner_id = $1::uuid AND status = 'APPROVED'`,
+        [userId]
+      ).catch(() => undefined);
     }
 
     await adminRepository.logAction({

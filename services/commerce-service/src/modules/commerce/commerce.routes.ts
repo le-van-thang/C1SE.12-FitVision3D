@@ -3,6 +3,7 @@ import { commerceController } from './commerce.controller.js';
 import { verifyAccessToken } from '@fitvision3d/service-kit';
 import { requireAuth, requireRole } from '../../middlewares/authGuard.js';
 import { requireApprovedShop } from '../../middlewares/approvedShopGuard.js';
+import { enforceMaintenanceMode } from '../../middlewares/maintenanceGuard.js';
 import {
   checkoutRateLimiter,
   membershipRateLimiter,
@@ -12,6 +13,7 @@ import {
 } from '../../middlewares/rateLimiter.js';
 
 export const commerceRouter = Router();
+commerceRouter.use(enforceMaintenanceMode);
 
 // Attach req.user when a valid Bearer token is present, without blocking anonymous storefront visitors
 function optionalAuth(req: any, _res: any, next: any) {
