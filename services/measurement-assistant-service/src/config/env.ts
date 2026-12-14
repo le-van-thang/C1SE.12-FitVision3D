@@ -31,9 +31,10 @@ export const env = {
     .split(',')
     .map((k) => k.trim())
     .filter(Boolean),
-  GEMINI_MODEL: (process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim(),
+  GEMINI_MODEL: (process.env.GEMINI_MODEL || 'gemini-3.1-flash-lite').trim(),
   GEMINI_FALLBACK_MODELS: (
-    process.env.GEMINI_FALLBACK_MODELS ?? 'gemini-3.8-flash,gemini-4-hydrogen,gemini-2.5-flash-lite'
+    process.env.GEMINI_FALLBACK_MODELS ??
+    'gemini-flash-lite-latest,gemini-3.5-flash-lite,gemini-3-flash-preview'
   )
     .split(',')
     .map((m) => m.trim())

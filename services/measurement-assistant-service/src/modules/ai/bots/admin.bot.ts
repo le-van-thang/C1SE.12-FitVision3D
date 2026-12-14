@@ -9,6 +9,7 @@ import {
   summarizeAdminCatalogAndQuality,
   type AdminAnalyticsSummary,
 } from './analyticsSummary.js';
+import { FITVISION_PLATFORM_KNOWLEDGE_OPS } from './projectKnowledge.js';
 import type { AiBotDefinition, AiChatRequestInput, AiLocale } from './types.js';
 import type { TokenPayload } from '@fitvision3d/service-kit';
 
@@ -427,6 +428,8 @@ ${wrapUntrustedBlock('TOP_SHOPS_BY_REVENUE', topShopsText)}
 ${wrapUntrustedBlock('PENDING_SHOPS', pendingText)}
 ${wrapUntrustedBlock('ACTIVE_VOUCHERS', voucherText)}
 ${wrapUntrustedBlock('RECENT_AUDIT_EVENTS', auditText)}
+
+${FITVISION_PLATFORM_KNOWLEDGE_OPS}
 
 ${COMMON_SECURITY_GUARDRAILS}`;
   },

@@ -32,12 +32,37 @@ function markPairCooldown(cacheKey: string, durationMs: number): void {
   pairCooldownUntil.set(cacheKey, Date.now() + durationMs);
 }
 
+/**
+ * Safely extracts visible answer text from Gemini generateContent responses,
+ * skipping any internal thinking parts (`part.thought === true`) emitted by Gemini 3.x models.
+ */
+export function extractGeminiResponseText(data: any): string | null {
+  const parts = data?.candidates?.[0]?.content?.parts;
+  if (!Array.isArray(parts) || parts.length === 0) return null;
+
+  const visibleText = parts
+    .filter((p: any) => !p?.thought && typeof p?.text === 'string')
+    .map((p: any) => p.text)
+    .join('')
+    .trim();
+
+  if (visibleText) return visibleText;
+
+  // Last-resort fallback if a model omitted non-thought parts
+  const anyText = parts
+    .filter((p: any) => typeof p?.text === 'string')
+    .map((p: any) => p.text)
+    .join('')
+    .trim();
+  return anyText || null;
+}
+
 async function callGeminiWithModelAndKey(
   model: string,
   apiKey: string,
   params: LlmGenerateParams,
   attemptTimeoutMs: number
-): Promise<{ text: string | null; status: number }> {
+): Promise<{ text: string | null; status: number; elapsedMs: number; errorHint?: string }> {
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 
   const contents: Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }> = [];
@@ -56,6 +81,7 @@ async function callGeminiWithModelAndKey(
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), attemptTimeoutMs);
+  const startedAt = Date.now();
 
   try {
     const response = await fetch(endpoint, {
@@ -70,22 +96,36 @@ async function callGeminiWithModelAndKey(
         },
         contents,
         generationConfig: {
-          temperature: 0.4,
-          maxOutputTokens: params.maxOutputTokens ?? 900,
+          temperature: 0.45,
+          maxOutputTokens: params.maxOutputTokens ?? 1024,
         },
       }),
       signal: controller.signal,
     });
 
+    const elapsedMs = Date.now() - startedAt;
     if (!response.ok) {
-      return { text: null, status: response.status };
+      let errorHint = '';
+      try {
+        const errBody: any = await response.json();
+        errorHint = String(errBody?.error?.message || '').slice(0, 120);
+      } catch {
+        // ignore JSON parse failure on error body
+      }
+      return { text: null, status: response.status, elapsedMs, errorHint };
     }
 
     const data: any = await response.json();
-    const replyText: string | null = data?.candidates?.[0]?.content?.parts?.[0]?.text ?? null;
-    return { text: replyText ? replyText.trim() : null, status: response.status };
-  } catch {
-    return { text: null, status: 0 };
+    const replyText = extractGeminiResponseText(data);
+    if (!replyText) {
+      const finishReason = data?.candidates?.[0]?.finishReason || data?.promptFeedback?.blockReason || 'EMPTY';
+      return { text: null, status: response.status, elapsedMs, errorHint: `empty_reply:${finishReason}` };
+    }
+    return { text: replyText, status: response.status, elapsedMs };
+  } catch (err: any) {
+    const elapsedMs = Date.now() - startedAt;
+    const errorHint = err?.name === 'AbortError' ? `timeout_${attemptTimeoutMs}ms` : String(err?.message || 'network_error').slice(0, 100);
+    return { text: null, status: 0, elapsedMs, errorHint };
   } finally {
     clearTimeout(timer);
   }
@@ -106,15 +146,25 @@ async function callGeminiChain(params: LlmGenerateParams, totalBudgetMs: number)
       const pairKey = `${keyIdx}:${model}`;
       if (isPairCoolingDown(pairKey)) continue;
 
-      const attemptMs = Math.min(8_000, remainingMs);
+      const attemptMs = Math.min(7_500, remainingMs);
       const result = await callGeminiWithModelAndKey(model, apiKeys[keyIdx], params, attemptMs);
       if (result.text) {
         return result.text;
       }
 
-      // Cool down rate-limited (429), unauthorized/quota-blocked (401/403), location-blocked (400), or unavailable (404) pairs
-      if (result.status === 429 || result.status === 403 || result.status === 401) {
-        markPairCooldown(pairKey, 60_000);
+      console.warn('[LLM] Gemini attempt failed:', {
+        model,
+        keyIdx,
+        status: result.status,
+        elapsedMs: result.elapsedMs,
+        hint: result.errorHint || 'unknown',
+      });
+
+      // Short cooldown on transient rate-limit (429) or high-demand spike (503) so fast rotation recovers quickly
+      if (result.status === 429 || result.status === 503) {
+        markPairCooldown(pairKey, 20_000);
+      } else if (result.status === 401 || result.status === 403) {
+        markPairCooldown(pairKey, 300_000);
       } else if (result.status === 400 || result.status === 404) {
         markPairCooldown(pairKey, 3_600_000);
       }
@@ -144,6 +194,7 @@ async function callNvidiaNim(params: LlmGenerateParams, attemptTimeoutMs: number
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), attemptTimeoutMs);
+  const startedAt = Date.now();
 
   try {
     const response = await fetch(NVIDIA_ENDPOINT, {
@@ -155,20 +206,26 @@ async function callNvidiaNim(params: LlmGenerateParams, attemptTimeoutMs: number
       body: JSON.stringify({
         model,
         messages,
-        temperature: 0.4,
-        max_tokens: Math.max(params.maxOutputTokens ?? 900, 1024),
+        temperature: 0.45,
+        max_tokens: Math.max(params.maxOutputTokens ?? 1024, 1024),
       }),
       signal: controller.signal,
     });
 
     if (!response.ok) {
+      console.warn('[LLM] NVIDIA NIM failed:', { model, status: response.status, elapsedMs: Date.now() - startedAt });
       return null;
     }
 
     const data: any = await response.json();
     const replyText: string | null = data?.choices?.[0]?.message?.content ?? null;
     return replyText ? replyText.trim() : null;
-  } catch {
+  } catch (err: any) {
+    console.warn('[LLM] NVIDIA NIM error:', {
+      model,
+      elapsedMs: Date.now() - startedAt,
+      hint: err?.name || 'network_error',
+    });
     return null;
   } finally {
     clearTimeout(timer);
@@ -178,7 +235,7 @@ async function callNvidiaNim(params: LlmGenerateParams, attemptTimeoutMs: number
 /**
  * Provider-isolated LLM client with automatic multi-model & multi-key Gemini failover + optional NVIDIA NIM fallback.
  * - Passes GEMINI_API_KEY via `x-goog-api-key` header (never in URL query string).
- * - Rotates seamlessly across GEMINI_MODEL -> GEMINI_FALLBACK_MODELS and GEMINI_API_KEY -> GEMINI_FALLBACK_API_KEYS.
+ * - Rotates seamlessly across fast verified Gemini models and skips internal thinking parts.
  * - Returns `null` on missing key / timeout / upstream error so caller can invoke deterministic fallback.
  */
 export async function generateLlmReply(params: LlmGenerateParams): Promise<string | null> {
@@ -186,13 +243,13 @@ export async function generateLlmReply(params: LlmGenerateParams): Promise<strin
     return null;
   }
 
-  const totalBudgetMs = params.timeoutMs ?? 22_000;
+  const totalBudgetMs = params.timeoutMs ?? 24_000;
 
   try {
-    const geminiReply = await callGeminiChain(params, Math.min(12_000, totalBudgetMs));
+    const geminiReply = await callGeminiChain(params, Math.min(16_000, totalBudgetMs));
     if (geminiReply) return geminiReply;
 
-    const nvidiaReply = await callNvidiaNim(params, Math.min(18_000, totalBudgetMs));
+    const nvidiaReply = await callNvidiaNim(params, Math.min(12_000, totalBudgetMs));
     if (nvidiaReply) return nvidiaReply;
 
     return null;
