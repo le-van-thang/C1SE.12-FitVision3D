@@ -187,7 +187,7 @@ async function callNvidiaSingleModel(
     max_tokens: maxTokens,
   };
   if (disableThinking) {
-    bodyPayload.chat_template_kwargs = { enable_thinking: false, thinking: false };
+    bodyPayload.chat_template_kwargs = { enable_thinking: false };
   }
 
   try {
@@ -245,36 +245,39 @@ async function callNvidiaNimChain(params: LlmGenerateParams, totalBudgetMs: numb
   }
   messages.push({ role: 'user', content: params.userQuery.trim() });
 
-  // Prefer fast non-thinking chat models first (Llama 3.3 70B / Qwen 2.5 72B reply in ~2–4s),
-  // with thinking disabled on GLM/Qwen3 reasoning models so they never burn 12s+ thinking.
+  // Use configured NVIDIA_MODEL first (proven working on Azure VM1), with fast multi-model fallbacks.
   const models = Array.from(
     new Set(
       [
-        'meta/llama-3.3-70b-instruct',
-        'qwen/qwen2.5-72b-instruct',
         env.NVIDIA_MODEL,
         ...env.NVIDIA_FALLBACK_MODELS,
+        'meta/llama-3.3-70b-instruct',
+        'qwen/qwen2.5-72b-instruct',
       ].filter(Boolean)
     )
   );
 
   const deadline = Date.now() + totalBudgetMs;
-  const maxTokens = Math.max(params.maxOutputTokens ?? 1024, 1024);
 
   for (const model of models) {
     const remainingMs = deadline - Date.now();
-    if (remainingMs < 2_000) return null;
+    if (remainingMs < 2_500) return null;
 
     const pairKey = `nvidia:${model}`;
     if (isPairCoolingDown(pairKey)) continue;
 
     const isThinkingModel = /(glm-5|glm-4\.5|qwen3|deepseek-r1)/i.test(model);
-    const attemptMs = Math.min(isThinkingModel ? 11_000 : 9_500, remainingMs);
+    // Give thinking models (e.g. z-ai/glm-5.3-flash) 24s & 1536 max_tokens so longer Customer/Shop prompts never abort at 11s
+    const attemptMs = Math.min(isThinkingModel ? 24_000 : 12_000, remainingMs);
+    const maxTokens = isThinkingModel
+      ? Math.max(params.maxOutputTokens ?? 1536, 1536)
+      : Math.max(params.maxOutputTokens ?? 1024, 1024);
+
     let result = await callNvidiaSingleModel(model, messages, maxTokens, attemptMs, isThinkingModel);
 
     // If a thinking model rejected chat_template_kwargs with 400, retry once without extra kwargs
-    if (!result.text && result.status === 400 && isThinkingModel && deadline - Date.now() >= 4_000) {
-      result = await callNvidiaSingleModel(model, messages, maxTokens, Math.min(11_000, deadline - Date.now()), false);
+    if (!result.text && result.status === 400 && isThinkingModel && deadline - Date.now() >= 6_000) {
+      result = await callNvidiaSingleModel(model, messages, maxTokens, Math.min(24_000, deadline - Date.now()), false);
     }
 
     if (result.text) {
@@ -311,13 +314,13 @@ export async function generateLlmReply(params: LlmGenerateParams): Promise<strin
     return null;
   }
 
-  const totalBudgetMs = params.timeoutMs ?? 26_000;
+  const totalBudgetMs = params.timeoutMs ?? 28_000;
 
   try {
-    const geminiReply = await callGeminiChain(params, Math.min(12_000, totalBudgetMs));
+    const geminiReply = await callGeminiChain(params, Math.min(10_000, totalBudgetMs));
     if (geminiReply) return geminiReply;
 
-    const nvidiaReply = await callNvidiaNimChain(params, Math.min(22_000, totalBudgetMs));
+    const nvidiaReply = await callNvidiaNimChain(params, Math.min(26_000, totalBudgetMs));
     if (nvidiaReply) return nvidiaReply;
 
     return null;
