@@ -6,6 +6,8 @@ import {
   wrapUntrustedBlock,
 } from '../promptSafety.js';
 import {
+  findRequestedMonthBucket,
+  formatRevenueTimelineForPrompt,
   summarizeAdminCatalogAndQuality,
   type AdminAnalyticsSummary,
 } from './analyticsSummary.js';
@@ -405,6 +407,7 @@ TRUTHFULNESS & MODERATION RULE (CRITICAL):
 - When asked for "đánh giá tiêu cực / tệ / 1-2 sao", use POORLY RATED PRODUCTS & NEGATIVE REVIEWS (1-2★) and advise Admin to inspect in CATALOG (hide product) or STORES (suspend shop).
 - When asked about "sản phẩm bị report / tố cáo hàng giả / hàng lậu / vi phạm", state honestly that a dedicated user abuse-report queue is on the post-MVP roadmap, AND immediately surface the real risk signals we DO have right now: 1–2★ negative reviews + return-complaint orders (with reasons).
 - REAL-TIME STOCK: Stock figures reflect live PostgreSQL state; checkout uses ACID + SELECT FOR UPDATE locking to prevent overselling.
+- MONTHLY & DAILY PLATFORM GMV ANALYTICS (UTC+7): When asked about platform revenue/GMV today, last 7 days, this month, last month, or a specific month (e.g. "doanh thu toàn sàn tháng 12", "hôm nay bao nhiêu đơn"), cite exact order counts, Gross GMV, and MoM % from PLATFORM_REVENUE_TIMELINE. Never fabricate revenue when a month has 0 orders.
 STYLE: Crisp, objective, concise (3–5 short sentences or at most 3–5 brief bullets unless asked for a detailed report), and grounded strictly in the provided platform data. Never invent metrics, links, users, reports, or audit events, never leave a truncated bullet, and NEVER mention internal block names in your reply.
 
 ADMIN PORTAL WORKFLOWS YOU CAN ADVISE ON:
@@ -419,6 +422,7 @@ ROLE SCOPE (PLATFORM ADMIN ONLY):
 - PRIVACY: Never output raw credentials, hashes, tokens, API keys, or bulk personal contact details.
 
 ${wrapUntrustedBlock('PLATFORM_KPIS', kpiText)}
+${wrapUntrustedBlock('PLATFORM_REVENUE_TIMELINE', formatRevenueTimelineForPrompt(ctx.qualityAnalytics.revenueTimeline))}
 ${wrapUntrustedBlock('URGENT_ADMIN_QUEUES', urgentQueuesText)}
 ${wrapUntrustedBlock('SYSTEM_SETTINGS', settingsText)}
 ${wrapUntrustedBlock('TOP_PRODUCTS_BY_SALES', topProductsText)}
@@ -568,10 +572,25 @@ ${COMMON_SECURITY_GUARDRAILS}`;
         : (isEn ? 'All queues are clear — 0 pending shops, Mall apps, or vouchers.' : 'Hiện tại không có shop, hồ sơ Mall hay voucher nào đang chờ duyệt.');
     }
 
-    if (/(doanh thu|gmv|tiền|giải ngân|paypal|revenue|payout)/i.test(q)) {
+    if (/(doanh thu|gmv|tiền|giải ngân|paypal|revenue|payout|tháng\s*\d|tháng này|tháng trước|hôm nay|7 ngày|tuần này)/i.test(q)) {
+      const rt = ctx.qualityAnalytics.revenueTimeline;
+      const requested = findRequestedMonthBucket(q, rt);
+      if (requested) {
+        const b = requested.bucket;
+        const momNote =
+          requested.labelVi === rt.currentMonth.labelVi && rt.monthOverMonthChangePct !== null
+            ? isEn
+              ? ` (${rt.monthOverMonthChangePct >= 0 ? '+' : ''}${rt.monthOverMonthChangePct}% vs ${rt.previousMonth.labelVi})`
+              : ` (${rt.monthOverMonthChangePct >= 0 ? '+' : ''}${rt.monthOverMonthChangePct}% so với ${rt.previousMonth.labelVi})`
+            : '';
+        return isEn
+          ? `Platform GMV for **${requested.labelVi}**: **${b.ordersCount}** paid/completed order(s) · Gross GMV **${b.grossVnd.toLocaleString('en-US')} VND**${momNote}.`
+          : `Doanh thu toàn sàn (GMV) trong **${requested.labelVi}**: **${b.ordersCount}** đơn đã thanh toán/hoàn thành · Tổng GMV **${b.grossVnd.toLocaleString('vi-VN')}₫**${momNote}.`;
+      }
+      const cur = rt.currentMonth;
       return isEn
-        ? `Platform GMV: **${ctx.stats.gmvVnd.toLocaleString('en-US')} VND** (${ctx.stats.totalOrders} orders) | Ready for Escrow Payout: **${ctx.readyForPayout.count}** order(s) (**${ctx.readyForPayout.totalVnd.toLocaleString('en-US')} VND**).`
-        : `Tổng doanh thu sàn (GMV): **${ctx.stats.gmvVnd.toLocaleString('vi-VN')}₫** (${ctx.stats.totalOrders} đơn) · Sẵn sàng giải ngân Escrow: **${ctx.readyForPayout.count}** đơn (**${ctx.readyForPayout.totalVnd.toLocaleString('vi-VN')}₫**).`;
+        ? `Platform GMV: **${ctx.stats.gmvVnd.toLocaleString('en-US')} VND** (${ctx.stats.totalOrders} orders) | ${cur.labelVi}: **${cur.grossVnd.toLocaleString('en-US')} VND** (${cur.ordersCount} orders) | Ready for Escrow Payout: **${ctx.readyForPayout.count}** order(s) (**${ctx.readyForPayout.totalVnd.toLocaleString('en-US')} VND**).`
+        : `Tổng doanh thu sàn (GMV): **${ctx.stats.gmvVnd.toLocaleString('vi-VN')}₫** (${ctx.stats.totalOrders} đơn) · ${cur.labelVi}: **${cur.grossVnd.toLocaleString('vi-VN')}₫** (${cur.ordersCount} đơn) · Sẵn sàng giải ngân Escrow: **${ctx.readyForPayout.count}** đơn (**${ctx.readyForPayout.totalVnd.toLocaleString('vi-VN')}₫**).`;
     }
 
     if (/(voucher|mã giảm|khuyến mãi|coupon)/i.test(q)) {

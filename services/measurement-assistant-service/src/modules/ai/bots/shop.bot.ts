@@ -6,6 +6,9 @@ import {
   wrapUntrustedBlock,
 } from '../promptSafety.js';
 import {
+  findRequestedMonthBucket,
+  formatRevenueTimelineForPrompt,
+  summarizeRevenueTimeline,
   summarizeShopCatalogAndReviews,
   type ShopAnalyticsSummary,
 } from './analyticsSummary.js';
@@ -101,6 +104,7 @@ const EMPTY_SHOP_ANALYTICS: ShopAnalyticsSummary = {
   outOfStockItems: [],
   lowStockItems: [],
   stockByProduct: [],
+  revenueTimeline: summarizeRevenueTimeline([]),
   hasAnySales: false,
   hasAnyReviews: false,
   hasNegativeReviews: false,
@@ -420,6 +424,7 @@ TRUTHFULNESS & REAL-TIME STOCK RULE (CRITICAL):
 - When asked about best-selling products or categories, use exact counts from SHOP_SALES_ANALYTICS (present Top 3 concisely).
 - When asked about praised vs poorly-rated products, distinguish clearly between POSITIVE REVIEWS (4-5★) and NEGATIVE REVIEWS (1-2★) / LOW RATED PRODUCTS.
 - LIVE INVENTORY CONCURRENCY: Stock figures are queried live from PostgreSQL at the exact moment of this message. Explain if asked that checkout uses PostgreSQL ACID transaction + row-level lock (SELECT ... FOR UPDATE) so concurrent buyers can never oversell stock even if inventory drops 5 -> 4 mid-chat.
+- MONTHLY & DAILY REVENUE ANALYTICS (UTC+7): When asked about revenue today, last 7 days, this month, last month, or a specific month (e.g. "doanh thu tháng 12", "tháng này so với tháng trước"), cite the exact order count, Gross VND, and estimated Net VND from SHOP_REVENUE_TIMELINE. If a month has 0 orders, state clearly 0₫ (never invent revenue).
 STYLE: Actionable, concise (3–5 short sentences or at most 3–5 brief bullets unless drafting a full description/reply), and grounded strictly in the shop data below. Never fabricate numbers, links, or orders, never leave a truncated bullet, and NEVER mention internal block names in your reply.
 
 SHOP PORTAL CAPABILITIES YOU CAN ADVISE ON:
@@ -433,6 +438,7 @@ ROLE SCOPE (THIS SHOP OWNER ONLY):
 - READ-ONLY: Draft suggestions only; remind the seller to click the corresponding Save/Reply/Update button in Shop Portal.
 
 ${wrapUntrustedBlock('SHOP_KPI_SUMMARY', kpiSummary)}
+${wrapUntrustedBlock('SHOP_REVENUE_TIMELINE', formatRevenueTimelineForPrompt(ctx.analytics.revenueTimeline))}
 ${wrapUntrustedBlock('SHOP_SALES_ANALYTICS', salesAnalyticsText)}
 ${wrapUntrustedBlock('SHOP_REVIEW_ANALYTICS', reviewAnalyticsText)}
 ${wrapUntrustedBlock('SHOP_ACTION_QUEUE', actionQueueText)}
@@ -552,10 +558,26 @@ ${COMMON_SECURITY_GUARDRAILS}`;
         : `**${ctx.shopName}** (Hạng **${ctx.shopProfile.tier}**, hồ sơ Mall: ${ctx.shopProfile.mallAppStatus}) — Địa chỉ: ${ctx.shopProfile.address || ctx.shopProfile.city || 'N/A'}, SĐT: ${ctx.shopProfile.phone || 'N/A'}.`;
     }
 
-    if (/(doanh thu|tiền|ví|paypal|giải ngân|revenue|payout|earning)/i.test(q)) {
+    if (/(doanh thu|tiền|ví|paypal|giải ngân|revenue|payout|earning|tháng\s*\d|tháng này|tháng trước|hôm nay|7 ngày|tuần này)/i.test(q)) {
+      const rt = ctx.analytics.revenueTimeline;
+      const requested = findRequestedMonthBucket(q, rt);
+      if (requested) {
+        const b = requested.bucket;
+        const momNote =
+          requested.labelVi === rt.currentMonth.labelVi && rt.monthOverMonthChangePct !== null
+            ? isEn
+              ? ` (${rt.monthOverMonthChangePct >= 0 ? '+' : ''}${rt.monthOverMonthChangePct}% vs ${rt.previousMonth.labelVi})`
+              : ` (${rt.monthOverMonthChangePct >= 0 ? '+' : ''}${rt.monthOverMonthChangePct}% so với ${rt.previousMonth.labelVi})`
+            : '';
+        return isEn
+          ? `**${ctx.shopName}** revenue for **${requested.labelVi}**: **${b.ordersCount}** paid/completed order(s) · Gross **${b.grossVnd.toLocaleString('en-US')} VND** · Est. Net **${b.netVnd.toLocaleString('en-US')} VND**${momNote}.`
+          : `Doanh thu **${ctx.shopName}** trong **${requested.labelVi}**: **${b.ordersCount}** đơn đã thanh toán/hoàn thành · Doanh thu gộp (Gross) **${b.grossVnd.toLocaleString('vi-VN')}₫** · Thực nhận ước tính (Net) **${b.netVnd.toLocaleString('vi-VN')}₫**${momNote}.`;
+      }
+      const cur = rt.currentMonth;
+      const prev = rt.previousMonth;
       return isEn
-        ? `**${ctx.shopName}** completed revenue: **${ctx.orders.completedRevenueVnd.toLocaleString('en-US')} VND** | Ready for payout: **${ctx.payoutBalance.readyVnd.toLocaleString('en-US')} VND** (${ctx.payoutBalance.readyCount} orders) | Paid out: **${ctx.payoutBalance.paidVnd.toLocaleString('en-US')} VND**.`
-        : `**${ctx.shopName}** — Doanh thu hoàn thành: **${ctx.orders.completedRevenueVnd.toLocaleString('vi-VN')}₫** · Chờ giải ngân (\`READY_FOR_PAYOUT\`): **${ctx.payoutBalance.readyVnd.toLocaleString('vi-VN')}₫** (${ctx.payoutBalance.readyCount} đơn) · Đã giải ngân: **${ctx.payoutBalance.paidVnd.toLocaleString('vi-VN')}₫**.`;
+        ? `**${ctx.shopName}** — ${cur.labelVi}: **${cur.grossVnd.toLocaleString('en-US')} VND** (${cur.ordersCount} orders) | ${prev.labelVi}: **${prev.grossVnd.toLocaleString('en-US')} VND** | Ready for payout: **${ctx.payoutBalance.readyVnd.toLocaleString('en-US')} VND** (${ctx.payoutBalance.readyCount} orders) | Paid out: **${ctx.payoutBalance.paidVnd.toLocaleString('en-US')} VND**.`
+        : `**${ctx.shopName}** — ${cur.labelVi}: **${cur.grossVnd.toLocaleString('vi-VN')}₫** (${cur.ordersCount} đơn, Net ~${cur.netVnd.toLocaleString('vi-VN')}₫) · ${prev.labelVi}: **${prev.grossVnd.toLocaleString('vi-VN')}₫** · Chờ giải ngân: **${ctx.payoutBalance.readyVnd.toLocaleString('vi-VN')}₫** (${ctx.payoutBalance.readyCount} đơn) · Đã giải ngân: **${ctx.payoutBalance.paidVnd.toLocaleString('vi-VN')}₫**.`;
     }
 
     if (/(đơn|order|chờ|giao|hủy|shipping|pending|cancel)/i.test(q)) {

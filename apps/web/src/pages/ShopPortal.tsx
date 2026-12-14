@@ -417,10 +417,144 @@ export const ShopPortal: React.FC = () => {
   const totalRevenue = useMemo(
     () =>
       orders
-        .filter((o) => o.status !== 'cancelled' && o.payment_status === 'paid')
+        .filter((o) => o.status !== 'cancelled' && (o.payment_status === 'paid' || o.status === 'completed'))
         .reduce((s, o) => s + Number(o.total_amount || 0), 0),
     [orders]
   );
+
+  const monthlyRevenueStats = useMemo(() => {
+    const toVn = (input: Date | string) => {
+      const d = input instanceof Date ? input : new Date(input);
+      if (Number.isNaN(d.getTime())) return null;
+      const vn = new Date(d.getTime() + 7 * 3_600_000);
+      const year = vn.getUTCFullYear();
+      const month = vn.getUTCMonth() + 1;
+      const day = vn.getUTCDate();
+      return {
+        year,
+        month,
+        dateKey: `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
+        monthKey: `${year}-${String(month).padStart(2, '0')}`,
+      };
+    };
+
+    const nowVn = toVn(new Date()) ?? { year: 2026, month: 12, dateKey: '2026-12-01', monthKey: '2026-12' };
+    const buckets: Array<{
+      monthKey: string;
+      shortLabel: string;
+      fullLabelVi: string;
+      fullLabelEn: string;
+      grossVnd: number;
+      ordersCount: number;
+      isCurrent: boolean;
+    }> = [];
+    const bucketByKey = new Map<string, (typeof buckets)[number]>();
+
+    for (let offset = 5; offset >= 0; offset -= 1) {
+      const ref = new Date(Date.UTC(nowVn.year, nowVn.month - 1 - offset, 1));
+      const y = ref.getUTCFullYear();
+      const m = ref.getUTCMonth() + 1;
+      const key = `${y}-${String(m).padStart(2, '0')}`;
+      const item = {
+        monthKey: key,
+        shortLabel: `T${m}`,
+        fullLabelVi: `Tháng ${m}/${y}`,
+        fullLabelEn: `${String(m).padStart(2, '0')}/${y}`,
+        grossVnd: 0,
+        ordersCount: 0,
+        isCurrent: offset === 0,
+      };
+      buckets.push(item);
+      bucketByKey.set(key, item);
+    }
+
+    let todayGrossVnd = 0;
+    let todayOrders = 0;
+
+    for (const o of orders) {
+      if (o.status === 'cancelled') continue;
+      if (o.payment_status !== 'paid' && o.status !== 'completed') continue;
+      const amt = Math.max(0, Number(o.total_amount || 0));
+      const parts = o.created_at ? toVn(o.created_at) : null;
+      if (!parts) continue;
+
+      if (parts.dateKey === nowVn.dateKey) {
+        todayGrossVnd += amt;
+        todayOrders += 1;
+      }
+      const target = bucketByKey.get(parts.monthKey);
+      if (target) {
+        target.grossVnd += amt;
+        target.ordersCount += 1;
+      }
+    }
+
+    const currentMonth = buckets[buckets.length - 1];
+    const previousMonth = buckets[buckets.length - 2];
+    const momChangePct =
+      previousMonth && previousMonth.grossVnd > 0
+        ? Number((((currentMonth.grossVnd - previousMonth.grossVnd) / previousMonth.grossVnd) * 100).toFixed(1))
+        : null;
+    const maxGrossVnd = Math.max(...buckets.map((b) => b.grossVnd), 1);
+
+    return {
+      buckets,
+      currentMonth,
+      previousMonth,
+      momChangePct,
+      todayGrossVnd,
+      todayOrders,
+      maxGrossVnd,
+    };
+  }, [orders]);
+
+  const inventoryHealth = useMemo(() => {
+    let totalUnits = 0;
+    let outOfStockCount = 0;
+    let lowStockCount = 0;
+    const alertItems: Array<{
+      key: string;
+      productName: string;
+      size: string;
+      color: string;
+      stock: number;
+    }> = [];
+
+    for (const p of products) {
+      const variants = Array.isArray(p.variants) ? p.variants : [];
+      for (const v of variants) {
+        const stock = Math.max(0, Number(v.stock ?? 0));
+        totalUnits += stock;
+        if (stock === 0) {
+          outOfStockCount += 1;
+          alertItems.push({
+            key: `${p.id}-${v.id || v.sku || v.size_label}-${v.color_name || ''}`,
+            productName: p.name,
+            size: v.size_label || 'STD',
+            color: v.color_name || '',
+            stock: 0,
+          });
+        } else if (stock <= 3) {
+          lowStockCount += 1;
+          alertItems.push({
+            key: `${p.id}-${v.id || v.sku || v.size_label}-${v.color_name || ''}`,
+            productName: p.name,
+            size: v.size_label || 'STD',
+            color: v.color_name || '',
+            stock,
+          });
+        }
+      }
+    }
+
+    alertItems.sort((a, b) => a.stock - b.stock);
+    return {
+      totalUnits,
+      outOfStockCount,
+      lowStockCount,
+      topAlerts: alertItems.slice(0, 5),
+    };
+  }, [products]);
 
   const pendingReviewsCount = useMemo(
     () => reviews.filter((r) => !r.shop_reply).length,
@@ -1560,6 +1694,188 @@ export const ShopPortal: React.FC = () => {
                       <p className="text-[11px] text-slate-500 mt-1">
                         {t('shopPortal.kpiReviewsTotal').replace('{count}', String(reviews.length))}
                       </p>
+                    </div>
+                  </div>
+
+                  {/* Monthly Revenue Breakdown (6 months, UTC+7) + Live Inventory Health */}
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                    <div className="lg:col-span-7 bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 shadow-2xs flex flex-col justify-between gap-4">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <TrendingUp size={16} className="text-emerald-600" />
+                            <h3 className="text-sm font-black text-slate-950">
+                              {locale === 'en'
+                                ? 'Monthly Revenue (Last 6 Months)'
+                                : 'Doanh Thu Theo Tháng (6 Tháng Gần Nhất)'}
+                            </h3>
+                          </div>
+                          <p className="text-[11px] text-slate-500 mt-0.5">
+                            {locale === 'en'
+                              ? `Current (${monthlyRevenueStats.currentMonth.fullLabelEn}): ${formatCurrency(monthlyRevenueStats.currentMonth.grossVnd)} (${monthlyRevenueStats.currentMonth.ordersCount} paid orders)`
+                              : `${monthlyRevenueStats.currentMonth.fullLabelVi}: ${formatCurrency(monthlyRevenueStats.currentMonth.grossVnd)} (${monthlyRevenueStats.currentMonth.ordersCount} đơn đã thanh toán)`}
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {monthlyRevenueStats.momChangePct !== null && (
+                            <span
+                              className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold font-mono tabular-nums ${
+                                monthlyRevenueStats.momChangePct >= 0
+                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                  : 'bg-rose-50 text-rose-700 border border-rose-200'
+                              }`}
+                            >
+                              {monthlyRevenueStats.momChangePct >= 0 ? '+' : ''}
+                              {monthlyRevenueStats.momChangePct}% {locale === 'en' ? 'MoM' : 'so với tháng trước'}
+                            </span>
+                          )}
+                          <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-[11px] font-semibold font-mono tabular-nums">
+                            {locale === 'en' ? 'Today:' : 'Hôm nay:'} {formatCurrency(monthlyRevenueStats.todayGrossVnd)}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-6 gap-2 sm:gap-3 items-end h-40 pt-4 border-t border-slate-100">
+                        {monthlyRevenueStats.buckets.map((bucket) => {
+                          const heightPct =
+                            bucket.grossVnd > 0
+                              ? Math.max(12, Math.round((bucket.grossVnd / monthlyRevenueStats.maxGrossVnd) * 100))
+                              : 4;
+                          const compactAmt =
+                            bucket.grossVnd >= 1_000_000
+                              ? `${(bucket.grossVnd / 1_000_000).toFixed(1).replace(/\.0$/, '')}tr`
+                              : bucket.grossVnd >= 1_000
+                                ? `${Math.round(bucket.grossVnd / 1_000)}k`
+                                : '0₫';
+                          return (
+                            <div
+                              key={bucket.monthKey}
+                              title={`${locale === 'en' ? bucket.fullLabelEn : bucket.fullLabelVi}: ${formatCurrency(bucket.grossVnd)} (${bucket.ordersCount} ${locale === 'en' ? 'orders' : 'đơn'})`}
+                              className="flex flex-col items-center justify-end h-full gap-1.5 group"
+                            >
+                              <span className="text-[10px] font-mono tabular-nums font-bold text-slate-600 group-hover:text-slate-950 truncate max-w-full">
+                                {compactAmt}
+                              </span>
+                              <div className="w-full max-w-[44px] flex-1 flex items-end">
+                                <div
+                                  style={{ height: `${heightPct}%` }}
+                                  className={`w-full rounded-t-xl transition-all duration-300 ${
+                                    bucket.isCurrent
+                                      ? 'bg-emerald-600 group-hover:bg-emerald-700 shadow-xs'
+                                      : bucket.grossVnd > 0
+                                        ? 'bg-slate-800 group-hover:bg-slate-950'
+                                        : 'bg-slate-200'
+                                  }`}
+                                />
+                              </div>
+                              <div className="text-center leading-tight">
+                                <p
+                                  className={`text-[11px] font-bold ${
+                                    bucket.isCurrent ? 'text-emerald-700' : 'text-slate-600'
+                                  }`}
+                                >
+                                  {bucket.shortLabel}
+                                </p>
+                                <p className="text-[9px] text-slate-400 font-mono tabular-nums">
+                                  {bucket.ordersCount} {locale === 'en' ? 'ord' : 'đơn'}
+                                </p>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      <p className="text-[10px] text-slate-400">
+                        {locale === 'en'
+                          ? 'Real-time UTC+7 aggregation · Synced with FitVision Seller Copilot (ask "doanh thu tháng 12").'
+                          : 'Tổng hợp trực tiếp theo múi giờ VN (UTC+7) · Đồng bộ cùng trợ lý AI (thử hỏi "doanh thu tháng này").'}
+                      </p>
+                    </div>
+
+                    <div className="lg:col-span-5 bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 shadow-2xs flex flex-col justify-between gap-4">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <Package size={16} className="text-slate-900" />
+                          <h3 className="text-sm font-black text-slate-950">
+                            {locale === 'en' ? 'Live Inventory Health' : 'Tình Trạng Tồn Kho Trực Tiếp'}
+                          </h3>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('PRODUCTS')}
+                          className="text-[11px] font-bold text-blue-700 hover:text-blue-900 cursor-pointer bg-transparent"
+                        >
+                          {locale === 'en' ? 'Manage →' : 'Quản lý kho →'}
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-2">
+                        <div className="rounded-2xl bg-slate-50 border border-slate-100 p-3">
+                          <p className="text-[10px] font-bold uppercase text-slate-400">
+                            {locale === 'en' ? 'Total Stock' : 'Tổng tồn'}
+                          </p>
+                          <p className="text-lg font-black text-slate-950 font-mono tabular-nums mt-0.5">
+                            {inventoryHealth.totalUnits}
+                          </p>
+                        </div>
+                        <div className="rounded-2xl bg-amber-50/70 border border-amber-200/70 p-3">
+                          <p className="text-[10px] font-bold uppercase text-amber-700">
+                            {locale === 'en' ? 'Low (1–3)' : 'Sắp hết'}
+                          </p>
+                          <p className="text-lg font-black text-amber-700 font-mono tabular-nums mt-0.5">
+                            {inventoryHealth.lowStockCount}
+                          </p>
+                        </div>
+                        <div className="rounded-2xl bg-rose-50/70 border border-rose-200/70 p-3">
+                          <p className="text-[10px] font-bold uppercase text-rose-700">
+                            {locale === 'en' ? 'Out (= 0)' : 'Hết hàng'}
+                          </p>
+                          <p className="text-lg font-black text-rose-700 font-mono tabular-nums mt-0.5">
+                            {inventoryHealth.outOfStockCount}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="space-y-2 flex-1">
+                        {inventoryHealth.topAlerts.length === 0 ? (
+                          <div className="h-full min-h-[84px] rounded-2xl bg-emerald-50/60 border border-emerald-200/70 p-3.5 flex items-center gap-2.5 text-emerald-800">
+                            <CheckCircle2 size={16} className="shrink-0 text-emerald-600" />
+                            <p className="text-xs font-medium">
+                              {locale === 'en'
+                                ? 'All product size variants currently have healthy stock (> 3 units).'
+                                : 'Tất cả biến thể size/màu hiện đều còn tồn kho an toàn (> 3 sản phẩm).'}
+                            </p>
+                          </div>
+                        ) : (
+                          inventoryHealth.topAlerts.map((item) => (
+                            <div
+                              key={item.key}
+                              className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2 text-xs"
+                            >
+                              <div className="min-w-0">
+                                <p className="font-semibold text-slate-900 truncate">{item.productName}</p>
+                                <p className="text-[10px] text-slate-500">
+                                  Size {item.size}
+                                  {item.color ? ` · ${item.color}` : ''}
+                                </p>
+                              </div>
+                              <span
+                                className={`shrink-0 px-2 py-0.5 rounded-full text-[10px] font-black font-mono tabular-nums ${
+                                  item.stock === 0
+                                    ? 'bg-rose-100 text-rose-700'
+                                    : 'bg-amber-100 text-amber-800'
+                                }`}
+                              >
+                                {item.stock === 0
+                                  ? locale === 'en'
+                                    ? 'OUT'
+                                    : 'HẾT (0)'
+                                  : `${locale === 'en' ? 'Left' : 'Còn'} ${item.stock}`}
+                              </span>
+                            </div>
+                          ))
+                        )}
+                      </div>
                     </div>
                   </div>
 

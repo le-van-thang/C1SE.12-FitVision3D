@@ -61,6 +61,27 @@ export interface StockAlertItem {
   stock: number;
 }
 
+export interface RevenueBucket {
+  ordersCount: number;
+  grossVnd: number;
+  netVnd: number;
+}
+
+export interface MonthlyRevenueBucket extends RevenueBucket {
+  monthKey: string; // YYYY-MM
+  labelVi: string;  // Tháng 12/2026
+}
+
+export interface RevenueTimelineSummary {
+  todayDateKey: string;
+  today: RevenueBucket;
+  last7Days: RevenueBucket;
+  currentMonth: MonthlyRevenueBucket;
+  previousMonth: MonthlyRevenueBucket;
+  monthOverMonthChangePct: number | null;
+  monthlyBreakdown: MonthlyRevenueBucket[];
+}
+
 export interface ShopAnalyticsSummary {
   bestSellingProducts: ProductAnalyticsItem[];
   bestSellingCategories: CategorySalesItem[];
@@ -71,6 +92,7 @@ export interface ShopAnalyticsSummary {
   outOfStockItems: StockAlertItem[];
   lowStockItems: StockAlertItem[];
   stockByProduct: Array<{ name: string; totalStock: number; sizeStockSummary: string; productUrl: string }>;
+  revenueTimeline: RevenueTimelineSummary;
   hasAnySales: boolean;
   hasAnyReviews: boolean;
   hasNegativeReviews: boolean;
@@ -93,6 +115,7 @@ export interface AdminAnalyticsSummary {
   returnComplaints: AdminReturnComplaintItem[];
   outOfStockProducts: Array<{ name: string; brandName: string; productUrl: string }>;
   lowStockProducts: Array<{ name: string; brandName: string; totalStock: number; sizeStockSummary: string; productUrl: string }>;
+  revenueTimeline: RevenueTimelineSummary;
   hasAnySales: boolean;
   hasAnyReviews: boolean;
   hasNegativeReviews: boolean;
@@ -127,6 +150,169 @@ function buildSizeStockInfo(variants: any[]): { totalStock: number; sizeStockSum
     .map(([sz, cnt]) => `${sz}:${cnt}`)
     .join(', ');
   return { totalStock, sizeStockSummary, hasLowStock };
+}
+
+function toVnParts(dateInput: Date | string | number): { year: number; month: number; day: number; dateKey: string; monthKey: string } | null {
+  const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+  if (Number.isNaN(d.getTime())) return null;
+  // Shift to Vietnam timezone UTC+7
+  const vn = new Date(d.getTime() + 7 * 3_600_000);
+  const year = vn.getUTCFullYear();
+  const month = vn.getUTCMonth() + 1;
+  const day = vn.getUTCDate();
+  const mm = String(month).padStart(2, '0');
+  const dd = String(day).padStart(2, '0');
+  return { year, month, day, dateKey: `${year}-${mm}-${dd}`, monthKey: `${year}-${mm}` };
+}
+
+function makeMonthKey(year: number, month: number): { monthKey: string; labelVi: string } {
+  const d = new Date(Date.UTC(year, month - 1, 1));
+  const y = d.getUTCFullYear();
+  const m = d.getUTCMonth() + 1;
+  return {
+    monthKey: `${y}-${String(m).padStart(2, '0')}`,
+    labelVi: `Tháng ${m}/${y}`,
+  };
+}
+
+/**
+ * Aggregates paid/completed order revenue by Vietnam timezone (UTC+7):
+ * today, last 7 days, current month, previous month, MoM % change, and 6-month breakdown.
+ */
+export function summarizeRevenueTimeline(orders: any[], nowInput?: Date): RevenueTimelineSummary {
+  const now = nowInput ?? new Date();
+  const nowVn = toVnParts(now) ?? { year: 2026, month: 12, day: 1, dateKey: '2026-12-01', monthKey: '2026-12' };
+  const sevenDaysAgoMs = now.getTime() - 7 * 86_400_000;
+
+  const curMeta = makeMonthKey(nowVn.year, nowVn.month);
+  const prevMeta = makeMonthKey(nowVn.year, nowVn.month - 1);
+
+  const monthMap = new Map<string, MonthlyRevenueBucket>();
+  // Pre-seed last 6 consecutive months ending at current month
+  const recentKeys: string[] = [];
+  for (let offset = 5; offset >= 0; offset -= 1) {
+    const meta = makeMonthKey(nowVn.year, nowVn.month - offset);
+    recentKeys.push(meta.monthKey);
+    monthMap.set(meta.monthKey, {
+      monthKey: meta.monthKey,
+      labelVi: meta.labelVi,
+      ordersCount: 0,
+      grossVnd: 0,
+      netVnd: 0,
+    });
+  }
+
+  const today: RevenueBucket = { ordersCount: 0, grossVnd: 0, netVnd: 0 };
+  const last7Days: RevenueBucket = { ordersCount: 0, grossVnd: 0, netVnd: 0 };
+
+  for (const o of Array.isArray(orders) ? orders : []) {
+    if (String(o?.status || '') === 'cancelled') continue;
+    if (String(o?.payment_status || '') !== 'paid' && String(o?.status || '') !== 'completed') continue;
+
+    const gross = Math.max(0, Number(o?.total_amount || 0));
+    const explicitNet = Number(o?.shop_payout_vnd || 0);
+    const net = explicitNet > 0 ? explicitNet : Math.round(gross * 0.95);
+    const rawTs = o?.created_at || o?.createdAt || o?.updated_at;
+    const tsDate = rawTs ? new Date(rawTs) : null;
+    const parts = tsDate ? toVnParts(tsDate) : null;
+    if (!parts || !tsDate) continue;
+
+    if (parts.dateKey === nowVn.dateKey) {
+      today.ordersCount += 1;
+      today.grossVnd += gross;
+      today.netVnd += net;
+    }
+    if (tsDate.getTime() >= sevenDaysAgoMs && tsDate.getTime() <= now.getTime() + 60_000) {
+      last7Days.ordersCount += 1;
+      last7Days.grossVnd += gross;
+      last7Days.netVnd += net;
+    }
+
+    const existing = monthMap.get(parts.monthKey) || {
+      monthKey: parts.monthKey,
+      labelVi: `Tháng ${parts.month}/${parts.year}`,
+      ordersCount: 0,
+      grossVnd: 0,
+      netVnd: 0,
+    };
+    existing.ordersCount += 1;
+    existing.grossVnd += gross;
+    existing.netVnd += net;
+    monthMap.set(parts.monthKey, existing);
+  }
+
+  const currentMonth = monthMap.get(curMeta.monthKey)!;
+  const previousMonth = monthMap.get(prevMeta.monthKey)!;
+  const monthOverMonthChangePct =
+    previousMonth.grossVnd > 0
+      ? Number((((currentMonth.grossVnd - previousMonth.grossVnd) / previousMonth.grossVnd) * 100).toFixed(1))
+      : null;
+
+  const monthlyBreakdown = recentKeys.map((k) => monthMap.get(k)!);
+
+  return {
+    todayDateKey: nowVn.dateKey,
+    today,
+    last7Days,
+    currentMonth,
+    previousMonth,
+    monthOverMonthChangePct,
+    monthlyBreakdown,
+  };
+}
+
+export function formatRevenueTimelineForPrompt(rt: RevenueTimelineSummary): string {
+  const mom =
+    rt.monthOverMonthChangePct !== null
+      ? ` (${rt.monthOverMonthChangePct >= 0 ? '+' : ''}${rt.monthOverMonthChangePct}% vs ${rt.previousMonth.labelVi})`
+      : '';
+  const monthsLine = rt.monthlyBreakdown
+    .map((m) => `${m.monthKey}: ${m.ordersCount} orders, gross=${m.grossVnd.toLocaleString('vi-VN')} VND, net=${m.netVnd.toLocaleString('vi-VN')} VND`)
+    .join(' | ');
+  return [
+    `Today (${rt.todayDateKey}): ${rt.today.ordersCount} orders, gross=${rt.today.grossVnd.toLocaleString('vi-VN')} VND, net=${rt.today.netVnd.toLocaleString('vi-VN')} VND`,
+    `Last 7 days: ${rt.last7Days.ordersCount} orders, gross=${rt.last7Days.grossVnd.toLocaleString('vi-VN')} VND`,
+    `Current Month (${rt.currentMonth.labelVi}): ${rt.currentMonth.ordersCount} orders, gross=${rt.currentMonth.grossVnd.toLocaleString('vi-VN')} VND, net=${rt.currentMonth.netVnd.toLocaleString('vi-VN')} VND${mom}`,
+    `Previous Month (${rt.previousMonth.labelVi}): ${rt.previousMonth.ordersCount} orders, gross=${rt.previousMonth.grossVnd.toLocaleString('vi-VN')} VND`,
+    `6-Month Breakdown: ${monthsLine}`,
+  ].join('\n');
+}
+
+export function findRequestedMonthBucket(
+  query: string,
+  rt: RevenueTimelineSummary
+): { kind: 'today' | 'last7days' | 'month'; labelVi: string; bucket: RevenueBucket } | null {
+  const q = String(query || '').toLowerCase();
+  if (/(hôm nay|hom nay|today)/i.test(q)) {
+    return { kind: 'today', labelVi: `Hôm nay (${rt.todayDateKey})`, bucket: rt.today };
+  }
+  if (/(7 ngày|7 ngay|tuần này|tuan nay|last 7|this week)/i.test(q)) {
+    return { kind: 'last7days', labelVi: '7 ngày gần nhất', bucket: rt.last7Days };
+  }
+  if (/(tháng trước|thang truoc|last month)/i.test(q)) {
+    return { kind: 'month', labelVi: rt.previousMonth.labelVi, bucket: rt.previousMonth };
+  }
+  if (/(tháng này|thang nay|this month)/i.test(q)) {
+    return { kind: 'month', labelVi: rt.currentMonth.labelVi, bucket: rt.currentMonth };
+  }
+  const mMatch = q.match(/(?:tháng|thang|\bt)\s*(\d{1,2})(?:\s*[/-]\s*(\d{4}))?/i);
+  if (mMatch) {
+    const mm = Number(mMatch[1]);
+    if (mm >= 1 && mm <= 12) {
+      const mmStr = String(mm).padStart(2, '0');
+      const explicitYear = mMatch[2] ? Number(mMatch[2]) : null;
+      const found = explicitYear
+        ? rt.monthlyBreakdown.find((m) => m.monthKey === `${explicitYear}-${mmStr}`)
+        : rt.monthlyBreakdown.find((m) => m.monthKey.endsWith(`-${mmStr}`));
+      const year = explicitYear ?? (found ? Number(found.monthKey.slice(0, 4)) : Number(rt.currentMonth.monthKey.slice(0, 4)));
+      return {
+        kind: 'month',
+        labelVi: `Tháng ${mm}/${year}`,
+        bucket: found || { ordersCount: 0, grossVnd: 0, netVnd: 0 },
+      };
+    }
+  }
+  return null;
 }
 
 /**
@@ -303,6 +489,8 @@ export function summarizeShopCatalogAndReviews(
     productUrl: p.productUrl,
   }));
 
+  const revenueTimeline = summarizeRevenueTimeline(safeOrders);
+
   return {
     bestSellingProducts,
     bestSellingCategories,
@@ -313,6 +501,7 @@ export function summarizeShopCatalogAndReviews(
     outOfStockItems,
     lowStockItems,
     stockByProduct,
+    revenueTimeline,
     hasAnySales: bestSellingProducts.length > 0,
     hasAnyReviews: safeReviews.length > 0 || topRatedProducts.length > 0,
     hasNegativeReviews: negativeReviews.length > 0 || lowRatedProducts.length > 0,
@@ -421,6 +610,8 @@ export function summarizeAdminCatalogAndQuality(
       totalAmount: Number(o?.total_amount || 0),
     }));
 
+  const revenueTimeline = summarizeRevenueTimeline(safeOrders);
+
   return {
     bestSellingProducts,
     topRatedProducts,
@@ -430,6 +621,7 @@ export function summarizeAdminCatalogAndQuality(
     returnComplaints,
     outOfStockProducts,
     lowStockProducts,
+    revenueTimeline,
     hasAnySales: bestSellingProducts.length > 0,
     hasAnyReviews: topRatedProducts.length > 0 || negativeReviews.length > 0 || positiveReviews.length > 0,
     hasNegativeReviews: poorlyRatedProducts.length > 0 || negativeReviews.length > 0,
