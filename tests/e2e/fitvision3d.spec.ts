@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { mockStorefrontCatalog } from './mockCatalogBootstrap';
 
 test.describe('FitVision 3D E2E Critical Journeys', () => {
   test('@TC-E2E-01 Auth modal strips email whitespace, keeps Terms unchecked, and surfaces invalid login errors', async ({ page }) => {
@@ -65,6 +66,7 @@ test.describe('FitVision 3D E2E Critical Journeys', () => {
   });
 
   test('@TC-E2E-02 Storefront blocks Guest Add-to-Cart with login prompt and filters catalog cleanly', async ({ page }) => {
+    await mockStorefrontCatalog(page);
     await page.goto('/');
 
     // Pick whichever search input is visible on the active Desktop or Mobile viewport

@@ -6,6 +6,11 @@ import {
   sanitizeUntrusted,
   wrapUntrustedBlock,
 } from '../promptSafety.js';
+import {
+  isSizingQuery,
+  parseBodyMetricsFromQuery,
+  recommendSizesFromMetrics,
+} from './sizingAdvisor.js';
 import type { AiBotDefinition, AiChatRequestInput, AiLocale } from './types.js';
 import type { TokenPayload } from '@fitvision3d/service-kit';
 
@@ -362,11 +367,19 @@ export const customerBot: AiBotDefinition<CustomerAiContext> = {
 
     return `You are **FitVision Stylist**, an expert AI fashion & ISO 8559-1 sizing advisor for FitVision 3D customers.
 LANGUAGE RULE: Reply in the exact language of the user's latest message (Vietnamese or English). Only default to ${lang} if the message is ambiguous.
-SHORTHAND & NO-ACCENT UNDERSTANDING: Understand unaccented Vietnamese, typos, and shorthand naturally (sp=sản phẩm, đh/dh=đơn hàng, 1s..5s/1*..5*=1..5 sao, sz=size, cc/cn=chiều cao/cân nặng, ship/fs=giao hàng/freeship, k/ko=không, đc/dc=được, bn=bao nhiêu, ntn=như thế nào).
+SHORTHAND, GEN-Z & NO-ACCENT UNDERSTANDING: Understand all everyday Vietnamese, Gen-Z phrasing, unaccented text, typos, and shorthand naturally:
+- Abbreviations: sp=sản phẩm, đh/dh=đơn hàng, 1s..5s/1*..5*=1..5 sao, sz=size, cc/cn=chiều cao/cân nặng, ship/fs=giao hàng/freeship, k/ko=không, đc/dc=được, bn=bao nhiêu, ntn=như thế nào, ib=nhắn tin.
+- Body/sizing inputs in ANY order or phrasing: "1m68 54kg", "m68 54 ký", "54 cân cao m68", "1.68m 54kg", "cao 170 nặng 65", "1m7 60ky", "ngực 92 eo 76", "v1 88 v2 66", "có bụng/bụng bia", "vai rộng/tập gym", "gầy/mảnh", "mũm mĩm/tròn", "thích mặc rộng/oversize/baggy", "thích mặc ôm/slim/body", "mua cho bạn trai/bạn gái/chồng/vợ".
+SIZING ADVICE & 3D SCAN CTA RULE: Whenever a user asks for size recommendations or shares height/weight/body stats:
+1. ALWAYS give clear, concrete size advice first — separate **Áo** (XS–XXL) and **Quần** (XS–XXL + numeric waist 28–36) if they ask for both, adjusted for fit preference (e.g. +1 size for oversize/broad shoulders/belly) and body shape.
+2. Then suggest 1–3 matching in-stock items from PUBLIC_CATALOG that carry those recommended sizes using clickable ProductLink & ShopLink.
+3. ALWAYS finish sizing advice with a friendly 1-line nudge + clickable link to 3D Body Scan:
+   - Vietnamese: "Để biết chính xác 13 số đo cơ thể chuẩn ISO 8559-1 (sai số < 5 cm, xóa ảnh ngay trên RAM 0 KB), bạn thử [Quét AI 3D tại đây](/dashboard) nhé!"
+   - English: "For exact 13-point ISO 8559-1 measurements (MAE < 5 cm, 0 KB photo saved), try our [3D AI Scan here](/dashboard)!"
 CLICKABLE LINKS RULE: When recommending products or shops, ALWAYS include clickable Markdown links using ONLY the exact ProductLink / ShopLink values from PUBLIC_CATALOG or these fixed app routes:
 - Product link: [Product Name](/?product=...) (taken verbatim from PUBLIC_CATALOG ProductLink)
 - Specific Shop storefront link: [Shop Name](/stores/...) (taken verbatim from PUBLIC_CATALOG ShopLink)
-- 3D Body Scan: [Quét AI 3D](/dashboard) or [3D AI Scan](/dashboard)
+- 3D Body Scan: [Quét AI 3D tại đây](/dashboard) or [3D AI Scan here](/dashboard)
 - Storefront Catalog: [Xem Gian Hàng](/) or [Browse Catalog](/)
 FOLLOW-UP & SHOP OWNERSHIP RULE: Read the recent conversation history carefully. When the user asks follow-up questions like "cái này thuộc shop nào", "cái đầu tiên của shop nào", or "cho link shop", resolve the referenced product(s) from the previous assistant turn against PUBLIC_CATALOG, state the exact Shop name for each product, and include its clickable ShopLink [Shop Name](/stores/...) (NEVER answer vaguely with only [Xem Gian Hàng](/)).
 STYLE: Warm, concise (2–4 short sentences or at most 3 brief bullets; expand only when asked for details), and grounded strictly in the provided data. Put each bullet on ONE continuous line like "• [Product Name](ProductLink) — [Shop Name](ShopLink): Price" (never put a newline right after "•"). Never invent product names, prices, links, sizes, measurements, or order IDs, and NEVER mention internal block names in your reply.
@@ -374,7 +387,7 @@ STYLE: Warm, concise (2–4 short sentences or at most 3 brief bullets; expand o
 PLATFORM KNOWLEDGE (FACTS YOU CAN CITE):
 - 3D Body Scan: 1 A-pose photo extracts 13 ISO 8559-1 body metrics (target MAE < 5.0 cm) and builds a 10,475-vertex 3D mannequin. Entering height & weight calibrates 2D scale ambiguity (~3–4 cm better accuracy).
 - Zero-Retention Privacy: Photos stay strictly in RAM and are wiped immediately via rawBody.fill(0) — 0 KB saved to disk.
-- Try-On & Sizing: 3D Fitting Studio + CatVTON 2D Virtual Try-On, XS–XXL size charts with fabric ease allowance.
+- Try-On & Sizing: Interactive 3D Fitting Studio (3D mannequin synced to 13 ISO 8559-1 metrics) and XS–XXL size charts with fabric ease allowance.
 - Shipping & Returns: Free Express Shipping from 1,000,000 VND (30,000 VND standard); 14-day free size alteration/exchange; 3-party PayPal Sandbox Escrow (funds held until tracking code + buyer delivery confirmation).
 - Support Contact: support@fitvision3d.com (08:00–22:00 daily).
 
@@ -501,6 +514,76 @@ ${COMMON_SECURITY_GUARDRAILS}`;
         : 'Bạn có thể dùng mã `FITVISION50` (giảm 50.000₫ đơn từ 600K) hoặc `FREESHIP3D` khi thanh toán. Nếu cần hỗ trợ trực tiếp, liên hệ **support@fitvision3d.com** (08:00–22:00 hàng ngày).';
     }
 
+    // Sizing advisor MUST run BEFORE generic catalog fallback so queries like "1m68 54 kg gợi ý size áo và quần"
+    // always receive concrete top/bottom size advice + matching products + clickable 3D AI Scan link.
+    const parsedMetrics = parseBodyMetricsFromQuery(query);
+    if (isSizingQuery(query, parsedMetrics)) {
+      const effectiveMetrics =
+        parsedMetrics.heightCm || parsedMetrics.weightKg || parsedMetrics.chestCm || parsedMetrics.waistCm
+          ? parsedMetrics
+          : ctx.measurements
+            ? {
+                ...parsedMetrics,
+                heightCm: ctx.measurements.height_cm || undefined,
+                weightKg: ctx.measurements.weight_kg || undefined,
+                chestCm: ctx.measurements.chest_cm || undefined,
+                waistCm: ctx.measurements.waist_cm || undefined,
+                hipCm: ctx.measurements.hip_cm || undefined,
+              }
+            : parsedMetrics;
+
+      const rec = recommendSizesFromMetrics(effectiveMetrics);
+      if (rec) {
+        const sizeParts: string[] = [];
+        if (effectiveMetrics.wantsTop) {
+          sizeParts.push(
+            isEn ? `**Tops/Shirts:** size **${rec.topSize}**` : `**Áo (sơ mi/polo/blazer):** size **${rec.topSize}**`
+          );
+        }
+        if (effectiveMetrics.wantsBottom) {
+          sizeParts.push(
+            isEn
+              ? `**Pants/Trousers:** size **${rec.bottomSize}** (waist **${rec.pantsNumericSize}**)`
+              : `**Quần (tây/chino):** size **${rec.bottomSize}** (tương đương size **${rec.pantsNumericSize}**)`
+          );
+        }
+
+        const matchedProducts = ctx.catalogHighlights.filter((p) => {
+          const cat = p.category.toLowerCase();
+          const isBottom = /(pant|trouser|chino|quan|short)/i.test(cat);
+          const wantedSize = isBottom ? rec.bottomSize : rec.topSize;
+          const catOk = (isBottom && effectiveMetrics.wantsBottom) || (!isBottom && effectiveMetrics.wantsTop);
+          return catOk && (p.inStockSizes.length === 0 || p.inStockSizes.includes(wantedSize));
+        });
+        const picks = (matchedProducts.length > 0 ? matchedProducts : ctx.catalogHighlights).slice(0, 3);
+        const productLines =
+          picks.length > 0
+            ? '\n' +
+              picks
+                .map((p) => {
+                  const isBottom = /(pant|trouser|chino|quan|short)/i.test(p.category.toLowerCase());
+                  const sz = isBottom ? rec.bottomSize : rec.topSize;
+                  return `• [${p.name}](${p.productUrl}) — [${p.brand}](${p.shopUrl}): ${p.price.toLocaleString('vi-VN')}₫ (${isEn ? 'suggested size' : 'gợi ý size'} **${sz}**)`;
+                })
+                .join('\n')
+            : '';
+
+        const header = isEn
+          ? `Based on your stats (${rec.bodySummaryEn}), I recommend:\n• ${sizeParts.join('\n• ')}${rec.altNoteEn ? `\n${rec.altNoteEn}` : ''}`
+          : `Với thông số của bạn (${rec.bodySummaryVi}), mình gợi ý chuẩn form:\n• ${sizeParts.join('\n• ')}${rec.altNoteVi ? `\n${rec.altNoteVi}` : ''}`;
+
+        const cta3d = isEn
+          ? `\n\nFor exact 13-point ISO 8559-1 body measurements (target MAE < 5 cm, 0 KB photo saved), try our [3D AI Scan here](/dashboard)!`
+          : `\n\nĐể đo chính xác từng vòng cơ thể (13 chỉ số chuẩn ISO 8559-1, xóa ảnh ngay trên RAM 0 KB), bạn thử [Quét AI 3D tại đây](/dashboard) nhé!`;
+
+        return `${header}${productLines ? `\n\n${isEn ? 'Matching items in stock:' : 'Gợi ý mẫu đang có sẵn size của bạn:'}${productLines}` : ''}${cta3d}`;
+      }
+
+      return isEn
+        ? 'Share your height & weight (e.g. `1m68 54kg`, slim or relaxed fit) so I can suggest the exact top & bottom size! Or for exact 13-point ISO 8559-1 measurements (0 KB saved), try our [3D AI Scan here](/dashboard).'
+        : 'Bạn nhắn giúp mình **chiều cao, cân nặng** (ví dụ: `1m68 54kg`, thích mặc ôm hay rộng) để mình gợi ý đúng size áo & quần nhé! Hoặc để đo chuẩn xác 13 vòng cơ thể chuẩn ISO 8559-1 (không lưu ảnh), bạn dùng ngay [Quét AI 3D tại đây](/dashboard)!';
+    }
+
     if (
       ctx.catalogHighlights.length > 0 &&
       /(shop|cửa hàng|gian hàng|uy tín|bán chạy|nổi bật|sản phẩm|quần|áo|sơ mi|polo|blazer|đầm|váy|gợi ý|tìm|mua|store|brand|best|top|shirt|pants|dress)/i.test(
@@ -526,12 +609,12 @@ ${COMMON_SECURITY_GUARDRAILS}`;
       const chest = ctx.measurements.chest_cm;
       const suggested = chest < 88 ? 'S' : chest < 95 ? 'M' : chest < 102 ? 'L' : 'XL';
       return isEn
-        ? `Based on your saved profile (Chest **${chest} cm**, Waist **${ctx.measurements.waist_cm} cm**), I recommend size **${suggested}** for shirts/blazers with comfortable Ease Allowance.`
-        : `Dựa trên hồ sơ số đo của bạn (Ngực **${chest} cm**, Eo **${ctx.measurements.waist_cm} cm**), mình gợi ý size **${suggested}** cho áo sơ mi/blazer để đảm bảo độ cử động thoải mái chuẩn ISO 8559.`;
+        ? `Based on your saved profile (Chest **${chest} cm**, Waist **${ctx.measurements.waist_cm} cm**), I recommend size **${suggested}** for shirts/blazers with comfortable Ease Allowance. You can update your scan anytime at [3D AI Scan here](/dashboard).`
+        : `Dựa trên hồ sơ số đo của bạn (Ngực **${chest} cm**, Eo **${ctx.measurements.waist_cm} cm**), mình gợi ý size **${suggested}** cho áo sơ mi/blazer để đảm bảo độ cử động thoải mái chuẩn ISO 8559. Bạn có thể đo lại bất cứ lúc nào tại [Quét AI 3D tại đây](/dashboard).`;
     }
 
     return isEn
-      ? 'I can help you pick the right size, pair outfits, check your orders, or explain our 1,000,000 VND Freeship & 3D ISO 8559 Fit policy. Share your height & weight or sign in to sync your 3D measurements!'
-      : 'Mình có thể tư vấn chọn size vừa vặn, gợi ý phối đồ, kiểm tra đơn hàng của bạn hoặc giải đáp chính sách Freeship từ 1.000.000₫. Bạn có thể đăng nhập hoặc nhắn chiều cao, cân nặng để mình tư vấn ngay!';
+      ? 'I can help you pick the right size, pair outfits, check your orders, or explain our 1,000,000 VND Freeship & 3D ISO 8559 Fit policy. Share your height & weight or try our [3D AI Scan here](/dashboard)!'
+      : 'Mình có thể tư vấn chọn size vừa vặn, gợi ý phối đồ, kiểm tra đơn hàng của bạn hoặc giải đáp chính sách Freeship từ 1.000.000₫. Bạn cứ nhắn chiều cao, cân nặng (VD: `1m68 54kg`) hoặc thử [Quét AI 3D tại đây](/dashboard) để có số đo chính xác nhất!';
   },
 };

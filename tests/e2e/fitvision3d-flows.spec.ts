@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { mockStorefrontCatalog } from './mockCatalogBootstrap';
 
 test.describe('FitVision 3D Extended E2E & Mocked API Security Flows', () => {
   test('@TC-E2E-06 Register rejects disposable email, weak password, unchecked Terms, and opens Forgot Password flow', async ({ page }) => {
@@ -42,6 +43,7 @@ test.describe('FitVision 3D Extended E2E & Mocked API Security Flows', () => {
   });
 
   test('@TC-E2E-07 Storefront filters by category, sorts by price, copies voucher, and switches EN/VI language', async ({ page }) => {
+    await mockStorefrontCatalog(page);
     await page.goto('/');
 
     // Language Switcher toggles EN -> VI and back cleanly when visible in header (Desktop)
@@ -68,6 +70,7 @@ test.describe('FitVision 3D Extended E2E & Mocked API Security Flows', () => {
   });
 
   test('@TC-E2E-08 Product 3D Fit Analysis drawer opens from Storefront card with size breakdown', async ({ page }) => {
+    await mockStorefrontCatalog(page);
     await page.goto('/');
 
     const fitBtn = page.getByRole('button', { name: /3d fit analysis|phân tích phom/i }).first();

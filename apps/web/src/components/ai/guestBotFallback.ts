@@ -53,20 +53,29 @@ export function detectGuestMessageLang(query: string, uiLocale = 'vi'): GuestBot
 }
 
 function tryEstimateQuickSize(query: string, lang: GuestBotLang): string | null {
-  const meterMatch = query.match(/\b1[m.,](\d{2})\b/i);
-  const cmMatch = query.match(/\b(1[4-9]\d|2[0-2]\d)\s*(?:cm)?\b/i);
-  const kgMatch = query.match(/\b([3-9]\d|1[0-4]\d)\s*(?:kg)\b/i);
+  const norm = normalizeViSearch(query).replace(/,/g, '.');
+  const meterCompact = norm.match(/\b1\s*m\s*(\d{1,2})\b/i);
+  const meterShort = norm.match(/(?:^|[\s,;/(-])m(\d{1,2})\b/i);
+  const meterDecimal = norm.match(/\b(1\.\d{1,2})\s*m\b/i);
+  const cmMatch = norm.match(/\b(1[4-9]\d|2[0-2]\d)\s*(?:cm)?\b/i);
+  const kgMatch = norm.match(/\b([3-9]\d|1[0-4]\d)(?:\.\d)?\s*(?:kg|kilo|ky|ki|can)\b/i);
 
   let heightCm: number | null = null;
-  if (meterMatch) {
-    heightCm = 100 + Number(meterMatch[1]);
+  if (meterCompact) {
+    const dec = meterCompact[1].length === 1 ? Number(meterCompact[1]) * 10 : Number(meterCompact[1]);
+    heightCm = 100 + dec;
+  } else if (meterShort) {
+    const dec = meterShort[1].length === 1 ? Number(meterShort[1]) * 10 : Number(meterShort[1]);
+    heightCm = 100 + dec;
+  } else if (meterDecimal) {
+    heightCm = Math.round(parseFloat(meterDecimal[1]) * 100);
   } else if (cmMatch) {
     heightCm = Number(cmMatch[1]);
   }
 
   let weightKg: number | null = kgMatch ? Number(kgMatch[1]) : null;
   if (heightCm !== null && weightKg === null) {
-    const nums = query.match(/\b\d{2,3}\b/g)?.map(Number) ?? [];
+    const nums = norm.match(/\b\d{2,3}\b/g)?.map(Number) ?? [];
     const candidate = nums.find((n) => n !== heightCm && n >= 35 && n <= 150);
     if (candidate !== undefined) weightKg = candidate;
   }
@@ -74,26 +83,42 @@ function tryEstimateQuickSize(query: string, lang: GuestBotLang): string | null 
   if (heightCm === null || weightKg === null) return null;
 
   const bmi = weightKg / Math.pow(heightCm / 100, 2);
-  let size = 'M';
-  if (heightCm < 160 && weightKg < 52) size = 'XS / S';
-  else if (heightCm <= 167 && weightKg <= 58) size = 'S';
-  else if (heightCm <= 174 && weightKg <= 68) size = 'M';
-  else if (heightCm <= 180 && weightKg <= 78) size = 'L';
-  else if (heightCm <= 186 && weightKg <= 88) size = 'XL';
-  else size = 'XXL';
+  const sizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL'] as const;
+  let idx = 2;
+  if (weightKg < 50 && heightCm < 164) idx = 0;
+  else if (weightKg <= 58 && heightCm <= 170) idx = 1;
+  else if (weightKg <= 66 && heightCm <= 175) idx = 2;
+  else if (weightKg <= 75 && heightCm <= 181) idx = 3;
+  else if (weightKg <= 85 && heightCm <= 187) idx = 4;
+  else idx = 5;
+
+  const wantsLoose = /(oversize|form rong|mac rong|rong rai|thoai mai|baggy|loose)/i.test(norm);
+  const hasBelly = /(co bung|bung to|mum mim|tron nguoi)/i.test(norm);
+  const topIdx = Math.min(5, idx + (wantsLoose ? 1 : 0));
+  const bottomIdx = Math.min(5, idx + (hasBelly ? 1 : 0));
+  const topSize = sizes[topIdx];
+  const bottomSize = sizes[bottomIdx];
+  const pantsNumeric: Record<string, string> = {
+    XS: '27–28',
+    S: '28–29',
+    M: '30–31',
+    L: '31–32',
+    XL: '33–34',
+    XXL: '35–36',
+  };
 
   if (lang === 'en') {
     return (
-      `Based on **${heightCm} cm / ${weightKg} kg** (BMI ~${bmi.toFixed(1)}), your estimated standard size is **${size}**.\n` +
-      `• Note: Each FitVision 3D shop uses its own **ISO 8559-1 size chart** (XS–XXL) with ease allowance.\n` +
-      `• Sign in and run a **3D AI Scan** (1 A-pose photo) to extract 13 exact body metrics for personalized fit matching.`
+      `Based on **${heightCm} cm / ${weightKg} kg** (BMI ~${bmi.toFixed(1)}), I recommend:\n` +
+      `• **Tops/Shirts:** size **${topSize}** · **Pants:** size **${bottomSize}** (waist **${pantsNumeric[bottomSize]}**)\n` +
+      `• For exact 13-point ISO 8559-1 body measurements (MAE < 5 cm, 0 KB photo saved), try our [3D AI Scan here](/dashboard)!`
     );
   }
 
   return (
-    `Với thông số **${heightCm} cm / ${weightKg} kg** (BMI ~${bmi.toFixed(1)}), size tham khảo phù hợp nhất là **${size}**.\n` +
-    `• Lưu ý: Mỗi gian hàng trên FitVision 3D có **bảng thông số ISO 8559-1 riêng** (XS–XXL) kèm độ cử động vải.\n` +
-    `• Hãy đăng nhập và **Quét AI 3D** (1 ảnh A-pose) để lấy đủ 13 số đo cơ thể và khớp size chính xác theo từng sản phẩm.`
+    `Với thông số **${heightCm} cm / ${weightKg} kg** (BMI ~${bmi.toFixed(1)}), mình gợi ý chuẩn form:\n` +
+    `• **Áo (sơ mi/polo/blazer):** size **${topSize}** · **Quần:** size **${bottomSize}** (size số **${pantsNumeric[bottomSize]}**)\n` +
+    `• Để đo chính xác từng vòng cơ thể (13 chỉ số chuẩn ISO 8559-1, xóa ảnh ngay trên RAM 0 KB), bạn thử [Quét AI 3D tại đây](/dashboard) nhé!`
   );
 }
 
