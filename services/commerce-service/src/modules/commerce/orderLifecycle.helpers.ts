@@ -168,8 +168,10 @@ export function assertBuyerCanRequestReturn(
     payment_status: string;
     payout_status?: string | null;
     return_status?: string | null;
+    buyer_confirmed_at?: string | Date | null;
   },
-  reason: string
+  reason: string,
+  returnWindowDays: number = 14
 ): void {
   const cleanReason = String(reason || '').trim();
   if (cleanReason.length < 5) {
@@ -184,6 +186,17 @@ export function assertBuyerCanRequestReturn(
   const rs = String(order.return_status || 'NONE').toUpperCase();
   if (rs === 'REQUESTED' || rs === 'SHOP_APPROVED' || rs === 'REFUNDED') {
     throw new AppError(400, ErrorCode.VALIDATION_FAILED, 'Đơn hàng đã có yêu cầu hoàn hàng đang xử lý hoặc đã hoàn tất.');
+  }
+  const windowDays = Number(returnWindowDays);
+  if (Number.isFinite(windowDays) && windowDays > 0 && order.buyer_confirmed_at) {
+    const confirmedMs = new Date(order.buyer_confirmed_at).getTime();
+    if (Number.isFinite(confirmedMs) && Date.now() - confirmedMs > windowDays * 86_400_000) {
+      throw new AppError(
+        400,
+        ErrorCode.VALIDATION_FAILED,
+        `Đơn hàng đã quá thời hạn yêu cầu hoàn trả (${windowDays} ngày kể từ thời điểm xác nhận nhận hàng).`
+      );
+    }
   }
 }
 

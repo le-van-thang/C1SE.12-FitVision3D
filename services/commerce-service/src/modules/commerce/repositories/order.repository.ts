@@ -237,7 +237,7 @@ export const orderRepository = {
       let ownerShop = shopCache.get(shopKey);
       if (ownerShop === undefined) {
         const shopCheck = await client.query(
-          `SELECT id, shop_name, status, COALESCE(operational_mode, 'ACTIVE') AS operational_mode, vacation_note
+          `SELECT id, owner_id, shop_name, status, COALESCE(operational_mode, 'ACTIVE') AS operational_mode, vacation_note
            FROM shops
            WHERE id = $1 OR LOWER(shop_name) = LOWER($2)
            LIMIT 1`,
@@ -248,6 +248,13 @@ export const orderRepository = {
       }
       if (ownerShop) {
         if (!resolvedShopId) resolvedShopId = ownerShop.id;
+        if (ownerShop.owner_id && String(ownerShop.owner_id) === String(order.customer_id)) {
+          throw new AppError(
+            403,
+            ErrorCode.FORBIDDEN_INSUFFICIENT_PERMISSIONS,
+            'Chủ gian hàng không thể tự đặt mua sản phẩm của chính gian hàng mình.'
+          );
+        }
         if (ownerShop.status === 'SUSPENDED') {
           throw new AppError(400, ErrorCode.VALIDATION_FAILED, `Gian hàng "${ownerShop.shop_name}" hiện đang tạm ngưng hoạt động.`);
         }
@@ -584,7 +591,7 @@ export const orderRepository = {
         let ownerShop = shopCache.get(shopLookupKey);
         if (ownerShop === undefined) {
           const shopCheck = await client.query(
-            `SELECT id, shop_name, status, COALESCE(operational_mode, 'ACTIVE') AS operational_mode, vacation_note
+            `SELECT id, owner_id, shop_name, status, COALESCE(operational_mode, 'ACTIVE') AS operational_mode, vacation_note
              FROM shops
              WHERE id = $1 OR LOWER(shop_name) = LOWER($2)
              LIMIT 1`,
@@ -596,6 +603,13 @@ export const orderRepository = {
 
         const resolvedShopId = dbProd.shop_id ? String(dbProd.shop_id) : ownerShop?.id ? String(ownerShop.id) : null;
         if (ownerShop) {
+          if (ownerShop.owner_id && String(ownerShop.owner_id) === String(input.customerId)) {
+            throw new AppError(
+              403,
+              ErrorCode.FORBIDDEN_INSUFFICIENT_PERMISSIONS,
+              'Chủ gian hàng không thể tự đặt mua sản phẩm của chính gian hàng mình.'
+            );
+          }
           if (ownerShop.status === 'SUSPENDED') {
             throw new AppError(400, ErrorCode.VALIDATION_FAILED, `Gian hàng "${ownerShop.shop_name}" hiện đang tạm ngưng hoạt động.`);
           }
@@ -1255,7 +1269,12 @@ export const orderRepository = {
         'Bạn không có quyền gửi yêu cầu hoàn hàng cho đơn này. Vui lòng đăng nhập đúng tài khoản đã đặt đơn.'
       );
     }
-    assertBuyerCanRequestReturn(existing, reason);
+    const settingsRows = await query<{ return_window_days: number }>(
+      `SELECT COALESCE(return_window_days, 14) AS return_window_days
+       FROM platform_settings WHERE id = 'default' LIMIT 1`
+    ).catch(() => [] as Array<{ return_window_days: number }>);
+    const returnWindowDays = Math.max(1, Number(settingsRows[0]?.return_window_days || 14));
+    assertBuyerCanRequestReturn(existing, reason, returnWindowDays);
 
     // MVP Combo Return Policy: if order has an applied combo and caller requests partial items, require full combo
     if (existing.applied_combo_id && Array.isArray(returnItemIds) && returnItemIds.length > 0) {
