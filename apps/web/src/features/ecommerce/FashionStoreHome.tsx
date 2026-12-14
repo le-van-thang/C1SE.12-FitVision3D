@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ShoppingBag,
@@ -342,6 +342,7 @@ export const FashionStoreHome: React.FC = () => {
   const [isCartOpen, setIsCartOpen] = useState<boolean>(false);
   const [justAddedKey, setJustAddedKey] = useState<string | null>(null);
   const [selectedCartIds, setSelectedCartIds] = useState<string[]>([]);
+  const cartHydratedUserRef = useRef<string | null>(null);
   const [quickBuyItems, setQuickBuyItems] = useState<CartItem[] | null>(null);
   const [selectedSizeByProduct, setSelectedSizeByProduct] = useState<Record<string, string>>({});
   const [publicCombos, setPublicCombos] = useState<DbPublicCombo[]>([]);
@@ -374,6 +375,7 @@ export const FashionStoreHome: React.FC = () => {
   // Reload/clear cart whenever authenticated account changes or signs out
   useEffect(() => {
     if (!isAuthenticated || !currentUser?.id) {
+      cartHydratedUserRef.current = null;
       setCartItems([]);
       setSelectedCartIds([]);
       setQuickBuyItems(null);
@@ -387,7 +389,8 @@ export const FashionStoreHome: React.FC = () => {
       setIsCheckoutModalOpen(false);
       const raw = localStorage.getItem(getCartStorageKey(currentUser.id));
       const parsed = raw ? JSON.parse(raw) : [];
-      if (Array.isArray(parsed)) {
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        cartHydratedUserRef.current = currentUser.id;
         setCartItems(parsed);
         setSelectedCartIds(parsed.map((ci: CartItem) => ci.id));
         return;
@@ -395,9 +398,61 @@ export const FashionStoreHome: React.FC = () => {
     } catch {
       // ignore corrupted cart storage
     }
+    cartHydratedUserRef.current = null;
     setCartItems([]);
     setSelectedCartIds([]);
   }, [isAuthenticated, currentUser?.id]);
+
+  // Hydrate cart from PostgreSQL cart_items when localStorage is empty (cross-device / AI bot parity)
+  useEffect(() => {
+    if (!isAuthenticated || !currentUser?.id) return;
+    if (cartHydratedUserRef.current === currentUser.id) return;
+    if (dbProducts.length === 0) return;
+
+    let cancelled = false;
+    const uid = currentUser.id;
+    void commerceApi
+      .getCart()
+      .then((res) => {
+        if (cancelled) return;
+        const rows = res.success && Array.isArray(res.data?.items) ? res.data.items : [];
+        if (rows.length > 0) {
+          const restored: CartItem[] = [];
+          for (const row of rows) {
+            const prod = dbProducts.find((p) => p.id === row.product_id);
+            if (!prod || !Array.isArray(prod.variants) || prod.variants.length === 0) continue;
+            const variant =
+              prod.variants.find(
+                (v) =>
+                  v.size_label === row.size_label &&
+                  (!row.color_hex || v.color_hex.toLowerCase() === row.color_hex.toLowerCase())
+              ) ||
+              prod.variants.find((v) => v.size_label === row.size_label) ||
+              prod.variants[0];
+            restored.push({
+              id: `${prod.id}::${variant.id || variant.sku || variant.size_label}`,
+              product: prod,
+              variant,
+              quantity: Math.max(1, Number(row.quantity || 1)),
+              fit_score: 90,
+              is_ai_recommended: false,
+            });
+          }
+          if (restored.length > 0) {
+            setCartItems(restored);
+            setSelectedCartIds(restored.map((ci) => ci.id));
+          }
+        }
+        cartHydratedUserRef.current = uid;
+      })
+      .catch(() => {
+        if (!cancelled) cartHydratedUserRef.current = uid;
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated, currentUser?.id, dbProducts]);
 
   useEffect(() => {
     if (isAuthenticated && currentUser?.id) {
@@ -411,6 +466,32 @@ export const FashionStoreHome: React.FC = () => {
       const validIds = new Set(cartItems.map((ci) => ci.id));
       return prev.filter((id) => validIds.has(id));
     });
+
+    if (!isAuthenticated || !currentUser?.id) {
+      return;
+    }
+    if (cartItems.length > 0 && cartHydratedUserRef.current !== currentUser.id) {
+      cartHydratedUserRef.current = currentUser.id;
+    }
+    if (cartHydratedUserRef.current !== currentUser.id) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      const payload = cartItems
+        .filter((ci) => ci?.product?.id)
+        .map((ci) => ({
+          productId: ci.product.id,
+          variantSku: ci.variant?.sku || '',
+          sizeLabel: ci.variant?.size_label || 'M',
+          colorName: ci.variant?.color_name || '',
+          colorHex: ci.variant?.color_hex || '',
+          quantity: Math.max(1, Number(ci.quantity || 1)),
+        }));
+      void commerceApi.syncCart(payload).catch(() => undefined);
+    }, 250);
+
+    return () => window.clearTimeout(timer);
   }, [cartItems, isAuthenticated, currentUser?.id]);
 
   // Drawers & Modals

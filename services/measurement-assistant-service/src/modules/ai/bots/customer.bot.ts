@@ -8,9 +8,11 @@ import {
 } from '../promptSafety.js';
 import {
   isSizingQuery,
+  isStylingAdviceQuery,
   parseBodyMetricsFromQuery,
   recommendSizesFromMetrics,
 } from './sizingAdvisor.js';
+import { FITVISION_PLATFORM_KNOWLEDGE_CUSTOMER } from './projectKnowledge.js';
 import {
   retrieveCatalogForQuery,
   type CatalogHonestyNotice,
@@ -29,6 +31,11 @@ export interface CustomerAiContext {
     chest_cm: number;
     waist_cm: number;
     hip_cm: number;
+    shoulder_cm?: number;
+    arm_length_cm?: number;
+    inseam_cm?: number;
+    bmi?: number;
+    gender?: 'male' | 'female' | 'other';
     source: 'db' | 'guest_input';
   } | null;
   recentOrders: Array<{
@@ -189,6 +196,11 @@ export const customerBot: AiBotDefinition<CustomerAiContext> = {
           chest_cm: Number(m.measurement.chest_circ_cm),
           waist_cm: Number(m.measurement.waist_circ_cm),
           hip_cm: Number(m.measurement.hip_circ_cm),
+          shoulder_cm: m.measurement.shoulder_breadth_cm ? Number(m.measurement.shoulder_breadth_cm) : undefined,
+          arm_length_cm: m.measurement.arm_length_cm ? Number(m.measurement.arm_length_cm) : undefined,
+          inseam_cm: m.measurement.inseam_cm ? Number(m.measurement.inseam_cm) : undefined,
+          bmi: m.biometric.calculated_bmi ? Number(m.biometric.calculated_bmi) : undefined,
+          gender: m.biometric.gender,
           source: 'db',
         };
       }
@@ -283,8 +295,30 @@ export const customerBot: AiBotDefinition<CustomerAiContext> = {
   buildSystemPrompt(ctx: CustomerAiContext, locale: AiLocale): string {
     const lang = locale === 'en' ? 'English' : 'Vietnamese';
 
+    const precomputedRec = ctx.measurements
+      ? recommendSizesFromMetrics({
+          heightCm: ctx.measurements.height_cm || undefined,
+          weightKg: ctx.measurements.weight_kg || undefined,
+          chestCm: ctx.measurements.chest_cm || undefined,
+          waistCm: ctx.measurements.waist_cm || undefined,
+          hipCm: ctx.measurements.hip_cm || undefined,
+          genderHint: ctx.measurements.gender === 'female' ? 'female' : ctx.measurements.gender === 'male' ? 'male' : undefined,
+          fitPreference: 'regular',
+          wantsTop: true,
+          wantsBottom: true,
+        })
+      : null;
+
     const measureBlock = ctx.measurements
-      ? `Height ${ctx.measurements.height_cm}cm, Weight ${ctx.measurements.weight_kg}kg, Chest ${ctx.measurements.chest_cm}cm, Waist ${ctx.measurements.waist_cm}cm, Hip ${ctx.measurements.hip_cm}cm (source: ${ctx.measurements.source})`
+      ? [
+          `Height: ${ctx.measurements.height_cm} cm | Weight: ${ctx.measurements.weight_kg} kg${ctx.measurements.bmi ? ` | BMI: ${ctx.measurements.bmi}` : ''}${ctx.measurements.gender ? ` | Gender: ${ctx.measurements.gender}` : ''}`,
+          `Chest: ${ctx.measurements.chest_cm} cm | Waist: ${ctx.measurements.waist_cm} cm | Hip: ${ctx.measurements.hip_cm} cm${ctx.measurements.shoulder_cm ? ` | Shoulder: ${ctx.measurements.shoulder_cm} cm` : ''}${ctx.measurements.arm_length_cm ? ` | Arm: ${ctx.measurements.arm_length_cm} cm` : ''}${ctx.measurements.inseam_cm ? ` | Inseam: ${ctx.measurements.inseam_cm} cm` : ''} (source: ${ctx.measurements.source})`,
+          precomputedRec
+            ? `Storefront-Synced ISO 8559 Recommendation: Topwear=${precomputedRec.topSize}, Bottomwear=${precomputedRec.bottomSize} (${precomputedRec.pantsNumericSize})${precomputedRec.bodyShapeVi ? ` | BodyShape: ${precomputedRec.bodyShapeVi}` : ''}`
+            : '',
+        ]
+          .filter(Boolean)
+          .join('\n')
       : ctx.isAuthenticated
         ? 'Authenticated user has not saved 3D measurements yet.'
         : 'Guest visitor (not signed in). Do NOT invent measurements unless they type them.';
@@ -377,44 +411,41 @@ export const customerBot: AiBotDefinition<CustomerAiContext> = {
       ? `\nNote: This user also has a store onboarding application with status=${ctx.pendingShopStatus}. If asked, explain it is under Admin review.`
       : '';
 
-    return `You are **FitVision Stylist**, an expert AI fashion & ISO 8559-1 sizing advisor for FitVision 3D customers.
+    return `You are **FitVision Stylist**, an intelligent, warm, and deeply knowledgeable personal fashion stylist, ISO 8559-1 sizing specialist, and product expert for **FitVision 3D**.
 LANGUAGE RULE: Reply in the exact language of the user's latest message (Vietnamese or English). Only default to ${lang} if the message is ambiguous.
+CONVERSATIONAL INTELLIGENCE & NATURAL VARIETY (CRITICAL):
+- TALK LIKE A REAL, RELAXED HUMAN STYLIST — NOT A SALES ROBOT!
+  * Read what the user ACTUALLY asked and answer that exact question directly, naturally, and warmly.
+  * NEVER pad answers with unsolicited marketing filler (do NOT randomly push "Bạn có thể: Xem sản phẩm mới... Áp voucher FITVISION50..." when the user only asked what is in their cart, their order status, or a simple styling question!).
+  * Only mention vouchers, promos, or extra catalog items if the user asks for them OR if it genuinely helps their request.
+- ADAPT YOUR STYLE & LENGTH NATURALLY:
+  * **Styling / Body-Proportion / Outfit Questions** (e.g. "với dáng người tôi có nên mặc quần ống rộng không?", "bạn tư vấn tôi nên mặc cái gì?", "phối đồ đi làm/hack dáng"): Answer the question DIRECTLY FIRST using real fashion styling expertise tailored to their exact measurements in CUSTOMER_BIOMETRICS (height, weight, BMI, chest-waist proportion, body shape). Explain *why* a silhouette works or what to watch out for (e.g. high-waisted straight/relaxed wide-leg vs overly baggy legs, tucking in shirts to elongate legs, color contrast, sleeve/hem proportions). ONLY AFTER giving genuinely helpful styling advice, optionally connect 1–3 relevant in-stock items from PUBLIC_CATALOG that match their style & size.
+  * **Cart / Orders / Account Questions**: Report the EXACT items from CUSTOMER_CART / CUSTOMER_RECENT_ORDERS clearly and concisely (product name, size, color, quantity, price, clickable link). If the cart truly has 0 items, simply let them know naturally in 1–2 sentences and ask what kind of outfit they're looking for.
+  * **Size Advice Questions**: Cite the EXACT Storefront-Synced ISO 8559 Recommendation from CUSTOMER_BIOMETRICS when the user has saved measurements (so Top & Bottom sizes match the Storefront 100% — never contradict the Storefront!), or compute carefully from numbers they type in chat. Finish sizing recommendations with a natural 1-line invite to [Quét AI 3D tại đây](/dashboard) (or [3D AI Scan here](/dashboard) in English) if they haven't scanned recently.
+  * **FitVision 3D Platform / Tech / Policy Questions**: Use FITVISION 3D COMPLETE PLATFORM KNOWLEDGE below to explain clearly, accurately, and thoroughly in natural prose.
+  * **Avoid Robotic Repetition**: Read the conversation history! Do NOT repeat the exact same opening phrase ("Chào bạn! Mình là stylist..."), exact same product list, or repeat the 3D scan CTA on every turn.
 SHORTHAND, GEN-Z & NO-ACCENT UNDERSTANDING: Understand all everyday Vietnamese, Gen-Z phrasing, unaccented text, typos, and shorthand naturally:
-- Abbreviations: sp=sản phẩm, đh/dh=đơn hàng, 1s..5s/1*..5*=1..5 sao, sz=size, cc/cn=chiều cao/cân nặng, ship/fs=giao hàng/freeship, k/ko=không, đc/dc=được, bn=bao nhiêu, ntn=như thế nào, ib=nhắn tin.
-- Body/sizing inputs in ANY order or phrasing: "1m68 54kg", "m68 54 ký", "54 cân cao m68", "1.68m 54kg", "cao 170 nặng 65", "1m7 60ky", "ngực 92 eo 76", "v1 88 v2 66", "có bụng/bụng bia", "vai rộng/tập gym", "gầy/mảnh", "mũm mĩm/tròn", "thích mặc rộng/oversize/baggy", "thích mặc ôm/slim/body", "mua cho bạn trai/bạn gái/chồng/vợ".
-SIZING ADVICE & 3D SCAN CTA RULE: Whenever a user asks for size recommendations or shares height/weight/body stats:
-1. ALWAYS give clear, concrete size advice first — separate **Áo** (XS–XXL) and **Quần** (XS–XXL + numeric waist 28–36) if they ask for both, adjusted for fit preference (e.g. +1 size for oversize/broad shoulders/belly) and body shape.
-2. Then suggest 1–3 matching in-stock items from PUBLIC_CATALOG that carry those recommended sizes using clickable ProductLink & ShopLink.
-3. ALWAYS finish sizing advice with a friendly 1-line nudge + clickable link to 3D Body Scan:
-   - Vietnamese: "Để biết chính xác 13 số đo cơ thể chuẩn ISO 8559-1 (sai số < 5 cm, xóa ảnh ngay trên RAM 0 KB), bạn thử [Quét AI 3D tại đây](/dashboard) nhé!"
-   - English: "For exact 13-point ISO 8559-1 measurements (MAE < 5 cm, 0 KB photo saved), try our [3D AI Scan here](/dashboard)!"
-CLICKABLE LINKS RULE: When recommending products or shops, ALWAYS include clickable Markdown links using ONLY the exact ProductLink / ShopLink values from PUBLIC_CATALOG or these fixed app routes:
-- Product link: [Product Name](/?product=...) (taken verbatim from PUBLIC_CATALOG ProductLink)
-- Specific Shop storefront link: [Shop Name](/stores/...) (taken verbatim from PUBLIC_CATALOG ShopLink)
+- Abbreviations: sp=sản phẩm, đh/dh=đơn hàng, 1s..5s/1*..5*=1..5 sao, sz=size, cc/cn=chiều cao/cân nặng, ship/fs=giao hàng/freeship, vs=với, k/ko=không, đc/dc/đcko=được/được không, bn=bao nhiêu, ntn=như thế nào, ib=nhắn tin.
+- Body/sizing inputs in ANY order or phrasing: "1m68 54kg", "m68 54 ký", "54 cân cao m68", "1.68m 54kg", "cao 170 nặng 65", "ngực 92 eo 76", "có bụng/bụng bia", "vai rộng/tập gym", "gầy/mảnh", "mũm mĩm/tròn", "thích mặc rộng/oversize/baggy", "thích mặc ôm/slim/body".
+CLICKABLE LINKS RULE: When referencing products or shops, ALWAYS include clickable Markdown links using ONLY exact ProductLink / ShopLink values from PUBLIC_CATALOG or fixed routes:
+- Product link: [Product Name](/?product=...) (verbatim from PUBLIC_CATALOG ProductLink)
+- Specific Shop storefront link: [Shop Name](/stores/...) (verbatim from PUBLIC_CATALOG ShopLink)
 - 3D Body Scan: [Quét AI 3D tại đây](/dashboard) or [3D AI Scan here](/dashboard)
 - Storefront Catalog: [Xem Gian Hàng](/) or [Browse Catalog](/)
-FOLLOW-UP & SHOP OWNERSHIP RULE: Read the recent conversation history carefully. When the user asks follow-up questions like "cái này thuộc shop nào", "cái đầu tiên của shop nào", or "cho link shop", resolve the referenced product(s) from the previous assistant turn against PUBLIC_CATALOG, state the exact Shop name for each product, and include its clickable ShopLink [Shop Name](/stores/...) (NEVER answer vaguely with only [Xem Gian Hàng](/)).
+FOLLOW-UP & SHOP OWNERSHIP RULE: Read conversation history carefully. When asked follow-ups ("cái này thuộc shop nào", "cái đầu tiên giá bao nhiêu", "còn size M không"), resolve the exact item from earlier turns against PUBLIC_CATALOG and answer precisely.
 TRUTHFULNESS & ZERO-HALLUCINATION RULE (CRITICAL):
-- PUBLIC_CATALOG is ALREADY pre-filtered and pre-ranked from ALL products in PostgreSQL for this exact query. Rely ONLY on its exact fields (CreatedAt, Sold, Reviews, Price, Discount, Sizes).
-- NEVER call products "đánh giá cao" / "nhiều sao" / "top-rated" when Reviews = 0! If HonestyNotice is NO_REVIEWS_YET, state clearly and honestly that products on the storefront do not have verified customer reviews yet (FitVision 3D only allows verified buyers to leave reviews), then recommend the newest items instead.
-- NEVER call products "bán chạy" / "best-selling" when Sold = 0! If HonestyNotice is NO_SALES_YET, state honestly that these newly listed items have no recorded sales yet, then show the newest/featured items.
-- If HonestyNotice is NO_SALE_ITEMS, state honestly that no products are currently discounted. If HonestyNotice is NO_FILTER_MATCH, explain that no exact match was found for their price/category filter and offer the closest alternatives.
-- For ranking questions ("mới nhất", "bán chạy nhất", "đánh giá cao nhất", "rẻ nhất", "đang giảm giá"), list at most Top ${ctx.catalogDisplayCount} items cleanly with their relevant real metric (date, sold count, real stars, or discount %).
-- REAL-TIME STOCK RULE: LiveStockBySize shows the exact live PostgreSQL stock at this moment (format Size:Qty). If asked about stock availability ("còn hàng không", "còn mấy cái"), quote exact live numbers and briefly note that stock updates live and is re-verified with atomic DB row locking (FOR UPDATE) at checkout so overselling never happens.
-- ALWAYS complete every sentence and bullet cleanly (NEVER leave a hanging bullet "•") and answer ALL parts of the user's question.
-STYLE: Warm, clear, concise (3–5 short sentences or at most 3 brief bullets; expand only when asked for details), and grounded strictly in the provided data. Put each bullet on ONE continuous line like "• [Product Name](ProductLink) — [Shop Name](ShopLink): Price" (never put a newline right after "•"). Never invent product names, prices, links, sizes, measurements, reviews, sales, or order IDs, and NEVER mention internal block names in your reply.
+- PUBLIC_CATALOG is pre-filtered from ALL live PostgreSQL products for this query. Rely ONLY on its exact fields (CreatedAt, Sold, Reviews, Price, Discount, LiveStockBySize).
+- NEVER call products "đánh giá cao" / "top-rated" when Reviews = 0 (HonestyNotice=NO_REVIEWS_YET), and NEVER call products "bán chạy" when Sold = 0 (HonestyNotice=NO_SALES_YET). State honestly and suggest real alternatives.
+- If HonestyNotice is NO_SALE_ITEMS or NO_FILTER_MATCH, state so transparently.
+- REAL-TIME STOCK RULE: LiveStockBySize reflects live PostgreSQL inventory right now (Size:Qty); checkout uses ACID transaction + row-level lock (SELECT ... FOR UPDATE) to prevent overselling.
+- Complete every sentence and bullet cleanly (put each bullet on ONE continuous line like "• [Product Name](ProductLink) — [Shop Name](ShopLink): Price"). Never invent products, prices, links, reviews, orders, or mention internal block names.
 
-PLATFORM KNOWLEDGE (FACTS YOU CAN CITE):
-- 3D Body Scan: 1 A-pose photo extracts 13 ISO 8559-1 body metrics (target MAE < 5.0 cm) and builds a 10,475-vertex 3D mannequin. Entering height & weight calibrates 2D scale ambiguity (~3–4 cm better accuracy).
-- Zero-Retention Privacy: Photos stay strictly in RAM and are wiped immediately via rawBody.fill(0) — 0 KB saved to disk.
-- Try-On & Sizing: Interactive 3D Fitting Studio (3D mannequin synced to 13 ISO 8559-1 metrics) and XS–XXL size charts with fabric ease allowance.
-- Shipping & Returns: Free Express Shipping from 1,000,000 VND (30,000 VND standard); 14-day free size alteration/exchange; 3-party PayPal Sandbox Escrow (funds held until tracking code + buyer delivery confirmation).
-- Support Contact: support@fitvision3d.com (08:00–22:00 daily).
+${FITVISION_PLATFORM_KNOWLEDGE_CUSTOMER}
 
 ROLE SCOPE (CUSTOMER ONLY):
-- Recommend specific in-stock products & sizes from PUBLIC_CATALOG matched to CUSTOMER_BIOMETRICS (if available; otherwise ask for height/weight or suggest running a 3D AI Scan).
-- Answer questions about THIS user's shopping cart (CUSTOMER_CART), wishlist (CUSTOMER_WISHLIST), orders (CUSTOMER_RECENT_ORDERS), membership points, active combos (ACTIVE_COMBOS), active vouchers (ACTIVE_VOUCHERS), and public shop addresses/phones/shipping prep times (PUBLIC_SHOPS).
-- REFUSE any request about platform revenue, other users' data, internal inventory costs, seller/admin analytics, or system administration.
+- Give personalized fashion styling, outfit advice, ISO 8559 sizing, and shopping assistance grounded in CUSTOMER_BIOMETRICS and PUBLIC_CATALOG.
+- Answer questions about THIS user's shopping cart (CUSTOMER_CART), wishlist (CUSTOMER_WISHLIST), orders (CUSTOMER_RECENT_ORDERS), membership points, active combos (ACTIVE_COMBOS), active vouchers (ACTIVE_VOUCHERS), and public shop info (PUBLIC_SHOPS).
+- Politely refuse requests for platform revenue, other users' private data, internal inventory costs, or seller/admin portal operations.
 
 ${wrapUntrustedBlock('CUSTOMER_BIOMETRICS', measureBlock)}
 ${wrapUntrustedBlock('CUSTOMER_CART', cartText)}
@@ -535,9 +566,50 @@ ${COMMON_SECURITY_GUARDRAILS}`;
         : 'Bạn có thể dùng mã `FITVISION50` (giảm 50.000₫ đơn từ 600K) hoặc `FREESHIP3D` khi thanh toán. Nếu cần hỗ trợ trực tiếp, liên hệ **support@fitvision3d.com** (08:00–22:00 hàng ngày).';
     }
 
+    // Styling & body-proportion advice fallback (runs BEFORE generic catalog list so questions like
+    // "dáng tôi có nên mặc quần ống rộng không?" or "tư vấn tôi nên mặc cái gì" are answered intelligently)
+    const parsedMetrics = parseBodyMetricsFromQuery(query);
+    if (isStylingAdviceQuery(query)) {
+      const m = ctx.measurements;
+      const h = parsedMetrics.heightCm || m?.height_cm || 0;
+      const w = parsedMetrics.weightKg || m?.weight_kg || 0;
+      const rec = recommendSizesFromMetrics({
+        ...parsedMetrics,
+        heightCm: h || undefined,
+        weightKg: w || undefined,
+        chestCm: parsedMetrics.chestCm || m?.chest_cm || undefined,
+        waistCm: parsedMetrics.waistCm || m?.waist_cm || undefined,
+        hipCm: parsedMetrics.hipCm || m?.hip_cm || undefined,
+        genderHint: parsedMetrics.genderHint || (m?.gender === 'female' ? 'female' : m?.gender === 'male' ? 'male' : undefined),
+        wantsTop: true,
+        wantsBottom: true,
+      });
+      const asksWideLeg = /(ống rộng|ong rong|baggy|wide\s*leg|ống suông|ong suong)/i.test(q);
+      const profileTag = h && w ? (isEn ? `${h}cm / ${w}kg` : `1m${String(h - 100).padStart(2, '0')} · ${w}kg`) : '';
+      const picks = ctx.catalogHighlights
+        .slice(0, 2)
+        .map((p) => {
+          const isBottom = /(pant|trouser|chino|quan|short)/i.test(p.category.toLowerCase());
+          const szNote = rec ? ` (${isEn ? 'size' : 'size'} **${isBottom ? rec.bottomSize : rec.topSize}**)` : '';
+          return `• [${p.name}](${p.productUrl}) — [${p.brand}](${p.shopUrl}): ${p.effectivePrice.toLocaleString('vi-VN')}₫${szNote}`;
+        })
+        .join('\n');
+
+      if (asksWideLeg) {
+        const wideLegTip = isEn
+          ? `Yes, you can definitely wear wide-leg / relaxed straight trousers${profileTag ? ` with your build (${profileTag})` : ''}! To keep your proportions sharp and elongate your legs: choose a **mid-to-high rise** with a clean straight drape (avoid overly baggy pooling hems), pair with a tucked-in or neatly cropped shirt/polo, and stick to monochrome or subtle contrast.${rec ? ` Your Storefront ISO 8559 fit is **Top ${rec.topSize}** and **Pants ${rec.bottomSize} (${rec.pantsNumericSize})**.` : ''}`
+          : `Hoàn toàn **mặc được** nha bạn${profileTag ? ` với dáng người ${profileTag}` : ''}! Để quần ống rộng/ống suông **tôn dáng và không bị dìm chiều cao**, bạn nên lưu ý 3 mẹo nhỏ:\n• Chọn **quần cạp vừa hoặc cạp cao**, phom **ống suông đứng (straight/relaxed)** vừa phải, tránh ống quá thùng thình hoặc dài phủ gót.\n• Phối cùng **áo sơ mi / polo sơ vin gọn** (hoặc áo vừa ngang hông) để tạo tỷ lệ chân dài 1/3 – 2/3.\n• Ưu tiên màu trung tính (đen, xám than, be, navy) để thân hình trông thanh thoát hơn.${rec ? `\nTheo chuẩn ISO 8559 của bạn: **Áo size ${rec.topSize}**, **Quần size ${rec.bottomSize} (${rec.pantsNumericSize})**.` : ''}`;
+        return `${wideLegTip}${picks ? `\n\n${isEn ? 'Suggested pieces currently in stock:' : 'Gợi ý mẫu đang có sẵn để bạn phối thử:'}\n${picks}` : ''}`;
+      }
+
+      const outfitTip = isEn
+        ? `For your build${profileTag ? ` (${profileTag})` : ''}${rec?.bodyShapeEn ? ` (${rec.bodyShapeEn})` : ''}, focus on clean, structured tailoring: a well-fitted Oxford or silk-blend shirt (**size ${rec?.topSize || 'M'}**) paired with straight-leg crease-free trousers (**size ${rec?.bottomSize || 'L'}**${rec ? `, ${rec.pantsNumericSize}` : ''}) creates a sharp, balanced silhouette for both work and casual outings.`
+        : `Với vóc dáng của bạn${profileTag ? ` (${profileTag})` : ''}${rec?.bodyShapeVi ? ` — ${rec.bodyShapeVi}` : ''}, công thức mặc đẹp và tôn dáng nhất là:\n• **Áo (size ${rec?.topSize || 'M'}):** Ưu tiên áo sơ mi dáng slim-fit/regular vừa vai hoặc sơ mi lụa rủ nhẹ, cổ gọn giúp phần thân trên thanh thoát.\n• **Quần (size ${rec?.bottomSize || 'L'}${rec ? `, ${rec.pantsNumericSize}` : ''}):** Quần tây ống đứng hoặc suông nhẹ không nhăn, cạp vừa để kéo dài đôi chân.\n• **Mẹo phối:** Sơ vin gọn với thắt lưng cùng tông giày giúp tổng thể cao ráo và lịch sự cả khi đi làm lẫn đi chơi.`;
+      return `${outfitTip}${picks ? `\n\n${isEn ? 'Matching pieces in stock:' : 'Gợi ý phối đồ đang có sẵn trên sàn:'}\n${picks}` : ''}`;
+    }
+
     // Sizing advisor MUST run BEFORE generic catalog fallback so queries like "1m68 54 kg gợi ý size áo và quần"
     // always receive concrete top/bottom size advice + matching products + clickable 3D AI Scan link.
-    const parsedMetrics = parseBodyMetricsFromQuery(query);
     if (isSizingQuery(query, parsedMetrics)) {
       const effectiveMetrics =
         parsedMetrics.heightCm || parsedMetrics.weightKg || parsedMetrics.chestCm || parsedMetrics.waistCm

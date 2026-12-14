@@ -45,7 +45,8 @@ test('recommends Size S for 1m68 54kg and adjusts up for oversize / belly / broa
   const chestWaist = recommendSizesFromMetrics(parseBodyMetricsFromQuery('ngực 94 eo 78 mặc size nào'));
   assert.ok(chestWaist);
   assert.equal(chestWaist.topSize, 'M');
-  assert.equal(chestWaist.bottomSize, 'M');
+  // Storefront ISO 8559 parity: 78cm waist + 3.0cm trouser ease = 81cm -> Size L (Số 32)
+  assert.equal(chestWaist.bottomSize, 'L');
 });
 
 test('detects top-only, bottom-only, and gender hints correctly', () => {

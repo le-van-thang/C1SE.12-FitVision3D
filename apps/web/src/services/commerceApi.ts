@@ -996,4 +996,34 @@ export const commerceApi = {
       body: JSON.stringify({ reply }),
     });
   },
+
+  getCart() {
+    return commerceRequest<{
+      items: Array<{
+        id: string;
+        product_id: string;
+        variant_sku: string;
+        size_label: string;
+        color_name: string;
+        color_hex: string;
+        quantity: number;
+      }>;
+    }>('/cart');
+  },
+
+  syncCart(
+    items: Array<{
+      productId: string;
+      variantSku?: string;
+      sizeLabel: string;
+      colorName?: string;
+      colorHex?: string;
+      quantity: number;
+    }>
+  ) {
+    return commerceRequest<{ items: any[] }>('/cart', {
+      method: 'PUT',
+      body: JSON.stringify({ items }),
+    });
+  },
 };
