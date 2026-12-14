@@ -62,6 +62,17 @@ export async function ensureAuthSchema(): Promise<void> {
         ON CONFLICT (id) DO NOTHING;
 
         ALTER TABLE users ADD COLUMN IF NOT EXISTS status_before_lock VARCHAR(20) NULL;
+
+        CREATE TABLE IF NOT EXISTS pending_registrations (
+          email VARCHAR(255) PRIMARY KEY,
+          full_name VARCHAR(100) NOT NULL,
+          password_hash VARCHAR(255) NOT NULL,
+          expires_at TIMESTAMPTZ NOT NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+        CREATE INDEX IF NOT EXISTS idx_pending_registrations_expires_at
+          ON pending_registrations (expires_at);
       `);
     } catch (err: any) {
       console.warn('[auth-service] Schema bootstrap notice:', err?.message || err);

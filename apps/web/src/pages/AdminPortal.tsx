@@ -1153,6 +1153,7 @@ export const AdminPortal: React.FC = () => {
               stores={stores}
               orders={orders}
               config={platformConfig}
+              payoutSummary={payoutOverview?.summary}
               onNavigateTab={(tab) => setMainTab(tab)}
             />
           )}

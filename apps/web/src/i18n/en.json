@@ -3024,7 +3024,7 @@
     "statusShipping": "Shipping",
     "statusCompleted": "Completed",
     "statusCancelled": "Cancelled",
-    "kpiGmv": "Total Platform GMV",
+    "kpiGmv": "Gross Merchandise Value (GMV)",
     "kpiGmvSub": "{{valid}} valid orders · {{completed}} completed",
     "kpiPendingStores": "Pending Store Reviews",
     "kpiActiveStores": "{{count}} active stores",

@@ -1842,20 +1842,15 @@ export const ShopPortal: React.FC = () => {
                             bucket.netVnd > 0
                               ? Math.max(12, Math.round((bucket.netVnd / monthlyRevenueStats.maxNetVnd) * 100))
                               : 4;
-                          const compactAmt =
-                            bucket.netVnd >= 1_000_000
-                              ? `${(bucket.netVnd / 1_000_000).toFixed(1).replace(/\.0$/, '')}tr`
-                              : bucket.netVnd >= 1_000
-                                ? `${Math.round(bucket.netVnd / 1_000)}k`
-                                : '0₫';
+                          const exactAmt = bucket.netVnd > 0 ? formatCurrency(bucket.netVnd) : '0 ₫';
                           return (
                             <div
                               key={bucket.monthKey}
                               title={`${locale === 'en' ? bucket.fullLabelEn : bucket.fullLabelVi}: ${formatCurrency(bucket.netVnd)} Net (${bucket.ordersCount} ${locale === 'en' ? 'completed orders' : 'đơn hoàn thành'})`}
                               className="flex flex-col items-center justify-end h-full gap-1.5 group"
                             >
-                              <span className="text-[10px] font-mono tabular-nums font-bold text-slate-600 group-hover:text-slate-950 truncate max-w-full">
-                                {compactAmt}
+                              <span className="text-[9.5px] sm:text-[10px] font-mono tabular-nums font-bold text-slate-700 group-hover:text-slate-950 whitespace-nowrap">
+                                {exactAmt}
                               </span>
                               <div className="w-full max-w-[44px] flex-1 flex items-end">
                                 <div

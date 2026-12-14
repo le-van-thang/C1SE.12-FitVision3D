@@ -35,6 +35,14 @@ interface OverviewProps {
   stores: AdminStoreItem[];
   orders: Order[];
   config: PlatformConfig;
+  payoutSummary?: {
+    totalPlatformCommissionVnd?: number;
+    totalPayPalFeeVnd?: number;
+    totalPaidOutVnd?: number;
+    totalReadyDisburseVnd?: number;
+    totalProcessingVnd?: number;
+    totalEscrowHoldVnd?: number;
+  } | null;
   onNavigateTab: (tab: 'OVERVIEW' | 'STORES' | 'USERS' | 'ORDERS' | 'CATALOG' | 'CMS' | 'AUDIT') => void;
 }
 
@@ -71,11 +79,34 @@ export const AdminOverviewSection: React.FC<OverviewProps> = ({
   stores,
   orders,
   config,
+  payoutSummary,
   onNavigateTab,
 }) => {
-  const { t } = useI18n();
-  const validOrders = orders.filter((o) => o.status !== 'cancelled');
+  const { t, locale } = useI18n();
+  const validOrders = orders.filter(
+    (o) =>
+      o.status !== 'cancelled' &&
+      o.payment_status !== 'refunded' &&
+      o.payment_status !== 'refund_pending' &&
+      String(o.return_status || '').toUpperCase() !== 'REFUNDED' &&
+      (o.payment_status === 'paid' || o.status === 'completed')
+  );
   const totalGmv = validOrders.reduce((s, o) => s + (o.total_amount || 0), 0);
+  const platformFeePct = Math.round((config.paypalPlatformFeeRate ?? 0.05) * 100);
+  const platformCommissionVnd =
+    payoutSummary?.totalPlatformCommissionVnd !== undefined
+      ? Math.round(payoutSummary.totalPlatformCommissionVnd)
+      : Math.round(totalGmv * (config.paypalPlatformFeeRate ?? 0.05));
+  const paypalFeeVnd = Math.round(payoutSummary?.totalPayPalFeeVnd || 0);
+  const shopNetTotalVnd =
+    payoutSummary !== undefined && payoutSummary !== null
+      ? Math.round(
+          (payoutSummary.totalPaidOutVnd || 0) +
+            (payoutSummary.totalReadyDisburseVnd || 0) +
+            (payoutSummary.totalProcessingVnd || 0) +
+            (payoutSummary.totalEscrowHoldVnd || 0)
+        )
+      : Math.max(0, totalGmv - platformCommissionVnd - paypalFeeVnd);
   const completedCount = orders.filter((o) => o.status === 'completed').length;
   const pendingOrders = orders.filter((o) => o.status === 'pending' || o.status === 'confirmed');
   const pendingStores = stores.filter((s) => s.status === 'PENDING');
@@ -123,12 +154,26 @@ export const AdminOverviewSection: React.FC<OverviewProps> = ({
               <TrendingUp size={18} />
             </div>
           </div>
-          <div className="mt-2.5 text-2xl font-black font-mono text-[#14161A]">
+          <div className="mt-2.5 text-2xl font-black font-mono text-[#14161A] tabular-nums">
             {totalGmv.toLocaleString('vi-VN')} ₫
           </div>
           <p className="text-[11px] text-emerald-700 font-semibold mt-1">
             {t('adminOpsW3.kpiGmvSub', { valid: validOrders.length, completed: completedCount })}
           </p>
+          <div className="mt-2 pt-2 border-t border-slate-100 space-y-0.5 text-[10.5px] font-mono tabular-nums text-slate-600">
+            <div className="flex justify-between gap-2">
+              <span>{locale === 'en' ? `Platform Fee (${platformFeePct}%):` : `Hoa hồng sàn (${platformFeePct}%):`}</span>
+              <strong className="text-blue-700">{platformCommissionVnd.toLocaleString('vi-VN')} ₫</strong>
+            </div>
+            <div className="flex justify-between gap-2">
+              <span>{locale === 'en' ? 'PayPal Gateway Fee:' : 'Phí cổng PayPal:'}</span>
+              <strong className="text-rose-600">-{paypalFeeVnd.toLocaleString('vi-VN')} ₫</strong>
+            </div>
+            <div className="flex justify-between gap-2">
+              <span>{locale === 'en' ? 'Shops Net Payout:' : 'Thực nhận Gian hàng:'}</span>
+              <strong className="text-emerald-700">{shopNetTotalVnd.toLocaleString('vi-VN')} ₫</strong>
+            </div>
+          </div>
         </div>
 
         <button
