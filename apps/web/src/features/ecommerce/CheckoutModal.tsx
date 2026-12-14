@@ -19,6 +19,7 @@ import type { CartItem, UserBodyProfile, Order, OrderMeasurementSnapshot } from 
 import { useAuth } from '@/context/AuthContext';
 import { useOrders } from '@/context/OrderContext';
 import { useI18n } from '@/i18n';
+import { getLocalizedProductName } from '@/utils/productLocalization';
 import { loadPlatformConfig, type PlatformVoucher } from '@/services/platformConfig';
 import { commerceApi, type CheckoutPreviewPricing, type PayPalPublicConfig } from '@/services/commerceApi';
 import { showGlobalToast } from '@/components/common/GlobalToastHost';
@@ -806,7 +807,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                       />
                       <div className="flex-1 min-w-0">
                         <h4 className="text-xs font-bold text-slate-900 truncate">
-                          {locale === 'en' && item.product.name_en ? item.product.name_en : item.product.name}
+                          {getLocalizedProductName(item.product, locale)}
                         </h4>
                         <div className="flex items-center gap-2 mt-0.5 text-[11px] text-slate-500">
                           <span className="font-semibold text-blue-700">{t('checkoutW1.sizePrefix')} {item.variant.size_label}</span>

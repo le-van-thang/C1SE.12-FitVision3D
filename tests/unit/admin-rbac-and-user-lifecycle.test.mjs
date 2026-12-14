@@ -257,7 +257,10 @@ describe('Admin RBAC, User Lifecycle State Machine & Delete Guards', async () =>
 
     assert.match(adminSvc, /resolveNextUserStatusOnAdminUpdate\(target, status, adminUserId\)/);
     assert.match(adminSvc, /assertAdminCanDeleteUser\(target, adminUserId\)/);
-    assert.match(adminSvc, /o\.payout_status IN \('READY', 'PROCESSING', 'ESCROW_HOLD'\)/);
+    assert.match(adminSvc, /COALESCE\(o\.payout_status, 'PENDING_DELIVERY'\) NOT IN \('PAID_OUT', 'EXCLUDED'\)/);
+    assert.doesNotMatch(adminSvc, /o\.payout_status IN \('READY', 'PROCESSING', 'ESCROW_HOLD'\)/);
+    assert.match(adminSvc, /UPDATE products\s+SET is_hidden = TRUE/);
+    assert.match(adminSvc, /UPDATE shops\s+SET status = 'SUSPENDED'/);
     assert.match(adminSvc, /actionType: 'USER_DELETED'/);
   });
 

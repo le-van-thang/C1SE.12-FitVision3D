@@ -144,7 +144,7 @@ export const adminService = {
     const target = all.find((u) => u.id === userId);
     assertAdminCanDeleteUser(target, adminUserId);
 
-    // Chặn xóa chủ shop nếu gian hàng vẫn còn đơn đã thanh toán đang giao hoặc tiền chưa giải ngân
+    // Chặn xóa chủ shop nếu gian hàng vẫn còn đơn đã thanh toán chưa hoàn tất hoặc tiền chưa giải ngân (fail-closed)
     if (target?.role === 'SHOP_OWNER') {
       const activeShopOrders = await query<{ cnt: string }>(
         `SELECT COUNT(*)::text AS cnt
@@ -154,10 +154,10 @@ export const adminService = {
            AND o.payment_status = 'paid'
            AND (
              o.status NOT IN ('completed', 'cancelled')
-             OR o.payout_status IN ('READY', 'PROCESSING', 'ESCROW_HOLD')
+             OR COALESCE(o.payout_status, 'PENDING_DELIVERY') NOT IN ('PAID_OUT', 'EXCLUDED')
            )`,
         [userId]
-      ).catch(() => [{ cnt: '0' }]);
+      );
       if (Number(activeShopOrders[0]?.cnt || 0) > 0) {
         throw new AppError(
           409,
@@ -165,6 +165,20 @@ export const adminService = {
           'Không thể xóa Chủ gian hàng đang có đơn hàng đã thanh toán chưa hoàn tất hoặc tiền ký quỹ chưa giải ngân. Hãy hoàn tất/giải ngân hoặc Khóa tài khoản trước.'
         );
       }
+
+      // Cascade trước khi xóa tài khoản: ẩn toàn bộ sản phẩm & đình chỉ gian hàng để tránh shop/sản phẩm mồ côi
+      await query(
+        `UPDATE products
+         SET is_hidden = TRUE, updated_at = NOW()
+         WHERE shop_id IN (SELECT id FROM shops WHERE owner_id = $1::uuid)`,
+        [userId]
+      );
+      await query(
+        `UPDATE shops
+         SET status = 'SUSPENDED', updated_at = NOW()
+         WHERE owner_id = $1::uuid`,
+        [userId]
+      );
     }
 
     const deleted = await adminRepository.deleteUser(userId);

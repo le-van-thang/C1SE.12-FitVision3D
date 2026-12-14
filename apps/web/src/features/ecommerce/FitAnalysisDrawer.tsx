@@ -27,6 +27,7 @@ import { useOrders } from '@/context/OrderContext';
 import { commerceApi, type DbProductReview } from '@/services/commerceApi';
 import { showGlobalToast } from '@/components/common/GlobalToastHost';
 import { copyProductShareLink } from '@/utils/productShare';
+import { getLocalizedProductName } from '@/utils/productLocalization';
 
 interface FitAnalysisDrawerProps {
   isOpen: boolean;
@@ -382,7 +383,7 @@ export const FitAnalysisDrawer: React.FC<FitAnalysisDrawerProps> = ({
                     </div>
 
                     <h4 className="font-display text-base sm:text-lg font-bold text-slate-950 leading-snug mt-0.5">
-                      {locale === 'en' && product.name_en ? product.name_en : product.name}
+                      {getLocalizedProductName(product, locale)}
                     </h4>
 
                     <p className="text-[11px] text-slate-500 mt-1 line-clamp-1">

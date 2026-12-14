@@ -96,7 +96,7 @@ commerceRouter.post('/admin/shops/:shopId/mall-review', requireAuth, requireRole
 commerceRouter.get('/shop/dashboard', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), commerceController.getShopDashboard);
 commerceRouter.get('/shop/payouts', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), requireApprovedShop, commerceController.getShopPayouts);
 commerceRouter.put('/shop/paypal-account', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), requireApprovedShop, commerceController.updateShopPayPalAccount);
-commerceRouter.post('/shop/paypal-account/verify', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), requireApprovedShop, commerceController.verifyShopPayPalWallet);
+commerceRouter.post('/shop/paypal-account/verify', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), requireApprovedShop, shopWriteRateLimiter, commerceController.verifyShopPayPalWallet);
 commerceRouter.post('/shop/bank-account/request-otp', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), requireApprovedShop, registerRateLimiter, commerceController.requestShopBankOtp);
 commerceRouter.patch('/shop/profile', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), requireApprovedShop, shopWriteRateLimiter, commerceController.updateShopProfile);
 commerceRouter.post('/shop/mall-application', requireAuth, requireRole('SHOP_OWNER', 'ADMIN'), requireApprovedShop, shopWriteRateLimiter, commerceController.submitShopMallApplication);

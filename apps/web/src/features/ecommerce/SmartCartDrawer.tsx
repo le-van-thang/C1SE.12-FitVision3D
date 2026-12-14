@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { X, Trash2, ShoppingBag, ArrowRight, ShieldCheck, Sparkles, Truck, RotateCcw, Tag, AlertCircle } from 'lucide-react';
 import type { CartItem } from './types';
 import { useI18n } from '@/i18n';
+import { getLocalizedProductName } from '@/utils/productLocalization';
 import { commerceApi, type CheckoutPreviewPricing } from '@/services/commerceApi';
 
 interface SmartCartDrawerProps {
@@ -283,7 +284,7 @@ export const SmartCartDrawer: React.FC<SmartCartDrawerProps> = ({
                         </button>
                       </div>
                       <h5 className="text-xs font-bold text-slate-900 line-clamp-1 mt-0.5">
-                        {locale === 'en' && item.product.name_en ? item.product.name_en : item.product.name}
+                        {getLocalizedProductName(item.product, locale)}
                       </h5>
 
                       {/* Inline Variant / Size Switcher + AI Badge */}

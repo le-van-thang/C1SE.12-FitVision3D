@@ -81,6 +81,7 @@ import { UserProfileDropdown } from '@/components/common/UserProfileDropdown';
 import { LanguageSwitcher } from '@/components/common/LanguageSwitcher';
 import { useI18n } from '@/i18n';
 import { getVoucherRuntimeMeta } from '@/utils/voucherDisplay';
+import { getLocalizedProductName } from '@/utils/productLocalization';
 
 // ── SHOPEE-STYLE PRODUCT CAMPAIGN BANNER SLIDES ──
 interface HeroProductSlide {
@@ -571,7 +572,7 @@ export const FashionStoreHome: React.FC = () => {
   };
 
   // Helpers for bilingual product representation
-  const getProductName = (p: FashionProduct) => (locale === 'en' && p.name_en ? p.name_en : p.name);
+  const getProductName = (p: FashionProduct) => getLocalizedProductName(p, locale);
   const getProductFabric = (p: FashionProduct) => (locale === 'en' && p.fabric_material_en ? p.fabric_material_en : p.fabric_material);
   const getProductDesc = (p: FashionProduct) => (locale === 'en' && p.description_en ? p.description_en : p.description);
 
@@ -892,7 +893,7 @@ export const FashionStoreHome: React.FC = () => {
           type: 'warning',
           title: t('storefrontW1.comboUnavailableTitle'),
           message: t('storefrontW1.comboOutOfStockItemMsg', {
-            name: locale === 'en' && product.name_en ? product.name_en : product.name,
+            name: getLocalizedProductName(product, locale),
           }),
         });
         return;

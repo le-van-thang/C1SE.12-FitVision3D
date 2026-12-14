@@ -55,8 +55,14 @@ describe('PayPal Wallet Verification & Admin Pre-Disbursement Popup', () => {
     const ctrl = read('services/commerce-service/src/modules/commerce/commerce.controller.ts');
 
     assert.match(paypalSvc, /async verifyPlatformConnection\(/);
+    // verifyPlatformConnection must NOT wipe global cachedToken (protects concurrent checkouts)
+    const verifyFnSlice = paypalSvc.slice(
+      paypalSvc.indexOf('async verifyPlatformConnection('),
+      paypalSvc.indexOf('getPublicConfig(')
+    );
+    assert.doesNotMatch(verifyFnSlice, /cachedToken\s*=\s*null/);
     assert.match(routes, /\/admin\/paypal\/verify-wallets/);
-    assert.match(routes, /\/shop\/paypal-account\/verify/);
+    assert.match(routes, /\/shop\/paypal-account\/verify'.*shopWriteRateLimiter/);
     assert.match(ctrl, /async verifyAdminPayPalWallets\(/);
     assert.match(ctrl, /async verifyShopPayPalWallet\(/);
     assert.match(ctrl, /inspectPayPalWalletEmail\(/);

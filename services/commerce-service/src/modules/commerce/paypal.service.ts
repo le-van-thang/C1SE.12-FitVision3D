@@ -142,9 +142,28 @@ export const paypalService = {
     }
 
     try {
-      // Force-verify live OAuth credentials against PayPal API
-      cachedToken = null;
-      await getAccessToken();
+      // Independent OAuth probe: verify credentials live without clearing global cachedToken
+      const basic = Buffer.from(`${env.PAYPAL_CLIENT_ID}:${env.PAYPAL_CLIENT_SECRET}`).toString('base64');
+      const res = await fetchWithTimeout(`${env.PAYPAL_API_BASE}/v1/oauth2/token`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Basic ${basic}`,
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: 'grant_type=client_credentials',
+      });
+      const data: any = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.access_token) {
+        return {
+          configured: true,
+          connected: false,
+          mode,
+          clientIdMasked,
+          apiBase: env.PAYPAL_API_BASE,
+          checkedAt,
+          errorMessage: `Không thể xác thực PayPal OAuth (${data?.error_description || data?.error || res.status}).`,
+        };
+      }
       return {
         configured: true,
         connected: true,
