@@ -104,6 +104,27 @@ export const authInternalClient = {
       method: 'POST',
       body: payload,
     }),
+  sendTransactionalEmail: (payload: {
+    userId?: string;
+    toEmail?: string;
+    recipientName?: string;
+    eventType:
+      | 'ORDER_PAID_CUSTOMER'
+      | 'ORDER_PAID_SHOP'
+      | 'ORDER_STATUS_UPDATED'
+      | 'ORDER_REFUNDED'
+      | 'SHOP_REVIEWED'
+      | 'SHOP_PAYOUT_DISBURSED';
+    data: Record<string, any>;
+  }) =>
+    callInternalService<{ queued: boolean; eventType?: string; reason?: string }>(
+      env.AUTH_SERVICE_URL,
+      '/internal/notifications/email',
+      {
+        method: 'POST',
+        body: payload,
+      }
+    ),
 };
 
 export const measurementInternalClient = {

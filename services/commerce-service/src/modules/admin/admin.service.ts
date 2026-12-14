@@ -5,6 +5,7 @@ import {
   assertAdminCanModifyUserStatus,
 } from './admin.rbac.js';
 import { AppError, ErrorCode } from '@fitvision3d/service-kit';
+import { notifyShopReviewed } from '../commerce/notification.helper.js';
 
 export const adminService = {
   async getDashboardStats() {
@@ -27,6 +28,8 @@ export const adminService = {
       executionTimeMs: 12,
     });
 
+    void notifyShopReviewed(shop, 'APPROVED').catch(() => undefined);
+
     return shop;
   },
 
@@ -45,6 +48,8 @@ export const adminService = {
       actionType: 'STORE_REJECTED',
       executionTimeMs: 15,
     });
+
+    void notifyShopReviewed(shop, 'REJECTED', reason.trim()).catch(() => undefined);
 
     return shop;
   },

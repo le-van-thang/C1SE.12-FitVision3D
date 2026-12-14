@@ -2,6 +2,12 @@ import type { Request, Response, NextFunction } from 'express';
 import { commerceRepository } from './commerce.repository.js';
 import { paypalService } from './paypal.service.js';
 import { DEFAULT_PAYPAL_VND_RATE, fetchLiveUsdVndRate } from './payout.helpers.js';
+import {
+  notifyOrderPaid,
+  notifyOrderRefunded,
+  notifyOrderStatusChanged,
+  notifyShopPayoutDisbursed,
+} from './notification.helper.js';
 import { AppError, sendSuccess } from '@fitvision3d/service-kit';
 import { ErrorCode } from '@fitvision3d/service-kit';
 
@@ -273,6 +279,7 @@ export const commerceController = {
       if (!updated) {
         throw new AppError(404, ErrorCode.RESOURCE_NOT_FOUND, 'Không tìm thấy đơn hàng.');
       }
+      void notifyOrderStatusChanged(updated).catch(() => undefined);
       sendSuccess(res, updated);
     } catch (err) {
       next(err);
@@ -286,6 +293,7 @@ export const commerceController = {
       }
       const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
       const updated = await commerceRepository.buyerConfirmOrderDelivery(id, req.user.sub);
+      void notifyOrderStatusChanged(updated).catch(() => undefined);
       sendSuccess(res, updated);
     } catch (err) {
       next(err);
@@ -327,6 +335,7 @@ export const commerceController = {
     try {
       const id = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
       const updated = await commerceRepository.adminCompleteOrderRefund(id);
+      void notifyOrderRefunded(updated).catch(() => undefined);
       sendSuccess(res, updated);
     } catch (err) {
       next(err);
@@ -376,6 +385,7 @@ export const commerceController = {
       if (!updated) {
         throw new AppError(404, ErrorCode.RESOURCE_NOT_FOUND, 'Không tìm thấy đơn hàng.');
       }
+      void notifyOrderPaid([updated]).catch(() => undefined);
       sendSuccess(res, updated);
     } catch (err) {
       next(err);
@@ -440,6 +450,7 @@ export const commerceController = {
       const adminUserId = req.user?.sub || 'system';
       const shopIds = Array.isArray(req.body?.shopIds) ? req.body.shopIds.map(String) : undefined;
       const result = await commerceRepository.disburseShopPayouts(shopIds, adminUserId);
+      void notifyShopPayoutDisbursed(result).catch(() => undefined);
       sendSuccess(res, result, 201);
     } catch (err) {
       next(err);

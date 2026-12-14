@@ -2,6 +2,10 @@ import nodemailer from 'nodemailer';
 import type { Transporter } from 'nodemailer';
 import { env } from '../config/env.js';
 import { query } from '../config/database.js';
+import {
+  buildTransactionalEmail,
+  type TransactionalEmailEventType,
+} from './transactionalEmailTemplates.js';
 
 type OtpKind = 'VERIFY' | 'FORGOT' | 'ADMIN_2FA' | 'BANK_CHANGE';
 
@@ -319,6 +323,29 @@ class EmailService {
       </div>
     `;
     return this.sendMail(toEmail, subject, html);
+  }
+
+  /**
+   * Gửi email giao dịch thương mại (đặt hàng, đơn mới cho shop, vận chuyển, hoàn tiền, duyệt shop, giải ngân)
+   */
+  public async sendTransactionalEmail(params: {
+    toEmail: string;
+    recipientName?: string;
+    eventType: TransactionalEmailEventType;
+    data: Record<string, any>;
+  }): Promise<boolean> {
+    const cleanEmail = String(params.toEmail || '').trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      return false;
+    }
+    const clientOrigin = env.CLIENT_ORIGIN || process.env.CLIENT_ORIGIN || 'https://fitvision.id.vn';
+    const { subject, html } = buildTransactionalEmail(
+      params.eventType,
+      params.recipientName || '',
+      params.data || {},
+      clientOrigin
+    );
+    return this.sendMail(cleanEmail, subject, html);
   }
 
   private async sendMail(to: string, subject: string, html: string): Promise<boolean> {
