@@ -96,6 +96,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const [isCustomAddressMode, setIsCustomAddressMode] = useState(userAddresses.length === 0);
   const [saveToAddressBook, setSaveToAddressBook] = useState(userAddresses.length === 0);
   const [makeNewAddressDefault, setMakeNewAddressDefault] = useState(userAddresses.length === 0);
+  const [savingAddressNow, setSavingAddressNow] = useState(false);
   const [savePayPalAfterCheckout, setSavePayPalAfterCheckout] = useState(!paypalAccount);
 
   const isBusy = paymentPhase === 'creating_order' || paymentPhase === 'capturing';
@@ -204,6 +205,20 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, currentUser?.id]);
+
+  // Hydrate defaultAddress if settingsApi.getAll() finishes loading AFTER modal opens
+  useEffect(() => {
+    if (!isOpen || !defaultAddress) return;
+    if (!address.trim() && !city.trim()) {
+      setFullName(defaultAddress.recipientName || currentUser?.full_name || '');
+      setPhone(defaultAddress.phone || '');
+      setCity(defaultAddress.city || '');
+      setAddress(defaultAddress.detailedAddress || '');
+      setSelectedAddressId(defaultAddress.id);
+      setIsCustomAddressMode(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, defaultAddress?.id, userAddresses.length]);
 
   const escapeCloseRef = React.useRef<() => void>(() => undefined);
 
@@ -489,6 +504,74 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     return null;
   };
 
+  const persistCheckoutAddressIfRequested = async (options?: { warnOnFailure?: boolean }): Promise<boolean> => {
+    if (!saveToAddressBook || !address.trim() || !city.trim() || !fullName.trim() || !phone.trim()) {
+      return false;
+    }
+    const cleanNorm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
+    const matchedExisting = userAddresses.find(
+      (a) =>
+        cleanNorm(a.phone) === cleanNorm(phone) &&
+        cleanNorm(a.detailedAddress) === cleanNorm(address) &&
+        cleanNorm(a.city) === cleanNorm(city)
+    );
+    const wantsDefault = userAddresses.length === 0 || makeNewAddressDefault;
+    let savedOk = false;
+    if (matchedExisting) {
+      savedOk = true;
+      if (wantsDefault && !matchedExisting.isDefault) {
+        const defRes = await setDefaultAddress(matchedExisting.id);
+        savedOk = defRes.success;
+      }
+    } else {
+      const addrRes = await saveAddress({
+        recipientName: fullName.trim(),
+        phone: phone.trim(),
+        city: city.trim(),
+        detailedAddress: address.trim(),
+        label: userAddresses.length === 0 ? 'home' : 'other',
+        isDefault: wantsDefault,
+      });
+      savedOk = addrRes.success;
+      if (!addrRes.success && options?.warnOnFailure) {
+        showGlobalToast({
+          type: 'warning',
+          title: locale === 'en' ? 'Address not saved to Address Book' : 'Chưa lưu được vào Sổ Địa Chỉ',
+          message:
+            addrRes.error ||
+            (locale === 'en'
+              ? 'Could not save this address to your Address Book. Please check your phone number & address.'
+              : 'Chưa lưu được địa chỉ này vào Sổ Địa Chỉ. Vui lòng kiểm tra lại SĐT & địa chỉ chi tiết.'),
+        });
+      }
+    }
+    if (savedOk && wantsDefault) {
+      void updateUserProfile({
+        phone: phone.trim(),
+        city: city.trim(),
+        address: address.trim(),
+      });
+    }
+    return savedOk;
+  };
+
+  const handleSaveAddressNow = async () => {
+    if (!fullName.trim() || !phone.trim() || !city.trim() || !address.trim()) {
+      setFormError(t('checkoutW1.incompleteAddress'));
+      return;
+    }
+    setSavingAddressNow(true);
+    setFormError(null);
+    try {
+      const ok = await persistCheckoutAddressIfRequested({ warnOnFailure: true });
+      if (ok) {
+        setIsCustomAddressMode(false);
+      }
+    } finally {
+      setSavingAddressNow(false);
+    }
+  };
+
   const handleCreatePayPalServerOrder = async (): Promise<string | null> => {
     if (!previewPricing || !isPricingReady) {
       const msg = previewError || t('checkoutW1.pricingError');
@@ -502,6 +585,10 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     let createdPaypalOrderId: string | null = null;
     let isPriceChanged409 = false;
     try {
+      // Lưu ngay vào Sổ Địa Chỉ khi khách bắt đầu thanh toán (tránh mất địa chỉ mặc định nếu hủy/thử lại PayPal)
+      if (saveToAddressBook) {
+        await persistCheckoutAddressIfRequested({ warnOnFailure: true });
+      }
       const estimatedDelivery = t('checkoutW1.estimatedDeliveryRange');
 
       const res = await commerceApi.createPayPalOrder({
@@ -570,43 +657,13 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         setFormError(res.error?.message || t('checkoutW1.paypalCaptureError'));
         return;
       }
-      if (saveToAddressBook && address.trim() && fullName.trim() && phone.trim()) {
-        const cleanNorm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
-        const matchedExisting = userAddresses.find(
-          (a) =>
-            cleanNorm(a.phone) === cleanNorm(phone) &&
-            cleanNorm(a.detailedAddress) === cleanNorm(address) &&
-            cleanNorm(a.city) === cleanNorm(city)
-        );
-        const wantsDefault = userAddresses.length === 0 || makeNewAddressDefault;
-        if (matchedExisting) {
-          if (wantsDefault && !matchedExisting.isDefault) {
-            await setDefaultAddress(matchedExisting.id);
-          }
-        } else {
-          const addrRes = await saveAddress({
-            recipientName: fullName.trim(),
-            phone: phone.trim(),
-            city: city.trim(),
-            detailedAddress: address.trim(),
-            label: userAddresses.length === 0 ? 'home' : 'other',
-            isDefault: wantsDefault,
-          });
-          if (!addrRes.success) {
-            showGlobalToast({
-              type: 'warning',
-              title: locale === 'en' ? 'Address not saved to Address Book' : 'Chưa lưu được vào Sổ Địa Chỉ',
-              message:
-                addrRes.error ||
-                (locale === 'en'
-                  ? 'Order was placed, but the address could not be saved.'
-                  : 'Đơn hàng đã đặt thành công, nhưng địa chỉ chưa lưu được vào Sổ Địa Chỉ.'),
-            });
-          }
-        }
-      }
+      await persistCheckoutAddressIfRequested({ warnOnFailure: true });
       if (!savedDetails?.phone && phone.trim()) {
-        void updateUserProfile({ phone: phone.trim() });
+        void updateUserProfile({
+          phone: phone.trim(),
+          city: city.trim() || undefined,
+          address: address.trim() || undefined,
+        });
       }
       const capturedPayerEmail = res.data.payerEmail?.trim().toLowerCase();
       if (
@@ -1046,24 +1103,42 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
                   {/* Lưu vào sổ địa chỉ + chọn mặc định */}
                   <div className="sm:col-span-2 space-y-1.5">
-                    <label className="flex items-center gap-2 text-xs text-slate-700 font-medium cursor-pointer select-none">
-                      <input
-                        type="checkbox"
-                        disabled={isFormLocked}
-                        checked={saveToAddressBook}
-                        onChange={(e) => setSaveToAddressBook(e.target.checked)}
-                        className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
-                      />
-                      <span>
-                        {userAddresses.length === 0
-                          ? locale === 'en'
-                            ? 'Save as my default delivery address for future orders'
-                            : 'Lưu làm địa chỉ nhận hàng mặc định cho các đơn sau'
-                          : locale === 'en'
-                          ? 'Save this new address to my Address Book (uncheck if sending once / gift)'
-                          : 'Lưu địa chỉ mới này vào Sổ Địa Chỉ (bỏ tick nếu chỉ giao hộ / tặng 1 lần)'}
-                      </span>
-                    </label>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="flex items-center gap-2 text-xs text-slate-700 font-medium cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          disabled={isFormLocked}
+                          checked={saveToAddressBook}
+                          onChange={(e) => setSaveToAddressBook(e.target.checked)}
+                          className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                        />
+                        <span>
+                          {userAddresses.length === 0
+                            ? locale === 'en'
+                              ? 'Save as my default delivery address for future orders'
+                              : 'Lưu làm địa chỉ nhận hàng mặc định cho các đơn sau'
+                            : locale === 'en'
+                            ? 'Save this new address to my Address Book (uncheck if sending once / gift)'
+                            : 'Lưu địa chỉ mới này vào Sổ Địa Chỉ (bỏ tick nếu chỉ giao hộ / tặng 1 lần)'}
+                        </span>
+                      </label>
+                      {saveToAddressBook && fullName.trim() && phone.trim() && city.trim() && address.trim() && (
+                        <button
+                          type="button"
+                          disabled={isFormLocked || savingAddressNow}
+                          onClick={() => void handleSaveAddressNow()}
+                          className="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 text-[11px] font-bold cursor-pointer disabled:opacity-50 transition"
+                        >
+                          {savingAddressNow
+                            ? locale === 'en'
+                              ? 'Saving...'
+                              : 'Đang lưu...'
+                            : locale === 'en'
+                            ? 'Save address now'
+                            : 'Lưu địa chỉ ngay'}
+                        </button>
+                      )}
+                    </div>
                     {saveToAddressBook && userAddresses.length > 0 && (
                       <label className="flex items-center gap-2 text-xs text-blue-800 font-semibold pl-6 cursor-pointer select-none">
                         <input
